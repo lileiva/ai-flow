@@ -288,12 +288,12 @@ test('negative: the evals-reference checker flags a runtime file that points at 
 
 // Task 4.5 (REQ-M02, user decision 2026-10-18): alphas live on the v4 branch, unmerged; main stays 3.4.0 until 4.0.0.
 // B2 D7: the literal '4.0.0-alpha.1' pin became a shape check so every alpha bump does not break this suite.
-const V4_VERSION_RE = /^4\.0\.0(-alpha\.\d+)?$/;
+const V4_VERSION_RE = /^4\.(0\.0(-alpha\.\d+)?|\d+\.\d+)$/;
 
 /** Version problems between plugin.json and marketplace.json: shape, metadata.version, plugins[0].version. */
 function versionMismatches(plugin, market) {
   const v = [];
-  if (!V4_VERSION_RE.test(plugin.version ?? '')) v.push(`plugin.json version '${plugin.version}' is not 4.0.0[-alpha.N]`);
+  if (!V4_VERSION_RE.test(plugin.version ?? '')) v.push(`plugin.json version '${plugin.version}' is not 4.x (or 4.0.0-alpha.N)`);
   if (market.metadata?.version !== plugin.version) v.push(`marketplace metadata.version '${market.metadata?.version}' != plugin.json '${plugin.version}'`);
   if (market.plugins?.[0]?.version !== plugin.version) v.push(`marketplace plugins[0].version '${market.plugins?.[0]?.version}' != plugin.json '${plugin.version}'`);
   return v;
@@ -301,7 +301,7 @@ function versionMismatches(plugin, market) {
 
 const readJson = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
 
-test('plugin.json version is 4.0.0[-alpha.N] and marketplace metadata.version == plugins[0].version == plugin.json', () => {
+test('plugin.json version is 4.x (or 4.0.0-alpha.N) and marketplace metadata.version == plugins[0].version == plugin.json', () => {
   const plugin = readJson(path.join(PLUGIN_DIR, '.claude-plugin', 'plugin.json'));
   const market = readJson(path.join(REPO_ROOT, '.claude-plugin', 'marketplace.json'));
   assert.deepEqual(versionMismatches(plugin, market), []);

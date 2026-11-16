@@ -91,6 +91,17 @@ Use this format when the task introduces a layer connection not yet in the Conne
 **Acceptance:** {how to know this task is done — both connectivity and behavior}
 ```
 
+## Test Seams
+
+Before writing tasks, list the seams the tests will use: the public boundaries where behaviour is observed (an endpoint, a command, a module's exported function). Give each a one-line note on what tests there catch and what they miss. Use as few seams as the spec allows, ideally one per slice, because every extra seam is a place where tests couple to internals and break on refactor. Put the list in the plan before the first task, and if a spec scenario has no reasonable seam, raise it in `open_questions`.
+
+## Slicing
+
+- Each task is a vertical slice when it can be: it crosses every layer it needs and can be shown working on its own, rather than "all models, then all services, then all handlers".
+- Size each task so one fresh implementer can finish it in a single context: it reads the task, the cited scenarios and the files it names, nothing more.
+- Prefactor first: when the code resists the change, add a refactor task before the behaviour task (make the change easy, then make the easy change). The prefactor task keeps behaviour unchanged, so the existing suite is its check.
+- For a refactor that touches many call sites, use expand and contract: one task adds the new form beside the old, then tasks migrate the call sites in groups, then a last task removes the old form. The suite stays green between every task.
+
 ## Batch Organization
 
 - **Batch 0:** Tracer bullet (always first, always alone)
@@ -184,5 +195,6 @@ Return the shared envelope from `${CLAUDE_PLUGIN_ROOT}/skills/_shared/persistenc
 - When a task introduces a layer connection that is not in the Connected Pairs registry, prepend a tracer sub-step, because an unproven connection hides integration failures.
 - The Connected Pairs table appears in the plan between the batch overview and the first task, so the implementer sees it before any task.
 - Include exact file paths and test commands, because a vague task sends the implementer exploring.
+- Tests in a task go through a seam from the plan's Test Seams list, because tests at agreed boundaries survive refactoring.
 - Each test references its spec scenario, because scenarios are what the verifier checks.
 - Write a plan, not code. To prove a test can fail, the task says to invert the expectation or stash the implementation, because editing production code to force a failure risks leaving it broken.

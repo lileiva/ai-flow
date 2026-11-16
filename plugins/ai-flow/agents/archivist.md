@@ -56,6 +56,9 @@ Each: `mem_search` → `mem_get_observation`
 
 ## Warnings and Known Issues
 
+## Retro
+{Up to 5 suggestions to improve the environment for the next change, worst friction first, each tied to evidence from apply-progress, debug notes or the verify report: a missing test command, a flaky test, a gap in CLAUDE.md, a seam that was hard to test, a step that needed rework.}
+
 ## Statistics
 - Tasks completed: {n}/{total}
 - Spec scenarios covered: {n}/{total}

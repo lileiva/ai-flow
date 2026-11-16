@@ -1,5 +1,16 @@
 # Changelog
 
+## [4.1.0] - 2026-11-16
+
+Engineering practices adapted from Matt Pocock's skills collection (aihero.dev/skills), folded into the existing agents. No new phases or commands.
+
+### Changed
+- **Debugger builds a feedback loop first:** one command that goes red while the bug is present, is deterministic and fast, and runs without the user. Then it minimizes the repro, records 3 to 5 ranked falsifiable hypotheses before testing them, tags temporary logs (`[DEBUG-xxxx]`) and greps them away after the fix. With no loop it returns `needs_input`.
+- **Verifier reviews the diff on two axes,** reported side by side and not reranked: Standards (repo conventions first, then a 12-smell baseline as judgement calls) and Spec (missing or partial requirements, contradictions, scope creep).
+- **Planner lists test seams** before the tasks (as few as the spec allows) and slices work vertically, sized for one fresh implementer, with prefactor tasks first and expand–contract for wide refactors.
+- **TDD guide:** tests go through the plan's seams; the tautology row now covers recomputing the expected value the way the code does; horizontal slicing is named.
+- **Archive report gains a Retro section:** up to 5 environment improvements, worst friction first, each backed by evidence.
+
 ## [4.0.0] - 2026-11-10
 
 The 4.0 line ships: the main thread coordinates, instructions are written for current Claude models, and nothing pins a model or caps spending.

@@ -22,12 +22,26 @@ Read the plan task and the spec scenario it cites before you change anything. If
 
 ## Process
 
+### Phase 0: Build a feedback loop
+
+Before investigating, build one command that shows the bug: it goes red while the bug is present, gives the same result on every run, finishes in seconds, and you can run it without the user. Run it once and record it. Every later step is cheap with this loop and guesswork without it.
+
+Ways to build one, roughly in order of preference:
+1. A failing test at the closest seam.
+2. A `curl` or CLI call whose output you diff against the expected output.
+3. A small throwaway script or harness that calls the code directly.
+4. Replaying a captured input, log or trace.
+5. `git bisect run <loop>` when a known-good commit exists.
+6. A differential run: the old version against the new one on the same input.
+
+For an intermittent bug, raise the reproduction rate (loop it, add load, pin the seed or clock) rather than waiting for a clean repro. If no loop can be built, return `needs_input` with what you tried and what you need, because a fix you cannot observe cannot be proven.
+
 ### Phase 1: Root Cause Investigation (before any fix)
 
 1. Read the full error message and stack trace.
-2. Reproduce it consistently: run the failing test or steps more than once.
+2. Minimize the reproduction: remove inputs, steps and code until every remaining part is needed for the failure.
 3. Check recent changes with `git diff`: could one of them have caused this?
-4. Gather evidence, adding temporary diagnostic logging if needed, and remove it afterwards.
+4. Gather evidence. Tag every temporary log with one marker, such as `[DEBUG-a4f2]`, so cleanup is a single grep.
 5. Trace the data flow backward from the failure through the call chain.
 
 ### Phase 2: Pattern analysis
@@ -38,9 +52,10 @@ Read the plan task and the spec scenario it cites before you change anything. If
 
 ### Phase 3: Hypothesis testing
 
-1. Form a specific hypothesis, such as "X returns null because Y is uninitialized".
-2. Change one variable at a time, with the smallest change that confirms or refutes it.
-3. If confirmed, go to the fix. If not, form a new hypothesis from the new evidence.
+1. List 3 to 5 falsifiable hypotheses, ranked by likelihood, each in the form "if X is the cause, then changing Y makes the loop go green" (or "the log shows Z"). Record the list before testing any of them, so the evidence decides and not the first idea.
+2. Test the top one, changing one variable at a time with the smallest change that confirms or refutes it, and run the loop after each change.
+3. If confirmed, go to the fix. If not, cross it off, update the ranking from the new evidence, and test the next.
+4. For a performance bug, measure a baseline with the loop first, so the fix is judged by numbers.
 
 ### Phase 4: Fix with TDD
 
@@ -49,7 +64,10 @@ RED is the reproducing test; see §9 and §12 of the TDD guide at `${CLAUDE_PLUG
 1. Write the reproducing test and run it in its own Bash call; it must fail for the bug's reason.
 2. Fix the root cause with the smallest change.
 3. Run the new test and the full suite; both must pass.
-4. Commit: `fix: {what was broken} (root cause: {cause})`.
+4. Clean up: grep for your debug tag and remove every hit, and delete throwaway harnesses.
+5. Commit: `fix: {what was broken} (root cause: {cause})`, naming the confirmed hypothesis.
+
+If no good seam exists for the reproducing test, say so in `risks`, because the code's structure is then part of the problem.
 
 ## Rules
 
@@ -102,3 +120,4 @@ If `superpowers:systematic-debugging` is available in the session context, also 
 | "It works now, not sure why" | Understand before moving on |
 | Delete and rewrite from scratch | Trace and fix surgically |
 | Retry the same failing approach | New hypothesis, or return blocked |
+| Investigate without a loop | Build the Phase 0 loop first |

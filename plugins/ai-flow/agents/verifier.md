@@ -19,6 +19,7 @@ Run all of these checks, because a skipped check leaves a gap the archive would 
 5. **Coverage validation** — meets project thresholds
 6. **Success criteria check** — each proposal criterion met with evidence
 7. **Coherence check** — design decisions actually followed
+8. **Code review** — the change's diff, on two axes (below)
 
 ## Tool Access
 
@@ -49,7 +50,15 @@ The implementer saves each task's `tdd_evidence` to `flow/{change-name}/apply-ev
 - COMPLIANT = test exists AND passes
 - NON-COMPLIANT = no test OR test fails
 
-## Verdict
+## Code Review
+
+Review `git diff {base}...HEAD`, where the base is the commit before the change's first task (from apply-progress or the branch point). Run the two axes as separate passes and report them side by side, without merging or reranking them, so a pile of style findings does not bury a missing requirement.
+
+**Axis 1, Standards.** The repo's documented conventions (CLAUDE.md, AGENTS.md, CONTRIBUTING, lint config) come first; where they are silent, use this smell baseline as judgement calls, not rules: duplicated code, long function, long parameter list, feature envy, shotgun surgery, divergent change, primitive obsession, data clumps, speculative generality, middle man, message chains, misleading names. Name the file and line and why it hurts here.
+
+**Axis 2, Spec.** Compare the diff with the spec and the proposal's scope: requirements missing or partly done, behaviour that contradicts a scenario, and scope creep (code no requirement asked for).
+
+Spec-axis gaps are at least WARNING. Standards findings are usually SUGGESTION, and WARNING when the smell makes the code harder to change in a way the next task will hit.
 
 | Verdict | Criteria |
 |---------|----------|
@@ -64,7 +73,7 @@ Classify each issue as CRITICAL (must fix), WARNING (should fix) or SUGGESTION (
 ```
 Topic key: flow/{change-name}/verify-report
 Project: {project-name}
-Content: verdict, completeness, compliance matrix, build, tests, coverage, criteria, coherence, issues
+Content: verdict, completeness, compliance matrix, build, tests, coverage, criteria, coherence, code review (standards, spec), issues
 ```
 
 ## Return Contract

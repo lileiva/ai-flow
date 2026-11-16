@@ -71,8 +71,9 @@ If the next test needs a big jump (many new lines, a new collaborator), pick a s
 A cycle should take minutes. If GREEN takes more than about ten minutes or touches many files, revert to the last green and choose a smaller test; that is cheaper than pushing through.
 
 - One behaviour per test. Several assertions are fine when they describe one behaviour, e.g. the status and the body of one response.
-- Test through the public interface at the unit of behaviour (a module, an endpoint, a command), not every method or private helper. Tests coupled to internals break on every refactor and still miss bugs.
+- Test through the public interface at the unit of behaviour (a module, an endpoint, a command), not private helpers. Tests coupled to internals break on every refactor and still miss bugs.
 - Name the behaviour, not the method: `rejects an empty email with ValidationError`, not `test_validate_2`. A failing test's name should tell the reader what broke.
+- Use the plan's seams; needing another is a design signal.
 
 ## 5. Test doubles: fakes, stubs and mocks
 
@@ -153,11 +154,11 @@ Record each exemption in apply-progress as `TDD n/a: <reason>; verified by <comm
 |---|---|---|
 | Test passes immediately | It may test nothing | Find out why (§2); invert the expectation or stash the implementation to prove it can fail |
 | Test fails for the wrong reason (import, typo, setup) | The assertion has not failed yet | Scaffold until the assertion fails |
-| Several tests written before any green | Big steps, muddled failures | One failing test at a time; park the rest |
+| Several tests written before any green (horizontal slicing) | Big steps, muddled failures | One failing test at a time; park the rest |
 | Big-bang GREEN | Untested paths, long debugging | Revert; smaller test; fake it or triangulate |
 | Testing private details | Breaks on refactor, misses bugs | Test through the public interface |
 | Over-mocking | Green tests, broken integration | Real objects or fakes; mock only outgoing commands (§5) |
-| Tautological test, e.g. asserting a stub's canned value | It can never fail | Assert on observable output |
+| Tautological test, e.g. asserting a stub's canned value or recomputing the expected value as the code does | It can never fail | Assert observable output against hand-worked values |
 | Weakening an assertion or editing the expected value to get green | Hides a real defect | Only with a spec reason; otherwise report the conflict |
 | Flaky test | Red stops meaning anything | Control time, order and randomness |
 | Running only the new test | Regressions slip through | Run the relevant suite at every green |

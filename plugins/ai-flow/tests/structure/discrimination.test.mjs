@@ -83,13 +83,13 @@ const git = (...args) => spawnSync('git', args, { cwd: REPO_ROOT, encoding: 'utf
 const B2_BASE = 'da103ba'; // v4/b2-hygiene was cut from v4/b1-evals here
 const noMain = git('rev-parse', '--verify', '-q', 'main').status !== 0 ? 'no local main ref' : false;
 
-test('main ships 3.4.0 with no B2 commit, or the 4.0.0 release (never an alpha)', { skip: noMain }, () => {
+test('main ships 3.4.0 with no B2 commit, or a 4.x release (never an alpha)', { skip: noMain }, () => {
   const market = JSON.parse(git('show', 'main:.claude-plugin/marketplace.json').stdout);
   const v = market.metadata.version;
   assert.equal(market.plugins.find((p) => p.name === 'ai-flow').version, v);
-  if (v === '4.0.0') {
-    // 4.0.0 is merged: main carries the release, never a pre-release.
-    assert.equal(JSON.parse(git('show', 'main:plugins/ai-flow/.claude-plugin/plugin.json').stdout).version, '4.0.0');
+  if (/^4\.\d+\.\d+$/.test(v)) {
+    // A 4.x release is merged: main carries the release, never a pre-release.
+    assert.equal(JSON.parse(git('show', 'main:plugins/ai-flow/.claude-plugin/plugin.json').stdout).version, v);
     return;
   }
   assert.equal(v, '3.4.0');
