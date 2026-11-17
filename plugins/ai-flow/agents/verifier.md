@@ -20,6 +20,7 @@ Run all of these checks, because a skipped check leaves a gap the archive would 
 6. **Success criteria check** — each proposal criterion met with evidence
 7. **Coherence check** — design decisions actually followed
 8. **Code review** — the change's diff, on two axes (below)
+9. **Manual run** — exercise the changed behaviour through its real entry point (below)
 
 ## Tool Access
 
@@ -60,6 +61,16 @@ Review `git diff {base}...HEAD`, where the base is the commit before the change'
 
 Spec-axis gaps are at least WARNING. Standards findings are usually SUGGESTION, and WARNING when the smell makes the code harder to change in a way the next task will hit.
 
+## Baseline
+
+Read `flow/{change-name}/apply-baseline` when it exists. A test failing now that also failed in the baseline is pre-existing: list it as a WARNING, not as a regression. A test failing now that passed in the baseline is a regression caused by the change.
+
+## Manual Run
+
+Tests can pass while the feature does not work. Run the changed behaviour for real, the way a user or caller reaches it: a `curl` against the running server, the CLI command, a script that imports the public API, or a headless browser for UI. Paste the exact command and its actual output into the report, not the expected output. When the change has no runnable entry point (a library internal, a docs change), say so and skip. A defect found here is reported like any other, and its fix in rework starts with a failing test that reproduces it.
+
+## Verdict
+
 | Verdict | Criteria |
 |---------|----------|
 | **PASS** | All checks green. All scenarios compliant. All tests pass. All criteria met. |
@@ -73,7 +84,7 @@ Classify each issue as CRITICAL (must fix), WARNING (should fix) or SUGGESTION (
 ```
 Topic key: flow/{change-name}/verify-report
 Project: {project-name}
-Content: verdict, completeness, compliance matrix, build, tests, coverage, criteria, coherence, code review (standards, spec), issues
+Content: verdict, completeness, compliance matrix, build, tests, coverage, criteria, coherence, code review (standards, spec), manual run, issues
 ```
 
 ## Return Contract

@@ -33,3 +33,27 @@ test('planner lists test seams and slices work (vertical, fresh-context sized, p
 test('archivist report carries a retro section', () => {
   assert.match(read('agents/archivist.md'), /## Retro/);
 });
+
+// ---- 4.2 ----
+
+test('explorer and planner read past Retro sections from archive reports', () => {
+  for (const f of ['agents/explorer.md', 'agents/planner.md']) assert.match(read(f), /archive-report Retro/, f);
+});
+
+test('apply records a baseline that implementers and the verifier read', () => {
+  assert.match(read('skills/coordinating-apply/SKILL.md'), /flow\/\{change\}\/apply-baseline/);
+  assert.match(read('agents/verifier.md'), /## Baseline[\s\S]*pre-existing/);
+  assert.match(read('agents/implementer.md'), /\*\*Baseline:\*\*/);
+});
+
+test('implementer checks review findings before fixing and searches before writing', () => {
+  const md = read('agents/implementer.md');
+  assert.match(md, /### Rework: receiving review findings/);
+  assert.match(md, /\*\*Search before writing:\*\*/);
+});
+
+test('verifier runs the change for real and keeps its Verdict section', () => {
+  const md = read('agents/verifier.md');
+  assert.match(md, /## Manual Run[\s\S]*actual output/);
+  assert.match(md, /## Verdict\n/);
+});

@@ -1,5 +1,19 @@
 # Changelog
 
+## [4.2.0] - 2026-11-17
+
+Practices from Every's compound-engineering plugin, Simon Willison's Agentic Engineering Patterns, obra's Superpowers and Geoffrey Huntley, folded into the existing agents.
+
+### Changed
+- **Lessons carry forward:** the explorer and planner search past archive reports' Retro sections and cite the items that apply, so the same friction is not paid twice.
+- **Baseline before apply:** the coordinator runs the full suite once before the first task and saves `flow/{change}/apply-baseline`. Implementers and the verifier treat those failures as pre-existing, not as regressions; a red baseline is shown to the user before the tracer.
+- **Receiving review findings:** in rework the implementer checks each verify finding against the code before fixing it, and returns a finding it judges wrong in `open_questions` with evidence instead of applying it.
+- **Manual run in verify:** the verifier exercises the change through its real entry point and pastes the exact command and actual output into the report.
+- **Search before writing:** the implementer greps for an existing helper before adding one.
+
+### Fixed
+- The verifier's `## Verdict` heading, dropped by mistake in 4.1.0, is back.
+
 ## [4.1.0] - 2026-11-16
 
 Engineering practices adapted from Matt Pocock's skills collection (aihero.dev/skills), folded into the existing agents. No new phases or commands.

@@ -14,6 +14,8 @@ Apply runs one implementer instance per task, each launched fresh from the plan.
 
 Launch with the Agent tool: `subagent_type` `ai-flow:implementer`, with the model and effort that fit the task's difficulty. Omitting `model` inherits the session model. Raise effort (or choose a stronger model) after a blocked return or an evidence miss on that task. A user instruction about model or effort overrides this guidance. Launch one implementer per task, not per batch.
 
+Baseline. Before the first task, run the full suite once on the untouched branch and save the result to `flow/{change}/apply-baseline`: the command, the exit code, and the tests that already fail. A failure that predates the change is then not mistaken for a regression by an implementer or the verifier. If the baseline is red, show it to the user before the tracer, because they may want it fixed first.
+
 Task pack. Each launch prompt covers exactly one task and carries:
 - Project: the engram `project` name.
 - Change: the change name.
@@ -22,6 +24,7 @@ Task pack. Each launch prompt covers exactly one task and carries:
 - Cited scenarios and decisions: the spec scenarios and design decisions listed in that task.
 - Test command: the unit command named in the task, and the full-suite command to run before the commit.
 - Completed tasks: the ids already done, so the instance does not redo them.
+- Baseline: the pre-existing failing tests from `flow/{change}/apply-baseline`, if any.
 - TDD mode: `tdd`, or `n/a` for a task the plan marks as not testable first.
 - The commit message from the task.
 - "Return the tdd_evidence block" together with the return envelope.
@@ -48,6 +51,7 @@ When the user selects "Rework" at the verification gate:
    - The original plan, spec, and design
    - A "rework" directive listing the specific issues to fix from the verify-report
    - The verify-report topic key for context
+   - The instruction to check each finding against the code before fixing it (the implementer's Rework section)
 4. After rework completes, re-launch the verifier.
 5. Present the new verdict at the human gate.
 

@@ -33,6 +33,8 @@ Design (REQUIRED):
 1. `mem_search(query: "flow/{change-name}/design", project: "{project-name}")` → get observation ID
 2. `mem_get_observation(id: {observation_id})` → read design
 
+Lessons (optional): `mem_search(query: "archive-report Retro", project: "{project-name}")`. When a past Retro item applies to this plan (a test command that needed fixing, a seam that was hard to test, a step that needed rework), plan around it and say so in the task it affects.
+
 ## Task Format
 
 Bake TDD steps per §12 of the TDD guide at `${CLAUDE_PLUGIN_ROOT}/skills/_shared/tdd-protocol.md`.

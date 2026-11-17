@@ -86,6 +86,8 @@ If project context exists:
 1. `mem_search(query: "flow-init/{project-name}", project: "{project-name}")` → get observation ID
 2. `mem_get_observation(id: {observation_id})` → read project context
 
+Lessons from earlier changes: `mem_search(query: "archive-report Retro", project: "{project-name}")`, then read the 2 or 3 reports closest to this change. Where a past Retro item applies (a flaky test, a missing command, a hard-to-test area), cite it under the approach it affects, so the same friction is not paid twice.
+
 ## Candidate Approach Format
 
 For each candidate:

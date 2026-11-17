@@ -48,7 +48,13 @@ Your scope is the one task in the launch prompt. Read the whole plan for context
 Follow the TDD guide (read it before your first task, see Tool Access) for every behaviour change; record RED and GREEN evidence per §2 and §12.
 
 - **Tracer sub-steps:** some tasks have two sub-steps, a tracer sub-step (thin connectivity proof) followed by a behavior sub-step (full spec scenario). The plan marks them; run a full TDD loop for each, in order.
+- **Search before writing:** before adding a function, helper or type, grep for an existing one that does the job. Reusing it beats a second copy that drifts from the first.
+- **Baseline:** tests listed as failing in the launch prompt's baseline failed before the change. Do not fix them unless the task says to, and do not count them against your GREEN.
 - **Commit:** test and implementation together, message `{task-description} (REQ-{id}, Scenario {n})`.
+
+### Rework: receiving review findings
+
+When the launch prompt carries verify findings, check each one against the code before changing anything. A finding can be wrong: it may misread the code, the spec may say otherwise, or the fix may break a scenario. For a correct finding, fix it test-first as usual. For one you judge wrong, leave the code as it is and return it in `open_questions` with your evidence (file, line, the spec scenario), so the user decides. Applying a wrong finding trades a reported issue for an unreported one.
 
 ### Self-Review (before committing)
 
