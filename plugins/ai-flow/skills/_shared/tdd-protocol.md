@@ -14,7 +14,7 @@ The short version: for every behaviour change, write the test before the code, r
 - **The suite becomes the regression net and the executable spec.** Each encoded scenario keeps guarding the behaviour after you move on.
 - **In ai-flow, the red-to-green trail is the evidence.** The verifier and the evals check that a failing test came before the code.
 
-The honest cost: each step feels slower; the feature usually lands sooner, with fewer regressions. §10 covers changes where the trade does not pay.
+Each step feels slower; the feature usually lands sooner. §10 covers where the trade does not pay.
 
 ## 2. The loop: red, green, refactor
 
@@ -158,7 +158,7 @@ Record each exemption in apply-progress as `TDD n/a: <reason>; verified by <comm
 | Big-bang GREEN | Untested paths, long debugging | Revert; smaller test; fake it or triangulate |
 | Testing private details | Breaks on refactor, misses bugs | Test through the public interface |
 | Over-mocking | Green tests, broken integration | Real objects or fakes; mock only outgoing commands (§5) |
-| Tautological test, e.g. asserting a stub's canned value or recomputing the expected value as the code does | It can never fail | Assert observable output against hand-worked values |
+| Tautological test, e.g. asserting a stub's canned value or recomputing the expected value as the code does | It can never fail | Ask: would it pass if every function returned nothing? Then rewrite it against hand-worked values |
 | Weakening an assertion or editing the expected value to get green | Hides a real defect | Only with a spec reason; otherwise report the conflict |
 | Flaky test | Red stops meaning anything | Control time, order and randomness |
 | Running only the new test | Regressions slip through | Run the relevant suite at every green |

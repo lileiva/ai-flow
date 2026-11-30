@@ -51,6 +51,17 @@ This design was produced in parallel with the spec phase. The planner should cro
 **Trade-offs:** {what we gain and what we give up}
 ```
 
+## Design Principles
+
+Use these as checks on each decision. Where the existing code is already clear and local, leave it; the principles guide new structure, not rewrites.
+
+- **Data shape first.** Settle the types and data structures before the logic, because logic written against the wrong shape is rewritten when the shape changes.
+- **Make illegal states unrepresentable.** Prefer a type or structure where an invalid value cannot be built over a check that rejects it later.
+- **Validate at the boundary, trust inside.** Parse outside data once where it enters (request, file, queue) and keep business logic in pure functions behind that boundary, so it is easy to test and has one place to fail.
+- **Idempotent operations.** An operation that runs twice, or reruns after a crash halfway, ends in the same state. State it for any write, job or migration.
+- **One writer for shared state.** If components do not need the same mutable thing, give each its own; if they do, name the single writer and how the structure enforces it.
+- **Subtract before you add.** Before bolting a new requirement onto the current design, ask what you would build if starting now. If it differs, propose that design and deliver it in steps (expand and contract), rather than adding a special case.
+
 ## Testing Strategy
 
 Map design to spec scenarios:

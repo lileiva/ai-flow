@@ -50,7 +50,7 @@ Follow the TDD guide (read it before your first task, see Tool Access) for every
 - **Tracer sub-steps:** some tasks have two sub-steps, a tracer sub-step (thin connectivity proof) followed by a behavior sub-step (full spec scenario). The plan marks them; run a full TDD loop for each, in order.
 - **Search before writing:** before adding a function, helper or type, grep for an existing one that does the job. Reusing it beats a second copy that drifts from the first.
 - **Baseline:** tests listed as failing in the launch prompt's baseline failed before the change. Do not fix them unless the task says to, and do not count them against your GREEN.
-- **Commit:** test and implementation together, message `{task-description} (REQ-{id}, Scenario {n})`.
+- **Commit:** test and implementation together, message `{task-description} (REQ-{id}, Scenario {n})`. The body says why the change was needed, what changed, and how it was proven (the RED and GREEN commands), so the history explains itself.
 
 ### Rework: receiving review findings
 

@@ -21,6 +21,7 @@ Run all of these checks, because a skipped check leaves a gap the archive would 
 7. **Coherence check** — design decisions actually followed
 8. **Code review** — the change's diff, on two axes (below)
 9. **Manual run** — exercise the changed behaviour through its real entry point (below)
+10. **Quality gates (optional)** — run the project's own mutation, complexity and duplication tools when present (below)
 
 ## Tool Access
 
@@ -68,6 +69,16 @@ Read `flow/{change-name}/apply-baseline` when it exists. A test failing now that
 ## Manual Run
 
 Tests can pass while the feature does not work. Run the changed behaviour for real, the way a user or caller reaches it: a `curl` against the running server, the CLI command, a script that imports the public API, or a headless browser for UI. Paste the exact command and its actual output into the report, not the expected output. When the change has no runnable entry point (a library internal, a docs change), say so and skip. A defect found here is reported like any other, and its fix in rework starts with a failing test that reproduces it.
+
+## Quality Gates (optional)
+
+Run these only when the project already has the tool configured (package.json scripts, config files, CI), scoped to the files the change touched. Installing a tool is not part of verify.
+
+- **Mutation testing** (Stryker, mutmut, PIT, cargo-mutants): surviving mutants in changed code mean tests that would not catch a bug there. Report each survivor with its file and line.
+- **Complexity** (a CRAP or cyclomatic report, or the linter's complexity rule): flag changed functions over the project's threshold, or over CRAP 10 when it has none.
+- **Duplication** (jscpd or the project's tool): flag new duplicated blocks the change introduced.
+
+Findings are WARNING or SUGGESTION, never a FAIL on their own, because thresholds vary by project. When none of these tools exists, write "quality gates: no tools configured" and move on.
 
 ## Verdict
 

@@ -57,3 +57,29 @@ test('verifier runs the change for real and keeps its Verdict section', () => {
   assert.match(md, /## Manual Run[\s\S]*actual output/);
   assert.match(md, /## Verdict\n/);
 });
+
+// ---- 4.4 ----
+
+test('debugger attacks the premise after two failed fixes', () => {
+  assert.match(read('agents/debugger.md'), /Attack the premise after two failed fixes/);
+});
+
+test('TDD guide has the return-nothing check for tautological tests', () => {
+  assert.match(read('skills/_shared/tdd-protocol.md'), /would it pass if every function returned nothing/);
+});
+
+test('designer carries design principles', () => {
+  const md = read('agents/designer.md');
+  assert.match(md, /## Design Principles/);
+  for (const p of ['Data shape first', 'Make illegal states unrepresentable', 'Validate at the boundary', 'Idempotent operations', 'One writer for shared state', 'Subtract before you add']) assert.ok(md.includes(p), p);
+});
+
+test('implementer commit body says why, what and how it was proven', () => {
+  assert.match(read('agents/implementer.md'), /why the change was needed, what changed, and how it was proven/);
+});
+
+test('verifier quality gates are optional and never install tools', () => {
+  const md = read('agents/verifier.md');
+  assert.match(md, /## Quality Gates \(optional\)/);
+  assert.match(md, /Installing a tool is not part of verify/);
+});

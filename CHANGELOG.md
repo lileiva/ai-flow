@@ -1,5 +1,16 @@
 # Changelog
 
+## [4.4.0] - 2026-11-30
+
+Principles from Robert C. Martin's ub-mode skill (github.com/unclebob/ub-mode), rewritten with their reasons and folded into the existing agents.
+
+### Changed
+- **Debugger attacks the premise:** after two failed fixes built on the same assumption, it writes that assumption in one sentence and tests it directly before a third attempt.
+- **TDD guide:** a quick check for tautological tests: would the test pass if every function returned nothing?
+- **Designer has Design Principles:** data shape first, illegal states unrepresentable, validate at the boundary and keep logic pure inside, idempotent operations, one writer for shared state, and subtract before you add.
+- **Commit bodies** say why the change was needed, what changed, and how it was proven.
+- **Optional quality gates in verify:** mutation testing, complexity and duplication, run only with tools the project already has, scoped to changed files, and reported as WARNING or SUGGESTION.
+
 ## [4.2.0] - 2026-11-17
 
 Practices from Every's compound-engineering plugin, Simon Willison's Agentic Engineering Patterns, obra's Superpowers and Geoffrey Huntley, folded into the existing agents.
