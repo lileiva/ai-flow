@@ -203,9 +203,9 @@ test('README Hooks section describes the SessionStart hook', () => {
   assert.match(mdSection(readRepo('README.md'), 'Hooks'), /SessionStart[\s\S]*using-ai-flow/);
 });
 
-// ---- Release 4.4.0: versions agree, dependencies decision (REQ-007 S1-S2, REQ-012 S2-S3, REQ-016 S3) ----
+// ---- Release 4.5.0: versions agree, dependencies decision (REQ-007 S1-S2, REQ-012 S2-S3, REQ-016 S3) ----
 
-const RELEASE = '4.4.0';
+const RELEASE = '4.5.0';
 const readJsonRepo = (rel) => JSON.parse(readRepo(rel));
 const topChangelogHeading = (text) => /^## \[([^\]]+)\][^\n]*$/m.exec(text)?.[0] ?? '';
 
@@ -221,7 +221,7 @@ function releaseVersionProblems(plugin, market, changelog, expected) {
   return problems;
 }
 
-test('plugin.json, marketplace and the CHANGELOG top heading are all 4.4.0 (not a draft)', () => {
+test('plugin.json, marketplace and the CHANGELOG top heading are all 4.5.0 (not a draft)', () => {
   const plugin = readJsonRepo('plugins/ai-flow/.claude-plugin/plugin.json');
   const market = readJsonRepo('.claude-plugin/marketplace.json');
   assert.deepEqual(releaseVersionProblems(plugin, market, readRepo('CHANGELOG.md'), RELEASE), []);

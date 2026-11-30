@@ -64,7 +64,7 @@ RED is the reproducing test; see §9 and §12 of the TDD guide at `${CLAUDE_PLUG
 1. Write the reproducing test and run it in its own Bash call; it must fail for the bug's reason.
 2. Fix the root cause with the smallest change.
 3. Run the new test and the full suite; both must pass.
-4. Clean up: grep for your debug tag and remove every hit, and delete throwaway harnesses.
+4. Clean up: grep for your debug tag and remove every hit, and delete throwaway harnesses. Leave no comment narrating the fix; the root cause goes in the commit message. A comment stays only if it warns about a constraint the code cannot show.
 5. Commit: `fix: {what was broken} (root cause: {cause})`, naming the confirmed hypothesis.
 
 If no good seam exists for the reproducing test, say so in `risks`, because the code's structure is then part of the problem.

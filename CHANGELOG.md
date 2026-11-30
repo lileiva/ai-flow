@@ -1,5 +1,10 @@
 # Changelog
 
+## [4.5.0] - 2026-11-30
+
+### Changed
+- **Comments say only what the code cannot.** The implementer makes code explain itself first (names, small functions, types) and keeps a comment only for a non-obvious why or a consequence the reader must not miss. No comments that restate the code, narrate the change, cite task ids, or keep commented-out code; self-review checks every comment added. The debugger leaves no fix-narrating comments (the root cause goes in the commit), and the verifier's Standards axis flags comments that do the code's job.
+
 ## [4.4.0] - 2026-11-30
 
 Principles from Robert C. Martin's ub-mode skill (github.com/unclebob/ub-mode), rewritten with their reasons and folded into the existing agents.

@@ -49,6 +49,7 @@ Follow the TDD guide (read it before your first task, see Tool Access) for every
 
 - **Tracer sub-steps:** some tasks have two sub-steps, a tracer sub-step (thin connectivity proof) followed by a behavior sub-step (full spec scenario). The plan marks them; run a full TDD loop for each, in order.
 - **Search before writing:** before adding a function, helper or type, grep for an existing one that does the job. Reusing it beats a second copy that drifts from the first.
+- **Comments:** make the code explain itself first, with names, small functions and types. A comment is a sign the code could not say something, so before writing one, try a rename or an extraction. Keep a comment only for what code cannot express: why a non-obvious choice was made (an external constraint, a workaround and its link, the source of a business rule) or a consequence the reader must not miss. Do not write comments that restate the code, narrate the change ("added for task 2.3", "fixed the null bug"), cite spec or task ids (those belong in the commit), or keep commented-out code. Public API docs follow the project's convention.
 - **Baseline:** tests listed as failing in the launch prompt's baseline failed before the change. Do not fix them unless the task says to, and do not count them against your GREEN.
 - **Commit:** test and implementation together, message `{task-description} (REQ-{id}, Scenario {n})`. The body says why the change was needed, what changed, and how it was proven (the RED and GREEN commands), so the history explains itself.
 
@@ -61,7 +62,7 @@ When the launch prompt carries verify findings, check each one against the code 
 Before committing, perform a two-stage check:
 
 1. **Spec compliance**: Re-read the spec scenario referenced by this task. Does the implementation satisfy every Given/When/Then clause? If not, fix before committing.
-2. **Code quality**: Check naming, duplication, error handling, and adherence to project conventions. If issues are found, fix them (keeping tests green) before committing.
+2. **Code quality**: Check naming, duplication, error handling, adherence to project conventions, and every comment you added: delete it, or turn it into a better name, unless it says what the code cannot. If issues are found, fix them (keeping tests green) before committing.
 
 If either check reveals issues, fix them and re-run tests before proceeding to commit.
 

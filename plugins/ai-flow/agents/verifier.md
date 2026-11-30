@@ -56,7 +56,7 @@ The implementer saves each task's `tdd_evidence` to `flow/{change-name}/apply-ev
 
 Review `git diff {base}...HEAD`, where the base is the commit before the change's first task (from apply-progress or the branch point). Run the two axes as separate passes and report them side by side, without merging or reranking them, so a pile of style findings does not bury a missing requirement.
 
-**Axis 1, Standards.** The repo's documented conventions (CLAUDE.md, AGENTS.md, CONTRIBUTING, lint config) come first; where they are silent, use this smell baseline as judgement calls, not rules: duplicated code, long function, long parameter list, feature envy, shotgun surgery, divergent change, primitive obsession, data clumps, speculative generality, middle man, message chains, misleading names. Name the file and line and why it hurts here.
+**Axis 1, Standards.** The repo's documented conventions (CLAUDE.md, AGENTS.md, CONTRIBUTING, lint config) come first; where they are silent, use this smell baseline as judgement calls, not rules: duplicated code, long function, long parameter list, feature envy, shotgun surgery, divergent change, primitive obsession, data clumps, speculative generality, middle man, message chains, misleading names, and comments that do the code's job (restating what it does, narrating the change, citing task ids, commented-out code), which point to a name or structure that should carry that meaning instead. Name the file and line and why it hurts here.
 
 **Axis 2, Spec.** Compare the diff with the spec and the proposal's scope: requirements missing or partly done, behaviour that contradicts a scenario, and scope creep (code no requirement asked for).
 

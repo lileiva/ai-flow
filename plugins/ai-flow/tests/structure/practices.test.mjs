@@ -83,3 +83,16 @@ test('verifier quality gates are optional and never install tools', () => {
   assert.match(md, /## Quality Gates \(optional\)/);
   assert.match(md, /Installing a tool is not part of verify/);
 });
+
+// ---- 4.5 ----
+
+test('implementer writes comments only for what code cannot say and checks them in self-review', () => {
+  const md = read('agents/implementer.md');
+  assert.match(md, /\*\*Comments:\*\* make the code explain itself first/);
+  assert.match(md, /every comment you added/);
+});
+
+test('debugger leaves no fix-narrating comments and verifier flags comments that do the code\'s job', () => {
+  assert.match(read('agents/debugger.md'), /Leave no comment narrating the fix/);
+  assert.match(read('agents/verifier.md'), /comments that do the code's job/);
+});
