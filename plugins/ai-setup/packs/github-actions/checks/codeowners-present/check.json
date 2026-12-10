@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "github-actions/codeowners-present",
+  "title": "CODEOWNERS owns the workflows",
+  "description": "Passes when the CODEOWNERS file GitHub uses (.github/, then the repository root, then docs/) gives .github/workflows/ at least one owner: the last matching rule wins, so changes to deploy workflows need a code owner's review.",
+  "layer": "prod-protection",
+  "weight": 1,
+  "run": ["ai-setup", "builtin", "github-actions/codeowners-present"],
+  "requires": []
+}

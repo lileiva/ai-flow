@@ -14,6 +14,7 @@ type Func func(fs.FS, model.Options) model.Result
 
 var checks = map[string]Func{
 	"github-actions/ci-on-pull-request":           githubactions.CIOnPullRequest,
+	"github-actions/codeowners-present":           githubactions.CodeownersPresent,
 	"github-actions/post-deploy-smoke":            githubactions.PostDeploySmoke,
 	"github-actions/prod-deploy-uses-environment": githubactions.ProdDeployUsesEnvironment,
 	"github-actions/qa-deploy-gated-on-ci":        githubactions.QADeployGatedOnCI,
