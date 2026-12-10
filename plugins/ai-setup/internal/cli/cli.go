@@ -16,7 +16,10 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer, env []string)
 	if len(args) == 0 {
 		return usage(stderr, "missing subcommand")
 	}
-	if args[0] == "builtin" {
+	switch args[0] {
+	case "audit":
+		return runAudit(args[1:], stdout, stderr)
+	case "builtin":
 		return runBuiltin(args[1:], stdout, stderr, env)
 	}
 	return usage(stderr, fmt.Sprintf("unknown subcommand %q", args[0]))
