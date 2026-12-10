@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/builtin"
-	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/model"
+	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/checkresult"
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/repofs"
 )
 
@@ -32,41 +32,8 @@ func runBuiltin(args []string, stdout, stderr io.Writer, env []string) int {
 	// The doc holds only strings, ints and a finite score, so encoding cannot
 	// fail; a failed write leaves stdout empty, which the runner
 	// records as a contract violation.
-	_ = json.NewEncoder(stdout).Encode(newCheckResultDoc(check(repofs.Open(root), nil)))
+	_ = json.NewEncoder(stdout).Encode(checkresult.New(check(repofs.Open(root), nil)))
 	return 0
-}
-
-// checkResultDoc is the check-result.v1 wire shape: score and summary are
-// always present (score null when the check did not score), evidence is
-// always an array, and an empty recipe or zero line is omitted.
-type checkResultDoc struct {
-	SchemaVersion int           `json:"schemaVersion"`
-	Status        model.Status  `json:"status"`
-	Score         *float64      `json:"score"`
-	Summary       string        `json:"summary"`
-	Evidence      []evidenceDoc `json:"evidence"`
-	Recipe        string        `json:"recipe,omitempty"`
-}
-
-type evidenceDoc struct {
-	Path    string `json:"path"`
-	Line    int    `json:"line,omitempty"`
-	Message string `json:"message"`
-}
-
-func newCheckResultDoc(r model.Result) checkResultDoc {
-	evidence := make([]evidenceDoc, 0, len(r.Evidence))
-	for _, e := range r.Evidence {
-		evidence = append(evidence, evidenceDoc{Path: e.Path, Line: e.Line, Message: e.Message})
-	}
-	return checkResultDoc{
-		SchemaVersion: 1,
-		Status:        r.Status,
-		Score:         r.Score,
-		Summary:       r.Summary,
-		Evidence:      evidence,
-		Recipe:        r.Recipe,
-	}
 }
 
 // getenv returns the last value of key in env, as the process environment
