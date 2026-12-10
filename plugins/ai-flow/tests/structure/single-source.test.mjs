@@ -201,6 +201,27 @@ test('negative: a launch template that hands the agent a skill file is flagged',
   ]);
 });
 
+/** Problems with launch template item 5: the TDD guide goes to debug; the implementer opens it on demand. */
+function launchGuideProblems(skillText) {
+  const item = section(skillText, /Sub-Agent Launch Template/).split('\n').find((l) => l.startsWith('5. **Shared protocols:**')) ?? '';
+  const problems = [];
+  if (/for apply/.test(item)) problems.push('launch item 5 hands the TDD guide to apply');
+  if (!/implementer opens it on demand/.test(item)) problems.push('launch item 5 does not say the implementer opens the guide on demand');
+  return problems;
+}
+
+test('launch item 5 names the TDD guide for debug and on demand for the implementer (REQ-005 S1)', () => {
+  assert.deepEqual(launchGuideProblems(read('skills/using-ai-flow/SKILL.md')), []);
+});
+
+test('negative: a launch template that hands the TDD guide to apply is flagged (REQ-005 S1)', () => {
+  const bad = "## Sub-Agent Launch Template\n5. **Shared protocols:** `_shared/tdd-protocol.md` in the ai-flow plugin's skills directory, for apply and debug.\n## Next\n";
+  assert.deepEqual(launchGuideProblems(bad), [
+    'launch item 5 hands the TDD guide to apply',
+    'launch item 5 does not say the implementer opens the guide on demand',
+  ]);
+});
+
 // ---- ported content contracts ----
 
 test('using-ai-flow keeps the SUBAGENT-STOP guard', () => {
