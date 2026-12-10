@@ -360,3 +360,17 @@ export function gradeInstances(calls, cwd, isImplementer) {
   });
   return { n: by_index.length, pass: by_index.filter((x) => x.pass === true).length, by_index };
 }
+
+const TDD_GUIDE_SUFFIX = 'skills/_shared/tdd-protocol.md';
+
+const readsTddGuide = (call) => call.name === 'Read' && String(call.input?.file_path ?? '').endsWith(TDD_GUIDE_SUFFIX);
+
+/**
+ * guide_reads: implementer instances that Read the TDD guide at least once. A Bash cat or Grep of the guide
+ * is not counted; the transcript review catches those.
+ */
+export function guideReads(calls, isImplementer) {
+  return implementerInstances(calls, isImplementer)
+    .filter((instance) => calls.some((c) => c.instance === instance && readsTddGuide(c)))
+    .length;
+}

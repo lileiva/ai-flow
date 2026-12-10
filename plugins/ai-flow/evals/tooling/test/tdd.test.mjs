@@ -81,7 +81,7 @@ test('classifyTestRun: filtered vitest output with only FAIL lines / the Failed 
 
 // Batch 5 defect D1 (P5.1 live): sonnet's implementer often changes files with Bash (heredoc `cat >`, `sed -i`,
 // python/node scripts) instead of Write/Edit; those writes must count as test/impl writes (REQ-007).
-import { bashWriteTargets, gradeTdd, tddEvents } from '../lib/tdd.mjs';
+import { bashWriteTargets, gradeTdd, guideReads, tddEvents } from '../lib/tdd.mjs';
 
 test('bashWriteTargets: redirection, tee, sed -i, cp/mv and script writers name the written files', () => {
   assert.deepEqual(bashWriteTargets("cat > src/slugify.js <<'E'\nexport const x = 1;\nE"), ['src/slugify.js']);
@@ -474,4 +474,36 @@ test('negative: read-only commands naming the file (cat, head, sed -n, wc, git d
     assert.equal(g.applicable, false, `${command}: ${g.reason}`);
     assert.deepEqual(g.comment_only, COMMENT_ONLY_TRUNCATE, command);
   }
+});
+
+const GUIDE = '/tmp/cache/ai-flow/4.7.0/skills/_shared/tdd-protocol.md';
+const isImplementerAgent = (agent) => agent === 'ai-flow:implementer';
+const callBy = (agent, instance, name, input) => ({ name, input, agent, instance });
+const readBy = (agent, instance, file_path) => callBy(agent, instance, 'Read', { file_path });
+
+test('guideReads is 0 when no implementer reads the TDD guide (REQ-008 S1)', () => {
+  const calls = [
+    readBy('ai-flow:implementer', 'impl#1', '/w/src/cart.js'),
+    callBy('ai-flow:implementer', 'impl#1', 'Bash', { command: 'node --test' }),
+    readBy('ai-flow:implementer', 'impl#2', '/w/test/cart.test.js'),
+  ];
+  assert.equal(guideReads(calls, isImplementerAgent), 0);
+});
+
+test('guideReads counts instances, not calls (REQ-008 S2)', () => {
+  const calls = [
+    readBy('ai-flow:implementer', 'impl#1', GUIDE),
+    readBy('ai-flow:implementer', 'impl#1', GUIDE),
+    readBy('ai-flow:implementer', 'impl#2', '/w/src/cart.js'),
+    readBy('ai-flow:implementer', 'impl#3', GUIDE),
+  ];
+  assert.equal(guideReads(calls, isImplementerAgent), 2);
+});
+
+test('guideReads ignores a debugger instance that reads the guide (REQ-008 S3)', () => {
+  const calls = [
+    readBy('ai-flow:debugger', 'debug#1', GUIDE),
+    readBy('ai-flow:implementer', 'impl#1', '/w/src/cart.js'),
+  ];
+  assert.equal(guideReads(calls, isImplementerAgent), 0);
 });
