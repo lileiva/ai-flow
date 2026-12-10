@@ -5,12 +5,13 @@ import (
 	"strings"
 )
 
-// DeployJobs returns the jobs of wf that call a deploy workflow, or every job
-// when none does, since the deploy then happens somewhere in the job steps.
+// DeployJobs returns the jobs of wf that call a deploy workflow or run a
+// deploy command, or every job when none does, since the deploy then hides in
+// a step the heuristics do not recognize.
 func DeployJobs(wf Workflow) []Job {
 	var out []Job
 	for _, job := range wf.Jobs {
-		if deployRE.MatchString(job.Uses) {
+		if isDeployJob(job) {
 			out = append(out, job)
 		}
 	}
@@ -35,12 +36,14 @@ func TestWorkflows(workflows []Workflow) map[string]bool {
 // NeedsCI reports whether job depends, through `needs`, on a job of wf that
 // runs tests or calls one of testWorkflows.
 func NeedsCI(wf Workflow, job Job, testWorkflows map[string]bool) bool {
-	for _, dep := range Ancestors(wf, job) {
-		if runsTests(dep) || testWorkflows[strings.TrimPrefix(dep.Uses, "./")] {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(Ancestors(wf, job), func(dep Job) bool {
+		return isCIJob(dep, testWorkflows)
+	})
+}
+
+// isCIJob reports whether job runs tests or calls one of testWorkflows.
+func isCIJob(job Job, testWorkflows map[string]bool) bool {
+	return runsTests(job) || testWorkflows[strings.TrimPrefix(job.Uses, "./")]
 }
 
 // Ancestors returns the jobs of wf that job depends on through `needs`,

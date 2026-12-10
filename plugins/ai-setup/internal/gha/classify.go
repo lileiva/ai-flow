@@ -3,31 +3,118 @@ package gha
 import (
 	"path"
 	"regexp"
+	"slices"
 )
 
 var (
-	deployRE    = regexp.MustCompile(`(?i)deploy`)
-	testRE      = regexp.MustCompile(`(?i)\b(test|tests|jest|vitest|mocha|pytest|go test|cargo test|rspec|phpunit|lint|typecheck|tsc)\b`)
-	ciSuccessRE = regexp.MustCompile(`workflow_run\.conclusion\s*==\s*'success'`)
-	qaRE        = regexp.MustCompile(`(?i)stag|(^|[^a-z])qa([^a-z]|$)|(^|[^a-z])dev([^a-z]|$)|develop|preview|uat|sandbox|test`)
+	deployUsesRE    = regexp.MustCompile(`(?i)deploy`)
+	deployNameRE    = regexp.MustCompile(`(?i)deploy|release|rollout|publish`)
+	deployCommandRE = regexp.MustCompile(`(?i)kubectl\s+(apply|set\s+image|rollout)|helm\s+(upgrade|install)|terraform\s+apply|serverless\s+deploy|sam\s+deploy|cdk\s+deploy|fly\s+deploy|vercel\b.*--prod|gcloud\b.*\bdeploy|aws\s+ecs\s+update-service|docker\s+push`)
+	testRE          = regexp.MustCompile(`(?i)\b(test|tests|jest|vitest|mocha|pytest|go test|cargo test|rspec|phpunit|lint|typecheck|tsc)\b`)
+	ciSuccessRE     = regexp.MustCompile(`workflow_run\.conclusion\s*==\s*'success'`)
+	prodRE          = regexp.MustCompile(`(?i)(^|[^a-z])(prod|production|prd|live)([^a-z]|$)`)
+	qaRE            = regexp.MustCompile(`(?i)stag|(^|[^a-z])qa([^a-z]|$)|(^|[^a-z])dev([^a-z]|$)|develop|preview|uat|sandbox|test`)
 )
 
-// IsDeploy reports whether the workflow deploys: its file name or `name`
-// mentions deploy, or one of its jobs calls a deploy workflow.
+// IsDeploy reports whether the workflow deploys on its own: an automatic
+// trigger starts it, and its file name or `name` says so, a job calls a deploy
+// workflow, or a step runs a deploy command. Manually dispatched workflows are
+// left out.
 func IsDeploy(wf Workflow) bool {
-	if deployRE.MatchString(path.Base(wf.Path)) || deployRE.MatchString(wf.Name) {
+	if !slices.ContainsFunc(wf.On.Events, isAutomaticTrigger) {
+		return false
+	}
+	if deployNameRE.MatchString(path.Base(wf.Path)) || deployNameRE.MatchString(wf.Name) {
 		return true
 	}
-	for _, job := range wf.Jobs {
-		if deployRE.MatchString(job.Uses) {
-			return true
-		}
+	return slices.ContainsFunc(wf.Jobs, isDeployJob)
+}
+
+func isAutomaticTrigger(event string) bool {
+	switch event {
+	case "push", "workflow_run", "schedule", "release":
+		return true
 	}
 	return false
 }
 
-// IsQA reports whether the workflow's file name or `name` points at a QA,
-// staging or other non-production environment.
-func IsQA(wf Workflow) bool {
-	return qaRE.MatchString(path.Base(wf.Path)) || qaRE.MatchString(wf.Name)
+// isDeployJob reports whether job calls a deploy workflow or runs a deploy
+// command.
+func isDeployJob(job Job) bool {
+	return deployUsesRE.MatchString(job.Uses) || slices.ContainsFunc(job.Steps, func(step Step) bool {
+		return deployCommandRE.MatchString(step.Run)
+	})
+}
+
+// IsCIWorkflow reports whether wf is continuous integration: a pull_request or
+// push trigger starts it, it is not a deploy, and a job runs tests or calls one
+// of testWorkflows. A CI override list replaces that rule.
+func IsCIWorkflow(wf Workflow, testWorkflows map[string]bool, o Overrides) bool {
+	if o.CIWorkflows != nil {
+		return slices.Contains(o.CIWorkflows, wf.Path)
+	}
+	triggered := slices.Contains(wf.On.Events, "pull_request") || slices.Contains(wf.On.Events, "push")
+	return triggered && !IsDeploy(wf) && slices.ContainsFunc(wf.Jobs, func(job Job) bool {
+		return isCIJob(job, testWorkflows)
+	})
+}
+
+// Class is the environment a deploy workflow targets.
+type Class string
+
+const (
+	ClassProd         Class = "prod"
+	ClassQA           Class = "qa"
+	ClassUnclassified Class = "unclassified"
+)
+
+// Overrides are workflow paths a repository declares per category. A non-nil
+// list replaces the automatic classification of its category.
+type Overrides struct {
+	CIWorkflows         []string
+	QADeployWorkflows   []string
+	ProdDeployWorkflows []string
+}
+
+// Classify tells whether the deploy workflow wf targets production or a QA
+// environment: overrides first, then its file name, `name` or job
+// environments, then the branches its push trigger deploys.
+func Classify(wf Workflow, o Overrides) Class {
+	switch {
+	case slices.Contains(o.ProdDeployWorkflows, wf.Path):
+		return ClassProd
+	case slices.Contains(o.QADeployWorkflows, wf.Path):
+		return ClassQA
+	}
+	class := automaticClass(wf)
+	if (class == ClassProd && o.ProdDeployWorkflows != nil) || (class == ClassQA && o.QADeployWorkflows != nil) {
+		return ClassUnclassified
+	}
+	return class
+}
+
+func automaticClass(wf Workflow) Class {
+	labels := []string{path.Base(wf.Path), wf.Name}
+	for _, job := range wf.Jobs {
+		labels = append(labels, job.Environment)
+	}
+	switch {
+	case slices.ContainsFunc(labels, prodRE.MatchString):
+		return ClassProd
+	case slices.ContainsFunc(labels, qaRE.MatchString):
+		return ClassQA
+	}
+	return pushTarget(wf)
+}
+
+// pushTarget classifies by the push branch filter: only main or master is
+// production, any other branch is QA, and no filter says nothing.
+func pushTarget(wf Workflow) Class {
+	if !slices.Contains(wf.On.Events, "push") || len(wf.On.PushBranches) == 0 {
+		return ClassUnclassified
+	}
+	if slices.ContainsFunc(wf.On.PushBranches, func(b string) bool { return b != "main" && b != "master" }) {
+		return ClassQA
+	}
+	return ClassProd
 }

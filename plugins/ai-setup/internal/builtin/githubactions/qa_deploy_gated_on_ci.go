@@ -64,7 +64,7 @@ func gatedOnCI(wf gha.Workflow, ci ciWorkflows) bool {
 func qaDeployWorkflows(workflows []gha.Workflow) []gha.Workflow {
 	var qaDeploys []gha.Workflow
 	for _, wf := range workflows {
-		if gha.IsDeploy(wf) && gha.IsQA(wf) {
+		if gha.IsDeploy(wf) && gha.Classify(wf, gha.Overrides{}) == gha.ClassQA {
 			qaDeploys = append(qaDeploys, wf)
 		}
 	}

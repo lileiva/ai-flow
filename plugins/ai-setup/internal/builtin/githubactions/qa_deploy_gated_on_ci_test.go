@@ -75,6 +75,50 @@ func TestQADeployGated_FailPushReusableNoGate(t *testing.T) {
 	}
 }
 
+const ungatedDeployToDevelopment = `name: Deploy
+
+on:
+  push:
+    branches: [development]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - run: helm upgrade --install api ./chart
+`
+
+func TestQADeployGated_FailUngatedPushToNonMainBranch(t *testing.T) {
+	fsys := repo(map[string]string{
+		".github/workflows/ci.yml":     ciWorkflow,
+		".github/workflows/deploy.yml": ungatedDeployToDevelopment,
+	})
+
+	assertFail(t, githubactions.QADeployGatedOnCI(fsys, model.Options{}))
+}
+
+const prodDeployOnMain = `name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - run: helm upgrade --install api ./chart
+`
+
+func TestQADeployGated_SkipProdDeployOnly(t *testing.T) {
+	fsys := repo(map[string]string{
+		".github/workflows/ci.yml":     ciWorkflow,
+		".github/workflows/deploy.yml": prodDeployOnMain,
+	})
+
+	assertSkip(t, githubactions.QADeployGatedOnCI(fsys, model.Options{}))
+}
+
 const ciWorkflowCallable = `name: CI
 
 on: [pull_request, workflow_call]
