@@ -52,6 +52,16 @@ func fakeBinary(t *testing.T, tree launcherTree, exit int) (bin, marker string) 
 	return bin, marker
 }
 
+// stubCurl puts a curl on PATH that logs each call and fails, so any
+// download attempt is both recorded and harmless.
+func stubCurl(t *testing.T, tree launcherTree) (pathEnv, log string) {
+	t.Helper()
+	stubs := filepath.Join(tree.dir, "stubs")
+	log = filepath.Join(tree.dir, "curl.log")
+	writeExecutable(t, filepath.Join(stubs, "curl"), "#!/bin/sh\necho \"$*\" >> '"+log+"'\nexit 1\n")
+	return "PATH=" + stubs + string(os.PathListSeparator) + os.Getenv("PATH"), log
+}
+
 type result struct {
 	exit   int
 	stderr string
@@ -84,5 +94,48 @@ func TestLauncherExecsAISetupBin(t *testing.T) {
 	}
 	if strings.TrimSpace(string(args)) != "audit x" {
 		t.Errorf("args = %q, want %q", args, "audit x")
+	}
+}
+
+func TestLauncherNoReleaseYet(t *testing.T) {
+	tree := newLauncherTree(t)
+	pathEnv, curlLog := stubCurl(t, tree)
+
+	got := runLauncher(t, tree, []string{pathEnv}, "audit", "x")
+
+	if got.exit == 0 {
+		t.Errorf("exit = 0, want != 0")
+	}
+	if !strings.Contains(got.stderr, "set AI_SETUP_BIN") {
+		t.Errorf("stderr = %q, want it to contain %q", got.stderr, "set AI_SETUP_BIN")
+	}
+	if _, err := os.Stat(curlLog); err == nil {
+		t.Errorf("curl was called without a release")
+	}
+}
+
+func TestLauncherPropagatesExit(t *testing.T) {
+	tree := newLauncherTree(t)
+	bin, _ := fakeBinary(t, tree, 1)
+
+	got := runLauncher(t, tree, []string{"AI_SETUP_BIN=" + bin}, "ratchet", "x")
+
+	if got.exit != 1 {
+		t.Errorf("exit = %d, want 1", got.exit)
+	}
+}
+
+func TestLauncherNoCurlWithBin(t *testing.T) {
+	tree := newLauncherTree(t)
+	bin, _ := fakeBinary(t, tree, 0)
+	pathEnv, curlLog := stubCurl(t, tree)
+
+	got := runLauncher(t, tree, []string{pathEnv, "AI_SETUP_BIN=" + bin}, "audit", "x")
+
+	if got.exit != 0 {
+		t.Fatalf("exit = %d, want 0 (stderr %q)", got.exit, got.stderr)
+	}
+	if calls, err := os.ReadFile(curlLog); err == nil {
+		t.Errorf("curl calls = %q, want none", calls)
 	}
 }
