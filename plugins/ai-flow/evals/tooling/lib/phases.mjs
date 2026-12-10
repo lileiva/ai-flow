@@ -92,7 +92,7 @@ export function gradePhases(lines, cfg, { cwd, mode = 'e2e' } = {}) {
   return result;
 }
 
-/** Grading mode for a case name: a-c e2e, d apply-only, e propose-plan. */
+/** Grading mode for a case name: a-c, f, g e2e; d apply-only; e propose-plan. */
 export function phaseMode(caseName) {
   const id = String(caseName ?? '').split('-')[0];
   return id === 'd' ? 'apply-only' : id === 'e' ? 'propose-plan' : 'e2e';

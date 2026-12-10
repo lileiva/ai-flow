@@ -159,13 +159,13 @@ function dry(args, env = {}) {
   return { r, plan: r.status === 0 ? JSON.parse(r.stdout) : null };
 }
 
-test('--dry-run prints the plan and spawns nothing; no flags = full suite (5 cases), runs 3, no cap, sonnet', () => {
+test('--dry-run prints the plan and spawns nothing; no flags = full suite (all suite cases), runs 3, no cap, sonnet', () => {
   const env = { ...process.env };
   delete env.AIFLOW_EVAL_MODEL;
   const r = spawnSync('bash', [RUN_SH, '--dry-run'], { encoding: 'utf8', env: { ...env, AIFLOW_EVAL_CLAUDE_BIN: '/bin/false' } });
   assert.equal(r.status, 0, r.stderr);
   const plan = JSON.parse(r.stdout);
-  assert.deepEqual(plan.cases, ['a', 'b', 'c', 'd', 'e']);
+  assert.deepEqual(plan.cases, ['a', 'b', 'c', 'd', 'e', 'f', 'g']);
   assert.equal(plan.runs, 3);
   assert.equal(plan.cap_usd, null);
   assert.equal(plan.model, 'sonnet');
@@ -193,7 +193,7 @@ test('--gate = full suite, runs 3, harness-error retries on, compared against ba
   fs.copyFileSync(path.join(HERE, 'fixtures', 'aggregate', 'baseline-min.json'), path.join(dir, 'v3.4.0-opus.json'));
   const { r, plan } = dry(['--gate'], { AIFLOW_EVAL_BASELINES_DIR: dir, AIFLOW_EVAL_MODEL: 'opus' });
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(plan.cases, ['a', 'b', 'c', 'd', 'e']);
+  assert.deepEqual(plan.cases, ['a', 'b', 'c', 'd', 'e', 'f', 'g']);
   assert.equal(plan.runs, 3);
   assert.equal(plan.retry_harness_errors, 2);
   assert.equal(plan.compare, path.join(dir, 'v3.4.0-opus.json'));
@@ -318,6 +318,53 @@ test('--resume of a missing results dir refuses before spawning (exit 3)', () =>
   const { res, argv } = runWithStub(['--case', 'a', '--resume', path.join(os.tmpdir(), 'aiflow-no-such-results')]);
   assert.equal(res.status, 3, res.stdout + res.stderr);
   assert.equal(argv.length, 0);
+});
+
+// v4.5.0 baseline (2026-12-09): the CLI reported the subscription limit as "exit 1: You've hit your 5-hour limit ·
+// resets ..."; the runner must stop (exit 5, rate_limited, no retry) and never promote. Real text and traces.
+const RL_DIR = path.join(HERE, 'fixtures', 'rate-limit');
+const RL = JSON.parse(fs.readFileSync(path.join(RL_DIR, 'cli-errors.json'), 'utf8'));
+
+test('the real 5-hour-limit error stops the runner: exit 5, rate_limited, summary incomplete, no retry, no baseline', { skip }, () => {
+  const ssFile = path.join(tmp('aiflow-ss-'), 'ss.json');
+  fs.writeFileSync(ssFile, JSON.stringify({ as_shipped: { input_delta_tokens: 2800 }, intended: { hook_tokens: 1839, hook_chars: 6800, always_on_tokens: 1832, method: 'first-turn input delta' } }));
+  const baselines = tmp('aiflow-bl-');
+  const { res, out, argv } = runWithStub(['--case', 'b', '--runs', '2', '--retry-harness-errors', '2', '--plugin-ref', 'v3.4.0', '--promote', 'v3.4.0', '--session-start', ssFile, '--skip-nested-canary'],
+    { traceFile: TRACE, workspaceFrom: fixedWorkspace(), caseNames: AB, caseErrors: { b: [null, RL.observed[0]] } }, { AIFLOW_EVAL_BASELINES_DIR: baselines });
+  assert.equal(res.status, 5, res.stdout + res.stderr);
+  assert.equal(argv.length, 1, 'no retry after a subscription limit');
+  assert.match(res.stderr, /rate limit/i);
+  assert.match(res.stderr, /promote refused: .*incomplete \(rate_limited\)/);
+  const b1 = JSON.parse(fs.readFileSync(path.join(out, 'runs', 'b-1.json'), 'utf8'));
+  assert.equal(b1.harness_error, true);
+  assert.equal(b1.failure_reason, 'rate_limited');
+  const s = JSON.parse(fs.readFileSync(path.join(out, 'summary.json'), 'utf8'));
+  assert.equal(s.meta.complete, false);
+  assert.equal(s.meta.incomplete_reason, 'rate_limited');
+  assert.deepEqual(fs.readdirSync(baselines), [], 'no baseline written');
+});
+
+test('a run whose trace holds a rate-limit API error is rate_limited even with a bare "exit 1" (real b-1 trace)', { skip }, () => {
+  const { res, out, argv } = runWithStub(['--case', 'b', '--runs', '1', '--retry-harness-errors', '2'], { traceFile: path.join(RL_DIR, 'b-1-tail.trace.jsonl'), caseNames: AB, error: 'exit 1' });
+  assert.equal(res.status, 5, res.stdout + res.stderr);
+  assert.equal(argv.length, 1);
+  const m = JSON.parse(fs.readFileSync(path.join(out, 'runs', 'b-0.json'), 'utf8'));
+  assert.equal(m.harness_error, true);
+  assert.equal(m.failure_reason, 'rate_limited');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(out, 'summary.json'), 'utf8')).meta.rate_limit.five_hour.status, 'rejected');
+});
+
+test('--dry-run --resume lists the kept runs and the slots to re-run (rate-limited and missing ones), spawning nothing', () => {
+  const dir = tmp('aiflow-resume-plan-');
+  fs.mkdirSync(path.join(dir, 'runs'));
+  const put = (id, i, extra) => fs.writeFileSync(path.join(dir, 'runs', `${id}-${i}.json`), JSON.stringify({ case: AB[id], run_index: i, harness_error: false, failure_reason: null, ...extra }));
+  put('a', 0); put('a', 1); put('b', 0);
+  put('b', 1, { harness_error: true, failure_reason: 'rate_limited' });
+  const { r, plan } = dry(['--case', 'a', '--case', 'b', '--runs', '3', '--resume', dir]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(plan.resume.kept, ['a-0', 'a-1', 'b-0']);
+  assert.deepEqual(plan.resume.missing, { a: [2], b: [1, 2] });
+  assert.deepEqual(plan.resume.slots, ['a-2', 'b-1', 'b-2']);
 });
 
 // Runner --promote (REQ-016, U5): retries on by default; a summary that fails the guards is refused (exit 7).

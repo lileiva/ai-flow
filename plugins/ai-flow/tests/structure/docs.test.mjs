@@ -110,7 +110,10 @@ function parseTree(tree) {
   return paths;
 }
 
-const TREE_REQUIRED_EXTRA = ['plugins/ai-flow/tests/run.sh', 'plugins/ai-flow/tests/structure', 'plugins/ai-flow/evals', 'plugins/ai-flow/.mcp.json', 'plugins/ai-flow/.claude-plugin/plugin.json'];
+const TREE_REQUIRED_EXTRA = [
+  'plugins/ai-flow/tests/run.sh', 'plugins/ai-flow/tests/structure', 'plugins/ai-flow/evals', 'plugins/ai-flow/.mcp.json', 'plugins/ai-flow/.claude-plugin/plugin.json',
+  'plugins/ai-flow/evals/cases/f-e2e-regression-trap-wordcount', 'plugins/ai-flow/evals/cases/g-e2e-change-truncate-ellipsis',
+];
 const TREE_FORBIDDEN = /skill-sync|(^|\/)scripts(\/|$)|sync\.sh/;
 
 /** Problems with a README tree, given the files that must be shown and a path-exists predicate. */
@@ -137,6 +140,14 @@ test('README Project Structure tree lists every shipped runtime file, tests and 
 test('negative: a tree listing skill-sync/ is flagged', () => {
   const tree = 'plugins/ai-flow/\n  skills/\n    skill-sync/SKILL.md   # retired\n';
   assert.deepEqual(treeProblems(tree, [], () => true), ['retired path listed: plugins/ai-flow/skills/skill-sync/SKILL.md']);
+});
+
+test('negative: a README tree without regression-watch.md is flagged (REQ-030 S3)', () => {
+  const tree = readmeTree();
+  const withoutWatchDoc = tree.split('\n').filter((line) => !/^\s*regression-watch\.md\b/.test(line)).join('\n');
+  assert.notEqual(withoutWatchDoc, tree, 'the README tree has no regression-watch.md line to remove');
+  assert.deepEqual(treeProblems(withoutWatchDoc, [...shippedRuntime(), ...TREE_REQUIRED_EXTRA], existsInRepo),
+    ['not listed: plugins/ai-flow/skills/_shared/regression-watch.md']);
 });
 
 // ---- README relative links resolve (REQ-004 S1) ----
@@ -168,8 +179,17 @@ test('runtime md reads at least testRunner from .ai-flow.json', () => {
   assert.ok(aiFlowJsonKeysRead(listRuntimeMd(), readPlugin).includes('testRunner'));
 });
 
+/** Keys whose values differ between two .ai-flow.json examples. */
+const exampleParityProblems = (a, b) =>
+  [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k])).sort();
+
 test('README and initializer.md show the same .ai-flow.json example', () => {
-  assert.deepEqual(readmeConfigExample(), initializerExample());
+  assert.deepEqual(exampleParityProblems(readmeConfigExample(), initializerExample()), []);
+});
+
+test('negative: a README example whose relatedTestsCommand differs from initializer.md is flagged (REQ-018 S3)', () => {
+  const readmeCopy = { ...readmeConfigExample(), relatedTestsCommand: 'npx jest --findRelatedTests' };
+  assert.deepEqual(exampleParityProblems(readmeCopy, initializerExample()), ['relatedTestsCommand']);
 });
 
 /** Keys read by runtime md that the documented example omits. */
@@ -203,9 +223,9 @@ test('README Hooks section describes the SessionStart hook', () => {
   assert.match(mdSection(readRepo('README.md'), 'Hooks'), /SessionStart[\s\S]*using-ai-flow/);
 });
 
-// ---- Release 4.5.0: versions agree, dependencies decision (REQ-007 S1-S2, REQ-012 S2-S3, REQ-016 S3) ----
+// ---- Release 4.6.0: versions agree, dependencies decision (REQ-007 S1-S2, REQ-012 S2-S3, REQ-016 S3) ----
 
-const RELEASE = '4.5.0';
+const RELEASE = '4.6.0';
 const readJsonRepo = (rel) => JSON.parse(readRepo(rel));
 const topChangelogHeading = (text) => /^## \[([^\]]+)\][^\n]*$/m.exec(text)?.[0] ?? '';
 
@@ -221,7 +241,7 @@ function releaseVersionProblems(plugin, market, changelog, expected) {
   return problems;
 }
 
-test('plugin.json, marketplace and the CHANGELOG top heading are all 4.5.0 (not a draft)', () => {
+test('plugin.json, marketplace and the CHANGELOG top heading are all 4.6.0 (not a draft)', () => {
   const plugin = readJsonRepo('plugins/ai-flow/.claude-plugin/plugin.json');
   const market = readJsonRepo('.claude-plugin/marketplace.json');
   assert.deepEqual(releaseVersionProblems(plugin, market, readRepo('CHANGELOG.md'), RELEASE), []);

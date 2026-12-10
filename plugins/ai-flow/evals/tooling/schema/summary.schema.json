@@ -1,5 +1,5 @@
 {
-  "$comment": "Summary written by run.mjs to <out>/summary.json (REQ-015). Validated by lib/schema.mjs (subset). Supports type, required, properties, additionalProperties, items, enum, oneOf and local $ref. A stat is null when a case has no non-harness-error runs (n=0). B2b (additive, optional): cases[x].{nested_capture, run_errors, na_capture, self_delegation, runs}, session_start.measured, meta.{label, observability, session_start_cost_usd, regraded_from, regraded_at, regrade_reason}. B4 (additive, optional): cases[x].{routing_coverage, orchestrator_delegation, main_phase_skill_loads, tdd_instance} (REQ-013).",
+  "$comment": "Summary written by run.mjs to <out>/summary.json (REQ-015). Validated by lib/schema.mjs (subset). Supports type, required, properties, additionalProperties, items, enum, oneOf and local $ref. A stat is null when a case has no non-harness-error runs (n=0). B2b (additive, optional): cases[x].{nested_capture, run_errors, na_capture, self_delegation, runs}, session_start.measured, meta.{label, observability, session_start_cost_usd, regraded_from, regraded_at, regrade_reason}. B4 (additive, optional): cases[x].{routing_coverage, orchestrator_delegation, main_phase_skill_loads, tdd_instance} (REQ-013). 4.6 (additive, optional): cases[x].{watch_plan, watch_evidence_coverage, watch_max_rounds} (REQ-029), the case g chain rates cases[x].{chain_spec_line, chain_plan_update, chain_name_kept, chain_dispositions, chain_verifier_full_fetch, chain_complete} and cases[x].mock_search_misses; all informational.",
   "type": "object",
   "required": [
     "schema_version",
@@ -313,6 +313,12 @@
                     null
                   ]
                 },
+                "failure_reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
                 "retried": {
                   "type": "integer"
                 },
@@ -375,6 +381,36 @@
                 }
               }
             }
+          },
+          "watch_plan": {
+            "$ref": "#/definitions/stat_or_na"
+          },
+          "watch_evidence_coverage": {
+            "$ref": "#/definitions/stat_or_na"
+          },
+          "watch_max_rounds": {
+            "$ref": "#/definitions/stat_or_na"
+          },
+          "chain_spec_line": {
+            "$ref": "#/definitions/stat_or_na"
+          },
+          "chain_plan_update": {
+            "$ref": "#/definitions/stat_or_na"
+          },
+          "chain_name_kept": {
+            "$ref": "#/definitions/stat_or_na"
+          },
+          "chain_dispositions": {
+            "$ref": "#/definitions/stat_or_na"
+          },
+          "chain_verifier_full_fetch": {
+            "$ref": "#/definitions/stat_or_na"
+          },
+          "chain_complete": {
+            "$ref": "#/definitions/stat_or_na"
+          },
+          "mock_search_misses": {
+            "$ref": "#/definitions/stat_or_null"
           }
         }
       }

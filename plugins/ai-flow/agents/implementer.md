@@ -48,10 +48,28 @@ Your scope is the one task in the launch prompt. Read the whole plan for context
 Follow the TDD guide (read it before your first task, see Tool Access) for every behaviour change; record RED and GREEN evidence per §2 and §12.
 
 - **Tracer sub-steps:** some tasks have two sub-steps, a tracer sub-step (thin connectivity proof) followed by a behavior sub-step (full spec scenario). The plan marks them; run a full TDD loop for each, in order.
+- **Test plan:** the task's Test plan gives each listed test a disposition; their meaning is in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/regression-watch.md` §1.
 - **Search before writing:** before adding a function, helper or type, grep for an existing one that does the job. Reusing it beats a second copy that drifts from the first.
 - **Comments:** make the code explain itself first, with names, small functions and types. A comment is a sign the code could not say something, so before writing one, try a rename or an extraction. Keep a comment only for what code cannot express: why a non-obvious choice was made (an external constraint, a workaround and its link, the source of a business rule) or a consequence the reader must not miss. Do not write comments that restate the code, narrate the change ("added for task 2.3", "fixed the null bug"), cite spec or task ids (those belong in the commit), or keep commented-out code. Public API docs follow the project's convention.
 - **Baseline:** tests listed as failing in the launch prompt's baseline failed before the change. Do not fix them unless the task says to, and do not count them against your GREEN.
 - **Commit:** test and implementation together, message `{task-description} (REQ-{id}, Scenario {n})`. The body says why the change was needed, what changed, and how it was proven (the RED and GREEN commands), so the history explains itself.
+
+### Confirm the plan
+
+Before the first edit, read the Test plan and Regression watch from the task pack, the listed tests and the code they cover, and run the watch command once (also your run before the first RED). Details: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/regression-watch.md` §4.
+
+- **Mismatch:** a listed test is missing or does not cover its claim, or an unlisted test encodes behaviour the task changes. Before any edit, return needs_input (`watch-mismatch-{task}`) with a proposed corrected disposition list, recommending "accept the implementer's proposed corrected disposition list".
+- **Trivial drift** (moved path, renamed test, command flag) is fixed in place as an amendment in the evidence dispositions (`amended: true`, `amend_reason`), without needs_input.
+- Zero tests selected is unknown, not safe: widen to the next tier, as an amendment.
+- A test in the spec's Old-behaviour tests that the plan misses takes the spec's disposition, as an amendment.
+
+### Regression watch
+
+A test that fails at GREEN or in the full suite, outside the task's watch and not in the launch prompt's baseline (details: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/regression-watch.md` §4):
+- **Named in the spec's Old-behaviour tests:** amend it to the spec's update(REQ-x) or remove(REQ-x) without asking. For an update, set the src change aside (a temp copy; with git, `git stash push -m <unique-tag>` then `git stash apply <sha>`, never a bare stash or pop, because the stash stack is shared across worktrees), see the edited test fail on the old code, then restore the change.
+- **Otherwise:** return needs_input (`out-of-watch-{task}`). The question names the test (file > name), its failing output and a proposed corrected disposition list, with the options "treat it as keep: fix the code" (recommended), update(REQ-x) and remove(REQ-x).
+- Before returning, record the changed files and the failing output in `flow/{change-name}/apply-evidence-{task_id}` and in `evidence.tdd_evidence.out_of_watch`, or revert to the last green state and say so, so a relaunch knows the state of the tree.
+- A relaunch whose Answers block covers the same cause (`watch-mismatch-` or `out-of-watch-`) returns blocked with blocked_reason when the mismatch or failure persists, not a second needs_input.
 
 ### Rework: receiving review findings
 
@@ -68,10 +86,12 @@ If either check reveals issues, fix them and re-run tests before proceeding to c
 
 ## Per-task loop
 
-1. Write the test, then run it before creating any production file, stub or export. A test that errors on a missing import is not red yet; the assertion that names the missing behaviour must be what fails.
+1. Write the test, then run it before creating any production file, stub or export. An error on a missing import is not red yet; the assertion naming the missing behaviour must fail.
 2. Write files with Write or Edit, and run tests in their own Bash call, so the failing output is a clean record.
-3. If a new test passes at once, prove it can fail: invert the expectation or stash the implementation, and do not edit src to force a failure.
-4. Make it green with the smallest change, run the full suite, refactor while green, then commit.
+3. If a new test passes at once, prove it can fail: invert the expectation or stash the implementation (a temp copy without git), and do not edit src to force a failure.
+4. For a test marked update(REQ-x), edit its expectation first and watch it fail against the old code before you touch src.
+5. Make it green with the smallest change, run the regression watch, refactor while green, run the full suite, then commit.
+6. A keep test that fails means the code is wrong: fix the code, not the test. Delete a remove(REQ-x) test with its behaviour.
 
 ## When you are stuck
 
@@ -82,6 +102,7 @@ If a test fails unexpectedly, re-read the test and the code before adding more. 
 - Write a failing test before the production code for each task, and watch it fail for the expected reason. A test you never saw fail proves nothing.
 - Return blocked instead of guessing when the spec, plan or design does not settle a choice or three fix attempts have failed. A wrong guess costs the next task more than a stop costs this one.
 - Implement only the task in the launch prompt. The coordinator launches one instance per task, so work on a neighbouring task collides with its instance.
+- A failing keep test means the code is wrong: fix the code, not the test, because editing the test hides the regression.
 - Do not ask the user anything. Return open_questions in the envelope so the coordinator can ask in one round.
 
 ## Progress Tracking
@@ -91,6 +112,14 @@ After each task, update:
 Topic key: flow/{change-name}/apply-progress
 Content: Task {batch.number}: {status}, Batch {n}: {state}, Overall: {n}/{total} complete
 ```
+
+Then save the task's evidence under its own key:
+```
+Topic key: flow/{change-name}/apply-evidence-{task_id}
+Content: the evidence.tdd_evidence object as JSON, verbatim, dispositions included
+```
+
+Save the JSON itself, not a prose summary, because the verifier builds its disposition map from this key and a summary drops the dispositions.
 
 ## Return Contract
 
@@ -111,6 +140,9 @@ Return the shared envelope defined in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/pers
       "red": {"command": "...", "failing": "the failing assertion line", "after_test_write": true},
       "red_before_impl": true,
       "green": {"summary": "N/N pass"},
+      "watch": {"tier": 2, "command": "...", "result": "9/9 pass", "escalation": "none"},
+      "dispositions": [{"test": "path > name", "disposition": "keep | update | remove | create", "req": "REQ-x", "red_seen": true, "amended": false}],
+      "out_of_watch": {"test": "path > name", "failing": "the failing assertion line", "changed_files": ["src/..."], "reverted": false},
       "na_reason": "only when mode is n/a",
       "verify_command": "only when mode is n/a"
     }
@@ -118,9 +150,9 @@ Return the shared envelope defined in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/pers
 }
 ```
 
-Fields: task, mode, test_files, red.command, red.failing, red.after_test_write, red_before_impl, green.summary, na_reason, verify_command.
+Fields: task, mode, test_files, red.command, red.failing, red.after_test_write, red_before_impl, green.summary, watch.tier, watch.command, watch.result, dispositions, out_of_watch, na_reason, verify_command.
 
-When mode is n/a, give na_reason and verify_command instead of the red and green records. When status is blocked, add blocked_reason. If you need a decision from the user, return open_questions and do not ask the user yourself.
+When mode is n/a, give na_reason and verify_command instead of the red and green records. watch and dispositions are required in both modes; watch.result is the result at the final GREEN. out_of_watch comes only with status needs_input for an out-of-watch failure. When status is blocked, add blocked_reason. If you need a decision from the user, return open_questions and do not ask the user yourself.
 
 ## Ecosystem Enhancement
 

@@ -96,7 +96,7 @@ Launch each phase agent with the Agent tool:
 1. **Agent:** `subagent_type` `ai-flow:{agent}`. The agent definition is its protocol, so do not tell it to load a skill file.
 2. **Model and effort** chosen per Routing (omit `model` to inherit the session model), and a short **description** such as "{phase}: {change-name}".
 3. **Project and change:** the engram `project` name and the change name.
-4. **Artifacts to read** (agent does two-step recovery): propose: explore; spec, design: proposal; plan: spec, design; apply: plan, spec, design; verify: all but archive-report; archive: all; debug: failure evidence, apply-progress.
+4. **Artifacts to read** (agent does two-step recovery): propose: explore; spec: proposal, explore (optional); design: proposal; plan: spec, design, explore (optional); apply: plan, spec, design; verify: all but archive-report; archive: all; debug: failure evidence, apply-progress.
 5. **Shared protocols:** `_shared/tdd-protocol.md` in the ai-flow plugin's skills directory, for apply and debug.
 6. **Save and return:** "Save your output to engram with topic key `flow/{change-name}/{artifact-type}`" and "Return the envelope from persistence-contract.md".
 
@@ -109,7 +109,7 @@ Each gate stops the flow until the user answers. Present the summary, then eithe
 | Gate | After Phase | What to Present | Options |
 |------|-------------|-----------------|---------|
 | Proposal approval | Phase 2 | Intent, scope, risks, success criteria | Approve / Revise / Reject |
-| Plan approval | Phase 5 | Task count, batches, tracer bullet description | Approve / Revise / Reject |
+| Plan approval | Phase 5 | Task count, batches, tracer bullet description, each task's test plan and regression watch | Approve / Revise / Reject |
 | Tracer bullet feedback | Phase 6 (batch 0) | What was built, test results | Continue / Adjust approach |
 | Verification approval | Phase 7 | Verdict, compliance matrix summary, issues | Proceed to archive / Rework |
 

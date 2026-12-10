@@ -47,11 +47,14 @@ After detecting the stack and persistence, create `.ai-flow.json` at the project
 
 ```json
 {
-  "testRunner": "npm test"
+  "testRunner": "npm test",
+  "relatedTestsCommand": "npx vitest related --run {files}"
 }
 ```
 
 Omit `testRunner` when no test runner is detected (write `{}`). If `.ai-flow.json` already exists, add only the missing keys, keep existing values, and report what you added in the return contract.
+
+Write `relatedTestsCommand` only when the detected runner has a related-tests mode that takes a plain file list: vitest (`npx vitest related --run {files}`) or jest (`npx jest --findRelatedTests {files}`). `{files}` stands for the space-separated changed paths, and the planner uses the command for tier 1 of the regression watch. Omit `relatedTestsCommand` for any other runner, because a command that cannot take that list would select the wrong tests.
 
 ## Engram Convention
 

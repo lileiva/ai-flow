@@ -3,7 +3,9 @@
 // Case failure = the agent ran and something about the run itself failed (timeout, blocked gate, mock abort).
 import { scrubEmails, scrubLocalPaths } from './scrub.mjs';
 
-export const RATE_LIMIT = /rate.?limit|\b429\b|usage limit|overloaded/i;
+// Subscription limits come back as the CLI's plan line, "You've hit your <kind> limit · resets <time>" (kind: 5-hour,
+// weekly, session, Opus, ...; CLI 2.1.339), with no "rate limit" or 429 in the error text.
+export const RATE_LIMIT = /rate.?limit|\b429\b|usage[ _-]?limit|overloaded|\byou(?:['’]ve| have) hit your\b[^\n]*?\blimit\b/i;
 const HARNESS = [
   [/scaffold failed/i, 'scaffold_failed'],
   [RATE_LIMIT, 'rate_limited'],
@@ -56,8 +58,9 @@ export function classifyRun(run, opts = {}) {
   return { ...res, failure_reason: failureReason, run_error: runError };
 }
 
-function classifyBase(run, { traceExists, lastMainText = '' } = {}) {
+function classifyBase(run, { traceExists, lastMainText = '', analysis } = {}) {
   if (!traceExists) return { harness_error: true, failure_reason: 'no_trace' };
+  if (analysis?.rate_limit_hit) return { harness_error: true, failure_reason: 'rate_limited' };
   const text = [run.error, run.aborted?.reason].filter(Boolean).join(' ');
   for (const [re, reason] of HARNESS) if (re.test(text)) return { harness_error: true, failure_reason: reason };
   if (run.aborted) return { harness_error: false, failure_reason: 'mock-abort' };

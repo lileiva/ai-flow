@@ -117,6 +117,35 @@ test('regrade re-classifies a W5 run_error from the retained mock calls and tran
   assert.equal(m.failure_reason, null);
 });
 
+test('regrade recomputes tdd_instance', async () => {
+  const { regradeRun } = await import('../regrade.mjs');
+  const { dir, prior } = w5Results(null);
+  assert.equal('tdd_instance' in prior, false);
+  const m = regradeRun(prior, dir);
+  assert.ok(m.tdd_instance, 'tdd_instance is missing from the regraded run');
+  assert.equal(typeof m.tdd_instance.n, 'number');
+});
+
+test('regrade recomputes the watch fields and completes watch_chain from the prior outcome', async () => {
+  const { regradeRun } = await import('../regrade.mjs');
+  const dir = path.join(tmp('aiflow-regrade-watch-'), 'results');
+  fs.mkdirSync(path.join(dir, 'traces', 'g-0'), { recursive: true });
+  fs.copyFileSync(path.join(HERE, 'fixtures', 'traces', 'g-watch-chain.jsonl'), path.join(dir, 'traces', 'g-0', 'trace.jsonl'));
+  const prior = (renamed) => ({ case: 'g-e2e-change-truncate-ellipsis', run_index: 0, harness_error: false, error_raw: null, failure_reason: null,
+    outcome: { pass: true, acceptance: { total: 6, failed: 0, signals: { renamed } } } });
+
+  const kept = regradeRun(prior(false), dir);
+  assert.ok(kept.watch_chain, 'watch_chain is missing from the regraded run');
+  assert.deepEqual(kept.watch_plan, { applicable: true, pass: true });
+  assert.equal(kept.watch_evidence.coverage, 1);
+  assert.deepEqual(kept.watch_chain, {
+    applicable: true, spec_old_behaviour: true, plan_update: true, dispositions: null, dispositions_envelope: 1,
+    verifier_full_fetch: null, name_kept: true, complete: false,
+  });
+  assert.equal(regradeRun(prior(true), dir).watch_chain.name_kept, false, 'a renamed old test is not kept');
+  assert.deepEqual(kept.outcome, prior(false).outcome, 'the prior outcome is kept');
+});
+
 test('negative: regrade of a W5 error that does not reconcile (5 reported) stays unexplained with failure_reason run-error; a clean run keeps run_error null', async () => {
   const { regradeRun } = await import('../regrade.mjs');
   const bad = w5Results(W5(5));
@@ -163,4 +192,55 @@ test('the regrade CLI takes --reason and records it with an ISO regraded_at', ()
   const s = readJson(out, 'summary.json');
   assert.equal(s.meta.regrade_reason, 'backup files are not impl files');
   assert.match(s.meta.regraded_at, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
+});
+
+// v4.5.0 baseline (2026-12-09): 29 runs cut off by the subscription 5-hour limit were recorded as run-error case
+// failures. A regrade re-applies the harness classification to the CLI error and the trace, so the results dir can
+// be fixed offline (in place: --out <same dir>) and resumed without re-running the clean runs.
+const RL_DIR = path.join(HERE, 'fixtures', 'rate-limit');
+const RL_TEXT = readJson(RL_DIR, 'cli-errors.json').observed[0];
+const B = 'b-e2e-feature-truncate-words';
+
+function limitResults() {
+  const { dir } = gateLikeResults();
+  const put = (slot, trace, errorRaw, durationSeconds) => {
+    fs.mkdirSync(path.join(dir, 'traces', slot), { recursive: true });
+    fs.copyFileSync(path.join(RL_DIR, trace), path.join(dir, 'traces', slot, 'trace.jsonl'));
+    const [, i] = slot.split('-');
+    fs.writeFileSync(path.join(dir, 'runs', `${slot}.json`), JSON.stringify({ case: B, run_index: Number(i), harness_error: false, error_raw: errorRaw, failure_reason: 'run-error',
+      run_error: { message: errorRaw, class: 'unexplained', details: null, reason: 'not a nested mock accounting error' }, cli: { costUsd: 0, durationSeconds } }));
+  };
+  put('b-0', 'b-1-tail.trace.jsonl', RL_TEXT, 581);
+  put('b-1', 'b-2.trace.jsonl', RL_TEXT, 1);
+  put('b-2', 'b-1-tail.trace.jsonl', 'exit 1', 581);
+  return dir;
+}
+
+test('regrade turns a recorded run-error whose CLI error or trace shows the subscription limit into a rate_limited harness error', async () => {
+  const { regradeRun } = await import('../regrade.mjs');
+  const dir = limitResults();
+  for (const slot of ['b-0', 'b-1', 'b-2']) {
+    const m = regradeRun(readJson(dir, 'runs', `${slot}.json`), dir);
+    assert.equal(m.harness_error, true, slot);
+    assert.equal(m.failure_reason, 'rate_limited', slot);
+  }
+  const w5 = regradeRun(readJson(dir, 'runs', 'a-0.json'), dir);
+  assert.equal(w5.harness_error, false, 'a clean W5 run stays a clean run');
+});
+
+test('an in-place regrade (--out <same dir>) marks the summary incomplete (rate_limited) and --resume then re-runs only the limit slots', async () => {
+  const dir = limitResults();
+  const beforeA0 = readJson(dir, 'runs', 'a-0.json');
+  const r = regrade(dir, '--out', dir, '--reason', 'subscription limit reclassified');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const s = readJson(dir, 'summary.json');
+  assert.equal(s.meta.complete, false);
+  assert.equal(s.meta.incomplete_reason, 'rate_limited');
+  assert.equal(s.cases.b.n, 0);
+  assert.equal(s.cases.b.harness_errors, 3);
+  assert.equal(readJson(dir, 'runs', 'a-0.json').harness_error, beforeA0.harness_error);
+  const { resumeState } = await import('../run.mjs');
+  const st = resumeState(dir, ['a', 'b'], 3);
+  assert.deepEqual(st.kept.map((m) => `${m.case.split('-')[0]}-${m.run_index}`), ['a-0']);
+  assert.deepEqual(st.missing, { a: [1, 2], b: [0, 1, 2] });
 });

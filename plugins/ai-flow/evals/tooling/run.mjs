@@ -8,13 +8,15 @@
 //                     [--promote <version> [--session-start <measure-session-start.json>]] [--resume <results-dir>]
 //   --promote / --gate  also measure SessionStart (measure-session-start.mjs) unless --session-start overrides it;
 //              the output is kept as <out>/session-start.json and summary.session_start.measured
+//   no --case/--tag  the full suite, cases a-g, 3 runs each (a subset defaults to 1 run)
+//   --judge-model  the CLI's LLM grader model and also the agent-mock model (engram); keep it equal to the baseline's
 //   --gate     full suite, runs 3, harness-error retries, compare against the config.gateBaseline baseline
 //              (default baselines/v3.4.0-<model>.json); --allow-env-mismatch passes through to compare
 //   --skip-nested-canary  skip the nested-capture canary (one haiku run) that --gate/--promote run after preflight
 //   --dry-run  print the resolved plan as JSON and spawn nothing
 //   --resume   complete a stopped suite (e.g. rate-limited): keep the clean runs in <results-dir>/runs and re-run
 //              only the missing or harness-error case x run slots (one `--case <id> --runs <missing>` per case);
-//              output goes to --out (default <results-dir>)
+//              output goes to --out (default <results-dir>); with --dry-run the plan lists resume.kept and resume.slots
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -252,6 +254,12 @@ export async function main(argv = process.argv.slice(2)) {
   }
   if (o.dryRun) {
     const plan = { cases: selectCases(o), runs: o.runs, cap_usd: o.cap, model: o.model, judge_model: o.judgeModel, plugin_ref: o.pluginRef, subset: o.subset, tags: o.tags, retry_harness_errors: o.retryHarness, compare: o.compare, allow_env_mismatch: o.allowEnvMismatch, skip_nested_canary: o.skipNestedCanary, promote: o.promote, args: evalArgs('<plugin>', o, '<out>') };
+    if (o.resume) {
+      const st = resumeState(path.resolve(o.resume), plan.cases, o.runs);
+      const slot = (id, i) => `${id}-${i}`;
+      plan.resume = { dir: path.resolve(o.resume), kept: st.kept.map((r) => slot(caseId(r.case), r.run_index)).sort(), missing: st.missing,
+        slots: Object.entries(st.missing).flatMap(([id, is]) => is.map((i) => slot(id, i))) };
+    }
     console.log(JSON.stringify(plan, null, 2));
     return EXIT.OK;
   }

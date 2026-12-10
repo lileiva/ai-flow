@@ -1,4 +1,5 @@
 // Per-run metrics assembly (REQ-015 S1, design section 3). Output validates against schema/run-metrics.schema.json.
+import { completeChain } from './watch.mjs';
 
 function base({ caseName, index, run }) {
   return {
@@ -30,6 +31,10 @@ export function assembleRunMetrics({ caseName, index, run, analysis: a, outcome,
     tool_use: a.tool_use,
     ...(a.routing ? { routing: a.routing } : {}),
     ...(a.tdd_instance ? { tdd_instance: a.tdd_instance } : {}),
+    ...(a.mock_audit ? { mock_audit: a.mock_audit } : {}),
+    ...(a.watch_plan ? { watch_plan: a.watch_plan } : {}),
+    ...(a.watch_evidence ? { watch_evidence: a.watch_evidence } : {}),
+    ...(a.watch_chain ? { watch_chain: completeChain(a.watch_chain, outcome) } : {}),
     session_start: a.session_start,
     env: a.env,
     parse_errors: a.parse_errors,

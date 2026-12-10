@@ -10,8 +10,10 @@ import { gradeToolUse } from './lib/tooluse.mjs';
 import { gradeRouting } from './lib/routing.mjs';
 import { runEnv, sessionStart } from './lib/env.mjs';
 import { loadConfig, roles } from './lib/config.mjs';
-import { rateLimitStatus } from './lib/ratelimit.mjs';
+import { rateLimitHit, rateLimitStatus } from './lib/ratelimit.mjs';
 import { LEGACY_REASON, mergeNested, reconcileMocks } from './lib/nested.mjs';
+import { auditOf, mockSearchMisses } from './lib/mock-audit.mjs';
+import { gradeWatchChain, gradeWatchEvidence, gradeWatchPlan } from './lib/watch.mjs';
 
 /** Text of the final main-thread assistant message (used to spot a run blocked on a gate). */
 export function lastMainText(lines) {
@@ -68,9 +70,12 @@ export function analyzeTrace(text, { caseName, config = loadConfig(), sentinels 
     phases: gradePhases(lines, config, { cwd, mode: phaseMode(caseName) }), artifacts: gradeArtifacts(calls, caseName),
     tool_use: gradeToolUse(calls, config, { cwd, tree: merged.tree }), routing: gradeRouting(lines),
     session_start: sessionStart(lines), env: runEnv(lines, [text, ...(bundle?.agents ?? []).map((ag) => stringsOf(ag.lines))].join('\n'), calls, { sentinels }), parse_errors: parseErrors,
-    last_main_text: lastMainText(lines), rate_limit: rateLimitStatus(lines),
+    last_main_text: lastMainText(lines), rate_limit: rateLimitStatus(lines), rate_limit_hit: rateLimitHit(lines),
     nested_capture: merged.capture, agent_tree: merged.tree, per_agent_tokens_transcript: agentTranscriptTokens(lines, merged.tree),
-    mock_accounting: reconcileMocks(parsed.lines, lines, { mockCalls: bundle?.mockCalls, mockCallsFile: bundle?.mock_calls_file }) }, merged.capture, config);
+    mock_accounting: reconcileMocks(parsed.lines, lines, { mockCalls: bundle?.mockCalls, mockCallsFile: bundle?.mock_calls_file }),
+    mock_audit: auditOf(mockSearchMisses(bundle?.mockCalls ?? [])),
+    watch_plan: gradeWatchPlan(calls, caseName), watch_evidence: gradeWatchEvidence(calls, { lines }),
+    watch_chain: gradeWatchChain(calls, caseName, { lines }) }, merged.capture, config);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

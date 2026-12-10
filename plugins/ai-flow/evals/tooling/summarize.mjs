@@ -52,6 +52,7 @@ const runEntry = (r) => ({
   agents_launched: r.agent_tree ? r.agent_tree.length : null,
   nested_capture: r.nested_capture?.status ?? null,
   run_error_class: r.run_error?.class ?? null,
+  failure_reason: r.failure_reason ?? null,
   retried: r.retried ?? 0,
 });
 
@@ -97,6 +98,32 @@ function routingFields(ok) {
   return out;
 }
 
+/** Advisory watch metrics (REQ-029), present only when a run carries watch_plan or watch_evidence. */
+function watchFields(ok) {
+  const out = {};
+  if (ok.some((r) => r.watch_plan)) out.watch_plan = describeApplicable(ok.map((r) => (r.watch_plan?.applicable ? bool01(r.watch_plan.pass) : 'n/a')));
+  if (ok.some((r) => r.watch_evidence)) {
+    out.watch_evidence_coverage = describeApplicable(ok.map((r) => num(r.watch_evidence?.coverage)));
+    out.watch_max_rounds = describeApplicable(ok.map((r) => num(r.watch_evidence?.max_rounds_per_cause)));
+  }
+  return out;
+}
+
+const CHAIN_LINKS = { chain_spec_line: 'spec_old_behaviour', chain_plan_update: 'plan_update', chain_name_kept: 'name_kept', chain_dispositions: 'dispositions', chain_verifier_full_fetch: 'verifier_full_fetch', chain_complete: 'complete' };
+const linkValue = (v) => (typeof v === 'boolean' ? bool01(v) : num(v));
+
+/** Case g is judged by its update chain, not pass/fail: one rate per link over runs whose chain applies; a null link is n/a. */
+function chainFields(ok) {
+  if (!ok.some((r) => r.watch_chain)) return {};
+  return Object.fromEntries(Object.entries(CHAIN_LINKS).map(([metric, link]) => [metric, describeApplicable(ok.map((r) => (r.watch_chain?.applicable ? linkValue(r.watch_chain[link]) : 'n/a')))]));
+}
+
+/** Engram mock search misses plus upsert breaks per run: a run with any has unreliable engram-dependent graders. */
+function mockFields(ok) {
+  const audited = ok.filter((r) => r.mock_audit);
+  return audited.length ? { mock_search_misses: describe(audited.map((r) => r.mock_audit.search_misses + r.mock_audit.upsert_breaks)) } : {};
+}
+
 function aggregateCase(runs) {
   const ok = runs.filter((r) => !r.harness_error);
   const harnessErrors = runs.length - ok.length;
@@ -119,6 +146,9 @@ function aggregateCase(runs) {
     readonly_writes: na(describeApplicable(ok.map((r) => toolCount(r, (t) => t?.readonly_writes?.total)))),
     per_phase_tokens: na(perPhaseTokens(ok)),
     ...routingFields(ok),
+    ...watchFields(ok),
+    ...chainFields(ok),
+    ...mockFields(ok),
     ...nestedFields(runs, ok),
   };
 }

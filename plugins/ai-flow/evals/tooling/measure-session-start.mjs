@@ -78,6 +78,8 @@ function readVariant(variant, { res, run }) {
   if (!run?.tracePath || !fs.existsSync(run.tracePath)) {
     throw new Error(`measure-session-start: variant ${variant} left no trace (exit ${res.status}): ${run?.error ?? res.stderr.slice(-1000)}`);
   }
+  // A run that ended on a CLI error (e.g. a subscription limit) has a synthetic first turn with 0-token usage.
+  if (run.error) throw new Error(`measure-session-start: variant ${variant} ended on a CLI error: ${run.error}`);
   const { lines } = parseTrace(fs.readFileSync(run.tracePath, 'utf8'));
   const tokens = firstTurnInputTokens(lines);
   if (tokens == null) throw new Error(`measure-session-start: variant ${variant} has no first-turn usage in its trace`);

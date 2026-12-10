@@ -80,3 +80,18 @@ test('B4: the blocking metric set (not informational) is unchanged from D-2 and 
   assert.deepEqual(blocking.sort(), [...D2_BLOCKING].sort());
   for (const m of B4_METRICS) assert.ok(!blocking.includes(m), m);
 });
+
+// 4.6 (REQ-029, REQ-027 S1): the watch metrics are advisory, so compare shows them and never blocks on them.
+test('watch_plan and watch_evidence_coverage are informational higher-is-better rates; watch_max_rounds is an informational lower-is-better count', () => {
+  assert.deepEqual(cfg.metrics.watch_plan, { better: 'higher', rate: true, informational: true });
+  assert.deepEqual(cfg.metrics.watch_evidence_coverage, { better: 'higher', rate: true, informational: true });
+  assert.deepEqual(cfg.metrics.watch_max_rounds, { better: 'lower', rate: false, informational: true });
+});
+
+// Case g is read through its update chain, not pass/fail (decision-case-g-chain); mock misses flag unreliable runs.
+const CHAIN_METRICS = ['chain_spec_line', 'chain_plan_update', 'chain_name_kept', 'chain_dispositions', 'chain_verifier_full_fetch', 'chain_complete'];
+
+test('chain metrics are informational higher-is-better rates and mock_search_misses an informational lower-is-better count', () => {
+  for (const m of CHAIN_METRICS) assert.deepEqual(cfg.metrics[m], { better: 'higher', rate: true, informational: true }, m);
+  assert.deepEqual(cfg.metrics.mock_search_misses, { better: 'lower', rate: false, informational: true });
+});

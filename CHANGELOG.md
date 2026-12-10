@@ -1,5 +1,40 @@
 # Changelog
 
+## [4.6.0] - 2026-12-09
+
+Stage 1 of the TDD regression watch: existing tests are protected on purpose, not by luck. Every phase that touches tests now says which old tests a change keeps, updates or removes, and the implementer proves it at every GREEN.
+
+### Added
+- **Regression watch** (`skills/_shared/regression-watch.md`): the disposition vocabulary (`keep`, `update(REQ-x)`, `remove(REQ-x)`, `create`), tiered test selection, escalation, how to run the watch and the test-diff rules. Tier and escalation lists live only there.
+- **Old-behaviour tests:** the explorer records a test inventory for the change area, and the specifier names the tests that pin the old behaviour of every MODIFIED or REMOVED requirement.
+- **Test plan and Regression watch per task:** the planner gives each task its dispositions and the command that watches them; the plan gate shows both, and the apply task pack carries them.
+- **Confirm the plan:** before editing, the implementer reads the Test plan, the watch, the listed tests and the code, and runs the watch once.
+- **`relatedTestsCommand`:** the initializer writes it for runners with a related-tests mode, so the watch can run only the tests that touch the change.
+- **Eval cases f and g:** f is a regression trap (a shared word splitter whose keep test must stay byte-identical); g is a behaviour change (the truncate default ellipsis) whose old test must be updated in place.
+
+### Changed
+- **Update-first:** an expected value changes only in an `update(REQ-x)` test; `keep` means fix the code, not the test; `remove` deletes the test.
+- **Implementer evidence:** the watch runs at every GREEN, its result and the dispositions go into `tdd_evidence`, and that JSON is saved verbatim to `apply-evidence-{task}`. Editing an existing test outside the Test plan is recorded as an amended disposition.
+- **A failing test outside the watch** makes the implementer return `needs_input`, capped at one round per task and cause.
+- **Verifier test diff:** the verifier fetches apply-evidence in full, runs `git diff` itself (recording a fallback when git is unavailable) and checks every edited test against its disposition.
+- **Debugger** leaves keep-test assertions alone.
+- **TDD guide:** GREEN runs the regression watch. The implementer card stays within its 160-word limit; when git is unavailable it may prove RED with a temp-copy restore.
+
+### Eval tooling
+- Grading survives macOS sleep: a sandboxed test run that times out because the host slept mid-run is rerun (at most twice); a timeout with the host awake still fails.
+- Subscription limits (the CLI's "You've hit your 5-hour limit" line and rate-limit API errors in a trace) are classified as rate limits, not case failures. Promotion refuses a baseline with too few valid runs per case or a 0-token SessionStart measurement, and no longer treats a case the measured version genuinely failed as harness noise.
+- The TDD grader no longer counts comment-only source edits, revert-and-restore probes, or a file read by a read-only Bash command as implementation-first changes.
+- An engram mock audit reports searches that miss saved keys and upserts answered with a new ID (`mock_audit`), and the run metrics carry the case g update chain (`watch_chain`).
+- Cases f and g join the suite (7 cases).
+
+### Measurement
+4.6.0 was measured by the structural suite (`tests/run.sh`: plugin validation, structure tests and evals tooling tests, all passing) and by tracer runs of case g, regraded offline with the final graders. This is not a baseline comparison: each run is n=1, so the runs show what the agents did, not rates, and the eval gate stays on its current baseline.
+- **v4.5.0 (run 0.8):** the plan told the agent to rename the old test, and the spec named no old-behaviour tests (chain: spec line 0, plan update 0).
+- **Branch (run 0.9):** the spec named the old test and the plan gave it `update(REQ-003)`; the name was kept. Its apply-evidence was saved as prose, which led to saving the `tdd_evidence` JSON verbatim.
+- **Branch (run 4.9b):** a complete chain (the spec's Old-behaviour line, `update(REQ-003)`, JSON dispositions in every apply-evidence save, the old test's name kept), outcome pass, and TDD pass after the read-only-Bash regrade. Two gaps remain in that run: the verifier fetched only some of the listed apply-evidence entries in full, and the engram mock still missed searches, so the engram-dependent graders of that run are not reliable.
+
+Follow-up: the 4.7.0 TDD core card (stage 2) is not shipped in 4.6.0.
+
 ## [4.5.0] - 2026-11-30
 
 ### Changed

@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { EVALS_DIR, REPO_ROOT } from '../lib/paths.mjs';
-import { LOCAL_PATH_PATTERNS, scrubEmails, scrubLocalPaths } from '../lib/scrub.mjs';
+import { LIMIT_TIMEZONE, LOCAL_PATH_PATTERNS, scrubEmails, scrubLimitTimezones, scrubLocalPaths } from '../lib/scrub.mjs';
 
 test('scrubLocalPaths replaces home dirs, macOS temp folders and claude-<uid> temp dirs with neutral placeholders', () => {
   const home = os.homedir();
@@ -62,4 +62,21 @@ test('B2b: scrubEmails is linear on a long run without "@" (a 2 MB metrics line 
   const t0 = Date.now();
   assert.equal(scrubEmails('x'.repeat(2 * 1024 * 1024)).length, 2 * 1024 * 1024);
   assert.ok(Date.now() - t0 < 2000);
+});
+
+// The CLI plan-limit line names the host's time zone ("resets 9:20pm (<Area>/<City>)"), which locates the user.
+test('scrubLimitTimezones replaces the time zone of a CLI limit reset with UTC and keeps the limit line', () => {
+  const zones = ['Europe/' + 'Berlin', 'America/Indiana/' + 'Knox', 'Etc/' + 'GMT-9'];
+  for (const zone of zones) {
+    const line = `exit 1: You've hit your 5-hour limit · resets 9:20pm (${zone})`;
+    assert.equal(scrubLimitTimezones(line), "exit 1: You've hit your 5-hour limit · resets 9:20pm (UTC)", zone);
+    assert.equal(scrubLimitTimezones(JSON.stringify({ plan_limit_line: line })), JSON.stringify({ plan_limit_line: "exit 1: You've hit your 5-hour limit · resets 9:20pm (UTC)" }), `${zone} inside JSON`);
+  }
+  const kept = "You've hit your weekly limit · resets Dec 12, 9am (UTC); see docs/setup (Linux/macOS)";
+  assert.equal(scrubLimitTimezones(kept), kept, 'UTC and parentheses outside a reset clause are left alone');
+});
+
+test('committed eval files carry no time zone from a CLI limit reset line', () => {
+  const hits = committedEvalFiles().filter((f) => LIMIT_TIMEZONE.test(fs.readFileSync(path.join(REPO_ROOT, f), 'utf8')));
+  assert.deepEqual(hits, []);
 });

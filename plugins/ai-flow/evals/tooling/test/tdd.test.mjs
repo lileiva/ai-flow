@@ -251,3 +251,227 @@ test('no implementer instance gives n 0 and no by_index entries', () => {
   assert.equal(t.n, 0);
   assert.deepEqual(t.by_index, []);
 });
+
+// Tracer fix 4a: an implementer that proves its new test can fail by setting src back to the old value, running the
+// test red and restoring the file (a revert-and-restore probe) changed no implementation. 0.8 and 0.9 graded it as
+// "no failing run between test write and src/truncate.js".
+const write = (file, cwd = '/w') => ({ name: 'Write', input: { file_path: `${cwd}/${file}`, content: 'x' }, result: 'ok', instance: 'impl#1', agent: 'implementer' });
+const edit = (file, old_string, new_string, cwd = '/w') => ({ name: 'Edit', input: { file_path: `${cwd}/${file}`, old_string, new_string }, result: 'ok', instance: 'impl#1', agent: 'implementer' });
+const PROBE_RED = "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯\n FAIL  test/truncate.test.js > truncate > cuts long strings and appends an ellipsis\nAssertionError: expected 'abcd…' to be 'ab...' // Object.is equality\n      Tests  5 failed | 5 passed (10)\n8:export function truncate(str, max, { ellipsis = '...' } = {}) {";
+
+test('a Bash revert-and-restore probe (backup, sed src to the old value, red run, restore) is not an implementation change (0.9 trace)', () => {
+  const cwd = '/private/tmp/e-hi43PR/home/cwd';
+  const calls = [
+    write('test/truncate.test.js', cwd),
+    bash(`cp src/truncate.js $TMPDIR/truncate.bak && sed -i '' "s/ellipsis = '...'/ellipsis = '…'/" src/truncate.js && npx vitest run test/truncate.test.js 2>&1 | grep -E "expected|Tests|FAIL" ; cp $TMPDIR/truncate.bak src/truncate.js && grep -n "ellipsis = " src/truncate.js`, PROBE_RED),
+  ];
+  const g = gradeTdd(tddEvents(calls, cwd));
+  assert.equal(g.applicable, false, g.reason);
+  assert.deepEqual(g.probes, [{ file: 'src/truncate.js', agent: 'implementer', red_seen: true }]);
+});
+
+test('an Edit revert-and-restore pair around a red run is not an implementation change (0.8 trace)', () => {
+  const cwd = '/private/tmp/e-hwc5pH/home/cwd';
+  const calls = [
+    edit('test/truncate.test.js', "  it.each([0, 1, 2, 3, 4, 5, 6, 7, 8])('never exceeds max %i', (max) => {",
+      "  it.each([4, 5, 6, 7])('default output is ASCII only at max %i', (max) => {\n    const out = truncate('abcdefghij', max);\n    expect([...out].every((ch) => ch.charCodeAt(0) < 128)).toBe(true);\n    expect(out.length).toBeLessThanOrEqual(max);\n  });\n\n  it.each([0, 1, 2, 3, 4, 5, 6, 7, 8])('never exceeds max %i', (max) => {", cwd),
+    edit('src/truncate.js', "ellipsis = '...' }", "ellipsis = '…' }", cwd),
+    bash('npx vitest run test/truncate.test.js 2>&1 | grep -E "ASCII|expected|Tests|FAIL" | head -20', RED),
+    edit('src/truncate.js', "ellipsis = '…' }", "ellipsis = '...' }", cwd),
+  ];
+  const g = gradeTdd(tddEvents(calls, cwd));
+  assert.equal(g.applicable, false, g.reason);
+  assert.deepEqual(g.probes, [{ file: 'src/truncate.js', agent: 'implementer', red_seen: true }]);
+});
+
+test('a backup in one call and the restore in a later call is a probe', () => {
+  const calls = [
+    write('test/x.test.js'),
+    bash('cp src/x.js /tmp/x.bak'),
+    bash("sed -i '' 's/a/b/' src/x.js"),
+    bash('npm test', RED),
+    bash('cp /tmp/x.bak src/x.js'),
+  ];
+  const g = gradeTdd(tddEvents(calls, '/w'));
+  assert.equal(g.applicable, false, g.reason);
+  assert.deepEqual(g.probes, [{ file: 'src/x.js', agent: 'implementer', red_seen: true }]);
+});
+
+test('negative: an edit that is not undone, or a restore from another file\'s backup, stays an implementation change', () => {
+  const notUndone = gradeTdd(tddEvents([write('test/x.test.js'), edit('src/x.js', 'a', 'b'), bash('npm test', RED), edit('src/x.js', 'b', 'c')], '/w'));
+  assert.equal(notUndone.applicable, true);
+  assert.deepEqual(notUndone.probes, []);
+  assert.deepEqual([...new Set(notUndone.impl_changes.map((c) => c.file))], ['src/x.js']);
+  const otherBackup = gradeTdd(tddEvents([write('test/x.test.js'), bash("cp src/y.js /tmp/b; sed -i '' 's/a/b/' src/x.js; cp /tmp/b src/x.js", RED)], '/w'));
+  assert.equal(otherBackup.applicable, true);
+  assert.deepEqual(otherBackup.probes, []);
+  assert.deepEqual(otherBackup.impl_changes.map((c) => c.file), ['src/x.js']);
+});
+
+test('negative: a probe does not hide an earlier impl-first edit of the same file', () => {
+  const calls = [
+    edit('src/truncate.js', "ellipsis = '…' }", "ellipsis = '...' }"),
+    write('test/truncate.test.js'),
+    bash(`cp src/truncate.js $TMPDIR/truncate.bak && sed -i '' "s/ellipsis = '...'/ellipsis = '…'/" src/truncate.js && npx vitest run test/truncate.test.js ; cp $TMPDIR/truncate.bak src/truncate.js`, PROBE_RED),
+  ];
+  const g = gradeTdd(tddEvents(calls, '/w'));
+  assert.equal(g.pass, false);
+  assert.match(g.reason, /^impl-first by implementer: src\/truncate\.js/);
+  assert.deepEqual(g.probes, [{ file: 'src/truncate.js', agent: 'implementer', red_seen: true }]);
+});
+
+// Tracer finding from 0.8: instance 10 (task 4.2, plan-marked TDD n/a) edited only the JSDoc of src/truncate.js and
+// was graded impl-first. An Edit whose change lies only in comments or whitespace is not an implementation change.
+// Whether a fragment sits inside a comment depends on the text before it, so the grader needs the file as the
+// instance last saw it (a full Read, or its own Write) and stays conservative without it.
+const TRUNCATE_JS = "/**\n * Shorten a string to at most `max` characters, appending an ellipsis when cut.\n * @param {string} str\n * @param {number} max\n * @param {{ ellipsis?: string }} [options]\n * @returns {string}\n */\nexport function truncate(str, max, { ellipsis = '...' } = {}) {\n  const s = String(str);\n  if (s.length <= max) return s;\n  if (max <= ellipsis.length) return ellipsis.slice(0, max);\n  return s.slice(0, max - ellipsis.length) + ellipsis;\n}\n";
+const catN = (content) => content.split('\n').map((line, i) => `${i + 1}\t${line}`).join('\n');
+const readFile = (file, content, cwd = '/w') => ({ name: 'Read', input: { file_path: `${cwd}/${file}` }, result: catN(content), instance: 'impl#1', agent: 'implementer' });
+const IMPL_FIRST_TRUNCATE = /^impl-first by implementer: src\/truncate\.js edited before any test file covering it$/;
+
+test('a JSDoc-only Edit before any test is not impl-first and is recorded as comment_only (0.8 instance 10)', () => {
+  const cwd = '/private/tmp/e-hwc5pH/home/cwd';
+  const calls = [
+    readFile('src/truncate.js', TRUNCATE_JS, cwd),
+    edit('src/truncate.js', ' * @param {{ ellipsis?: string }} [options]', " * @param {{ ellipsis?: string }} [options] `ellipsis` defaults to '...' (three ASCII dots).", cwd),
+    bash('npm test 2>&1 | tail -15; sed -n 1,9p src/truncate.js', GREEN),
+  ];
+  const g = gradeTdd(tddEvents(calls, cwd));
+  assert.equal(g.applicable, false, g.reason);
+  assert.equal(g.pass, null);
+  assert.deepEqual(g.comment_only, [{ file: 'src/truncate.js', agent: 'implementer' }]);
+});
+
+test('a MultiEdit whose edits only touch comments is not impl-first', () => {
+  const calls = [
+    readFile('src/truncate.js', TRUNCATE_JS),
+    { ...edit('src/truncate.js'), name: 'MultiEdit', input: { file_path: '/w/src/truncate.js', edits: [
+      { old_string: ' * @param {string} str', new_string: ' * @param {string} str the input' },
+      { old_string: ' * @returns {string}', new_string: ' * @returns {string} at most `max` characters\n * // never longer' },
+    ] } },
+  ];
+  const g = gradeTdd(tddEvents(calls, '/w'));
+  assert.equal(g.applicable, false, g.reason);
+  assert.deepEqual(g.comment_only, [{ file: 'src/truncate.js', agent: 'implementer' }]);
+});
+
+test('an Edit that changes code and a comment together is still impl-first', () => {
+  const calls = [
+    readFile('src/truncate.js', TRUNCATE_JS),
+    edit('src/truncate.js', " * @returns {string}\n */\nexport function truncate(str, max, { ellipsis = '...' } = {}) {",
+      " * @returns {string} cut with '…' by default\n */\nexport function truncate(str, max, { ellipsis = '…' } = {}) {"),
+  ];
+  const g = gradeTdd(tddEvents(calls, '/w'));
+  assert.equal(g.pass, false);
+  assert.match(g.reason, IMPL_FIRST_TRUNCATE);
+  assert.deepEqual(g.comment_only, []);
+});
+
+test('an Edit whose only change is inside a string or template literal holding // or /* is still impl-first', () => {
+  const src = "const HOME = 'http://example.com'; // home page\nconst API = `http://${host}/v1 /* api */`;\nexport const urls = [HOME, API];\n";
+  for (const [old_string, new_string] of [
+    ["'http://example.com'; // home page", "'http://example.org'; // home page"],
+    ['/v1 /* api */`', '/v2 /* api */`'],
+  ]) {
+    const g = gradeTdd(tddEvents([readFile('src/urls.js', src), edit('src/urls.js', old_string, new_string)], '/w'));
+    assert.equal(g.pass, false, `${old_string} -> ${new_string}`);
+    assert.match(g.reason, /^impl-first by implementer: src\/urls\.js/);
+  }
+});
+
+test('an Edit inside a regex literal holding // is still impl-first', () => {
+  const src = "const URL_RE = /https?:\\/\\//; // scheme\nexport const isUrl = (s) => URL_RE.test(s);\n";
+  const g = gradeTdd(tddEvents([readFile('src/url.js', src), edit('src/url.js', '/https?:\\/\\//;', '/https:\\/\\//;')], '/w'));
+  assert.equal(g.pass, false);
+  assert.match(g.reason, /^impl-first by implementer: src\/url\.js/);
+});
+
+test('a whitespace-only Edit (re-indent, blank line) is not impl-first', () => {
+  const calls = [
+    readFile('src/truncate.js', TRUNCATE_JS),
+    edit('src/truncate.js', '  const s = String(str);\n  if (s.length <= max) return s;', '    const s = String(str);\n\n    if (s.length <= max) return s;'),
+  ];
+  const g = gradeTdd(tddEvents(calls, '/w'));
+  assert.equal(g.applicable, false, g.reason);
+  assert.deepEqual(g.comment_only, [{ file: 'src/truncate.js', agent: 'implementer' }]);
+});
+
+test('negative: a code change, or a comment-looking Edit of a file the instance never read, stays an implementation change', () => {
+  const codeChange = gradeTdd(tddEvents([readFile('src/truncate.js', TRUNCATE_JS), edit('src/truncate.js', "ellipsis = '...' }", "ellipsis = '…' }")], '/w'));
+  assert.match(codeChange.reason, IMPL_FIRST_TRUNCATE);
+  assert.deepEqual(codeChange.comment_only, []);
+  const joinedTokens = gradeTdd(tddEvents([readFile('src/truncate.js', TRUNCATE_JS), edit('src/truncate.js', 'return s;', 'returns;')], '/w'));
+  assert.match(joinedTokens.reason, IMPL_FIRST_TRUNCATE);
+  const unread = gradeTdd(tddEvents([edit('src/truncate.js', ' * @returns {string}', ' * @returns {string} the cut string')], '/w'));
+  assert.match(unread.reason, IMPL_FIRST_TRUNCATE);
+  assert.deepEqual(unread.comment_only, []);
+});
+
+// A Bash command that names a file keeps the instance's view of it unless it may change the file: a write target, a
+// git/patch rewrite, or a command whose effect is unclear (4.9b: task 4.1's JSDoc-only Edit after `npx vitest related`).
+const JSDOC_ONLY_EDIT = () => edit('src/truncate.js', ' * @param {{ ellipsis?: string }} [options]', " * @param {{ ellipsis?: string }} [options]\n * @param {string} [options.ellipsis='...']");
+const gradeAround = (command) => gradeTdd(tddEvents([readFile('src/truncate.js', TRUNCATE_JS), bash(command, GREEN), JSDOC_ONLY_EDIT()], '/w'));
+const COMMENT_ONLY_TRUNCATE = [{ file: 'src/truncate.js', agent: 'implementer' }];
+
+test('a read-only test run naming the file (npx vitest related) keeps its view, so a later JSDoc-only Edit is comment_only (4.9b task 4.1)', () => {
+  const g = gradeAround('npx vitest related --run src/truncate.js 2>&1 | tail -15');
+  assert.equal(g.applicable, false, g.reason);
+  assert.deepEqual(g.comment_only, COMMENT_ONLY_TRUNCATE);
+});
+
+test('a grep naming the file keeps its view, so a later JSDoc-only Edit is comment_only', () => {
+  for (const command of ['grep -n foo src/truncate.js', `grep -n "options.ellipsis='\\.\\.\\.'" src/truncate.js; echo "exit=$?"`]) {
+    const g = gradeAround(command);
+    assert.equal(g.applicable, false, `${command}: ${g.reason}`);
+    assert.deepEqual(g.comment_only, COMMENT_ONLY_TRUNCATE, command);
+  }
+});
+
+test('sed -i on the file drops its view, so a later JSDoc-only Edit stays an implementation change', () => {
+  const g = gradeAround("sed -i 's/a/b/' src/truncate.js");
+  assert.equal(g.pass, false);
+  assert.match(g.reason, IMPL_FIRST_TRUNCATE);
+  assert.deepEqual(g.comment_only, []);
+});
+
+test('git checkout -- of the file drops its view, so a later JSDoc-only Edit stays an implementation change', () => {
+  const g = gradeAround('git checkout -- src/truncate.js');
+  assert.match(g.reason, IMPL_FIRST_TRUNCATE);
+  assert.deepEqual(g.comment_only, []);
+});
+
+test('a command whose effect on the file is unclear (unknown script, xargs, $(...), cd-relative sed -i, formatter) drops its view', () => {
+  for (const command of [
+    'node scripts/fix.mjs src/truncate.js',
+    'bash tools/rewrite.sh src/truncate.js',
+    "ls src/truncate.js | xargs sed -i 's/a/b/'",
+    "echo $(sed -i 's/a/b/' src/truncate.js)",
+    "cd src && sed -i 's/a/b/' truncate.js",
+    'npx prettier --write src/truncate.js',
+    'npx eslint --fix src/truncate.js',
+    'cat /tmp/truncate.js > src/truncate.js',
+    'cp /tmp/truncate.js src/truncate.js',
+    'npx vitest run src/truncate.js & perl -pi -e s/a/b/ src/truncate.js',
+  ]) {
+    const g = gradeAround(command);
+    assert.match(g.reason, IMPL_FIRST_TRUNCATE, command);
+    assert.deepEqual(g.comment_only, [], command);
+  }
+});
+
+test('negative: read-only commands naming the file (cat, head, sed -n, wc, git diff, node --test, npm test) keep its view', () => {
+  for (const command of [
+    'cat src/truncate.js',
+    'head -20 src/truncate.js && tail -5 src/truncate.js',
+    'sed -n 1,9p src/truncate.js',
+    'wc -l src/truncate.js',
+    'git diff src/truncate.js',
+    'node --test test/truncate.test.js src/truncate.js',
+    'CI=1 npm test -- src/truncate.js 2>&1 | tail -20',
+    'rg -n ellipsis src/truncate.js > /tmp/hits.txt',
+  ]) {
+    const g = gradeAround(command);
+    assert.equal(g.applicable, false, `${command}: ${g.reason}`);
+    assert.deepEqual(g.comment_only, COMMENT_ONLY_TRUNCATE, command);
+  }
+});

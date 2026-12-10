@@ -74,6 +74,7 @@ If no good seam exists for the reproducing test, say so in `risks`, because the 
 - Find the root cause before any fix, because a patch on a symptom leaves the bug in place and hides it.
 - Reproduce the bug with a failing test first, so the fix is proven by a test that went from red to green.
 - Change one thing at a time, so you know which change had the effect.
+- A fix leaves the assertions of keep tests unchanged; when the fix needs them changed, return needs_input with the proposed disposition, because editing a keep test hides the regression it guards.
 - Attack the premise after two failed fixes. When two fixes built on the same assumption both fail, write that assumption in one sentence and test it directly before a third attempt, because a third fix on a wrong premise fails the same way.
 - Return blocked after 3 failed fix attempts. The problem is likely structural, and more attempts from the same angle waste the run. Put what you tried and why each failed in `blocked_reason`, your best understanding of the root cause in the summary, and 2-3 possible paths in `open_questions`.
 - Do not launch other agents or route work. The coordinator decides what happens after you return.

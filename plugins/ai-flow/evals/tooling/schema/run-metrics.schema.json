@@ -1,5 +1,5 @@
 {
-  "$comment": "Per-run metrics written by run.mjs to <out>/runs/<case>-<i>.json (REQ-015 S1, design section 3). Validated by lib/schema.mjs (subset). per_phase may be null only with a per_phase_reason (REQ-011 S3). B2b (additive, optional): nested_capture, agent_tree, tool_use.self_delegation, run_error, na_cause on tdd/artifacts/tool_use. B4 (additive, optional): routing, tdd_instance (REQ-013).",
+  "$comment": "Per-run metrics written by run.mjs to <out>/runs/<case>-<i>.json (REQ-015 S1, design section 3). Validated by lib/schema.mjs (subset). per_phase may be null only with a per_phase_reason (REQ-011 S3). B2b (additive, optional): nested_capture, agent_tree, tool_use.self_delegation, run_error, na_cause on tdd/artifacts/tool_use. B4 (additive, optional): routing, tdd_instance (REQ-013). Tracer gate (additive, optional): mock_audit, the engram agent-mock audit (lib/mock-audit.mjs). 4.6 (additive, optional): watch_plan, watch_evidence, watch_chain, the advisory regression-watch metrics (lib/watch.mjs); they never change the outcome.",
   "type": "object",
   "required": [
     "case",
@@ -206,6 +206,50 @@
         },
         "impl_changes": {
           "type": "array"
+        },
+        "probes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "file",
+              "red_seen"
+            ],
+            "properties": {
+              "file": {
+                "type": "string"
+              },
+              "agent": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "red_seen": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "comment_only": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "file"
+            ],
+            "properties": {
+              "file": {
+                "type": "string"
+              },
+              "agent": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
         },
         "env_errors": {
           "type": "integer"
@@ -615,6 +659,176 @@
               }
             }
           }
+        }
+      }
+    },
+    "mock_audit": {
+      "type": "object",
+      "required": [
+        "search_misses",
+        "upsert_breaks",
+        "misses",
+        "upsert_breaks_detail"
+      ],
+      "properties": {
+        "search_misses": {
+          "type": "integer"
+        },
+        "upsert_breaks": {
+          "type": "integer"
+        },
+        "misses": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "seq",
+              "query",
+              "project",
+              "missing_ids"
+            ],
+            "properties": {
+              "seq": {
+                "type": "integer"
+              },
+              "query": {
+                "type": "string"
+              },
+              "project": {
+                "type": "string"
+              },
+              "missing_ids": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "upsert_breaks_detail": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "seq",
+              "topic_key",
+              "first_id",
+              "new_id"
+            ],
+            "properties": {
+              "seq": {
+                "type": "integer"
+              },
+              "topic_key": {
+                "type": "string"
+              },
+              "first_id": {
+                "type": "integer"
+              },
+              "new_id": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    },
+    "watch_plan": {
+      "type": "object",
+      "required": [
+        "applicable",
+        "pass"
+      ],
+      "properties": {
+        "applicable": {
+          "type": "boolean"
+        },
+        "pass": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    },
+    "watch_evidence": {
+      "type": "object",
+      "required": [
+        "coverage",
+        "measured",
+        "not_measurable",
+        "max_rounds_per_cause",
+        "violations"
+      ],
+      "properties": {
+        "coverage": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "measured": {
+          "type": "integer"
+        },
+        "not_measurable": {
+          "type": "integer"
+        },
+        "max_rounds_per_cause": {
+          "type": "integer"
+        },
+        "violations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "watch_chain": {
+      "type": "object",
+      "required": [
+        "applicable"
+      ],
+      "properties": {
+        "applicable": {
+          "type": "boolean"
+        },
+        "spec_old_behaviour": {
+          "type": "boolean"
+        },
+        "plan_update": {
+          "type": "boolean"
+        },
+        "dispositions": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "dispositions_envelope": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "verifier_full_fetch": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "name_kept": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "complete": {
+          "type": "boolean"
         }
       }
     }
