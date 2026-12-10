@@ -4,12 +4,15 @@ package cli
 import (
 	"fmt"
 	"io"
+	"runtime"
 	"strings"
+
+	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/version"
 )
 
 const exitUsage = 2
 
-var subcommands = []string{"audit", "report", "ratchet", "baseline", "list", "builtin", "yaml2json", "query"}
+var subcommands = []string{"audit", "report", "ratchet", "baseline", "list", "builtin", "yaml2json", "query", "version"}
 
 // Run executes one ai-setup invocation and returns its exit code.
 func Run(args []string, stdin io.Reader, stdout, stderr io.Writer, env []string) int {
@@ -21,6 +24,8 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer, env []string)
 		return runAudit(args[1:], stdout, stderr)
 	case "builtin":
 		return runBuiltin(args[1:], stdout, stderr, env)
+	case "--version", "version":
+		return printVersion(stdout)
 	}
 	return usage(stderr, fmt.Sprintf("unknown subcommand %q", args[0]))
 }
@@ -28,4 +33,9 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer, env []string)
 func usage(stderr io.Writer, problem string) int {
 	fmt.Fprintf(stderr, "ai-setup: %s\nusage: ai-setup <subcommand> [args]\nsubcommands: %s\n", problem, strings.Join(subcommands, ", "))
 	return exitUsage
+}
+
+func printVersion(stdout io.Writer) int {
+	fmt.Fprintf(stdout, "ai-setup %s (%s %s/%s)\n", version.Version, runtime.Version(), runtime.GOOS, runtime.GOARCH)
+	return 0
 }
