@@ -7,6 +7,7 @@ import (
 
 var (
 	deployRE = regexp.MustCompile(`(?i)deploy`)
+	testRE   = regexp.MustCompile(`(?i)\b(test|tests|jest|vitest|mocha|pytest|go test|cargo test|rspec|phpunit|lint|typecheck|tsc)\b`)
 	qaRE     = regexp.MustCompile(`(?i)stag|(^|[^a-z])qa([^a-z]|$)|(^|[^a-z])dev([^a-z]|$)|develop|preview|uat|sandbox|test`)
 )
 
