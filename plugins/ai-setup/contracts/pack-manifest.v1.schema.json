@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/lileiva/ai-flow/plugins/ai-setup/contracts/pack-manifest.v1.schema.json",
+  "title": "ai-setup pack manifest v1",
+  "description": "<pack>/pack.json: when a pack applies and which checks and recipes it ships.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "name", "version", "description", "detect", "checks", "recipes"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "name": { "$ref": "#/$defs/name" },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$"
+    },
+    "description": { "type": "string", "minLength": 1 },
+    "detect": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["always"],
+          "properties": { "always": { "const": true } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "all": { "$ref": "#/$defs/rules" },
+            "any": { "$ref": "#/$defs/rules" }
+          }
+        }
+      ]
+    },
+    "checks": { "$ref": "#/$defs/names" },
+    "recipes": { "$ref": "#/$defs/names" }
+  },
+  "$defs": {
+    "name": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+    "names": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/name" } },
+    "rules": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/rule" } },
+    "rule": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["exists"],
+          "properties": { "exists": { "type": "string", "minLength": 1 } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["jsonHas"],
+          "properties": {
+            "jsonHas": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["file", "anyOf"],
+              "properties": {
+                "file": { "type": "string", "minLength": 1 },
+                "anyOf": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
