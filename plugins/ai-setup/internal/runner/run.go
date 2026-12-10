@@ -29,19 +29,25 @@ const maxStdout = 1 << 20
 // "ai-setup" in Argv, Options the JSON object handed to the check (empty
 // means {}) and Timeout how long the check may run (zero means 60s).
 type Spec struct {
-	CheckID string
-	Argv    []string
-	Repo    string
-	Self    string
-	Offline bool
-	Options json.RawMessage
-	Timeout time.Duration
+	CheckID  string
+	Argv     []string
+	Repo     string
+	Self     string
+	Offline  bool
+	Options  json.RawMessage
+	Timeout  time.Duration
+	Requires []string
 }
 
 // RunOne runs one check and returns its result. A check that cannot start,
 // exits non-zero or breaks the contract yields an error result, never a Go
 // error, so the audit goes on with the other checks.
 func RunOne(ctx context.Context, s Spec) model.Result {
+	for _, r := range s.Requires {
+		if _, err := exec.LookPath(r); err != nil {
+			return model.Unavailable("missing requirement: " + r)
+		}
+	}
 	stdout, failure := execute(ctx, s)
 	if failure == nil {
 		var r model.Result
