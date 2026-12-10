@@ -12,6 +12,15 @@ Stage 2 of the TDD work: the implementer works from a short TDD core card and op
 ### Eval tooling
 - Run metrics carry `guide_reads`: the number of implementer instances that Read the TDD guide. It is optional, and absent when the capture cannot see the implementers. The schema validator supports `minimum`.
 
+### Measurement
+4.7.0 was measured by the structural suite (`tests/run.sh`, all passing) and by one eval run of case d on each ref: case d, n=1 per ref (v4.6.0 vs branch); not a baseline comparison. The runs show what the agents did, not rates.
+- **guide_reads:** 2 -> 0 of 2 implementer instances. On the branch no implementer read the TDD guide, up front or later.
+- **TDD:** tdd_score 1 on both refs; each implementer instance wrote a failing test before the code (2/2 on both refs).
+- **Outcome:** visible tests 14/14 and acceptance tests 5/5 on both refs.
+- **Implementer tokens (trace):** 606,584 -> 521,893, about 14% fewer. With n=1 this is a signal, not a measured saving.
+
+Judgement: no regression in TDD discipline or outcome, so the runs were not grown. Caveat: the case d seeded plan predates the 4.6.0 plan blocks, so both refs hit the Confirm the plan step the same way. On the branch run the engram mock missed one search (an apply-evidence key); it is flagged and was not rerun.
+
 ## [4.6.0] - 2026-12-09
 
 Stage 1 of the TDD regression watch: existing tests are protected on purpose, not by luck. Every phase that touches tests now says which old tests a change keeps, updates or removes, and the implementer proves it at every GREEN.
