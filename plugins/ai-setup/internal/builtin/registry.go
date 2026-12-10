@@ -1,0 +1,23 @@
+// Package builtin maps official check ids to the Go functions that implement
+// them, for the `ai-setup builtin <id>` subcommand.
+package builtin
+
+import (
+	"io/fs"
+
+	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/builtin/githubactions"
+	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/model"
+)
+
+// Func inspects a repository and reports a check result.
+type Func func(fs.FS, model.Options) model.Result
+
+var checks = map[string]Func{
+	"github-actions/qa-deploy-gated-on-ci": githubactions.QADeployGatedOnCI,
+}
+
+// Lookup returns the builtin check registered under id.
+func Lookup(id string) (Func, bool) {
+	fn, ok := checks[id]
+	return fn, ok
+}
