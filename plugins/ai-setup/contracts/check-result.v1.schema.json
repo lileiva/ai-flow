@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/lileiva/ai-flow/plugins/ai-setup/contracts/check-result.v1.schema.json",
+  "title": "ai-setup check result v1",
+  "description": "The single JSON document a check process prints on stdout.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "status", "score", "summary", "evidence"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "status": { "enum": ["pass", "warn", "fail", "skip", "unavailable", "error"] },
+    "score": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+    "summary": { "type": "string", "maxLength": 200 },
+    "evidence": { "type": "array", "items": { "$ref": "#/$defs/evidence" } },
+    "metrics": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Za-z][A-Za-z0-9]*$" },
+      "additionalProperties": { "$ref": "#/$defs/metric" }
+    },
+    "recipe": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "pattern": "^[a-z0-9-]+/[a-z0-9-]+$" }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "pass" } } },
+      "then": { "properties": { "score": { "const": 1 } } }
+    },
+    {
+      "if": { "properties": { "status": { "const": "fail" } } },
+      "then": { "properties": { "score": { "const": 0 } } }
+    },
+    {
+      "if": { "properties": { "status": { "const": "warn" } } },
+      "then": { "properties": { "score": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 } } }
+    },
+    {
+      "if": { "properties": { "status": { "enum": ["skip", "unavailable", "error"] } } },
+      "then": { "properties": { "score": { "type": "null" } } }
+    }
+  ],
+  "$defs": {
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "message"],
+      "properties": {
+        "path": { "$ref": "#/$defs/repoRelativePath" },
+        "line": { "type": "integer", "minimum": 1 },
+        "message": { "type": "string" }
+      }
+    },
+    "repoRelativePath": {
+      "description": "Slash-separated path relative to the audited repo root; never absolute and never escaping it.",
+      "type": "string",
+      "minLength": 1,
+      "not": {
+        "anyOf": [
+          { "pattern": "^/" },
+          { "pattern": "^[A-Za-z]:" },
+          { "pattern": "\\\\" },
+          { "pattern": "(^|/)\\.\\.(/|$)" }
+        ]
+      }
+    },
+    "metric": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "better"],
+      "properties": {
+        "value": { "type": "integer" },
+        "better": { "enum": ["lower", "higher"] }
+      }
+    }
+  }
+}
