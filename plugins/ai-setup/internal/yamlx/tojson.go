@@ -1,8 +1,6 @@
 package yamlx
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"math"
 
@@ -13,21 +11,19 @@ import (
 // and a trailing newline. Mapping keys keep their YAML text ("1", "on",
 // "0x1"); timestamps stay strings. Errors carry the YAML line.
 func ToJSON(src []byte) ([]byte, error) {
+	v, err := decodeYAML(src)
+	if err != nil {
+		return nil, err
+	}
+	return CompactJSON(v), nil
+}
+
+func decodeYAML(src []byte) (any, error) {
 	root, err := Decode(src)
 	if err != nil {
 		return nil, err
 	}
-	v, err := jsonValue(root)
-	if err != nil {
-		return nil, err
-	}
-	var out bytes.Buffer
-	enc := json.NewEncoder(&out)
-	enc.SetEscapeHTML(false)
-	// jsonValue yields only maps, slices, strings, bools, nil and finite
-	// numbers, which always encode.
-	_ = enc.Encode(v)
-	return out.Bytes(), nil
+	return jsonValue(root)
 }
 
 func jsonValue(n *yaml.Node) (any, error) {

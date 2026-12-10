@@ -10,7 +10,9 @@ import (
 
 const (
 	yaml2jsonUsage = "usage: ai-setup yaml2json <file|->"
+	queryUsage     = "usage: ai-setup query <expr> <file|->"
 	stdinName      = "-"
+	exitNotFound   = 3
 )
 
 func runYAML2JSON(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -30,6 +32,36 @@ func runYAML2JSON(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 	}
 	// A failed stdout write has nowhere better to be reported.
 	_, _ = stdout.Write(out)
+	return 0
+}
+
+func runQuery(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) != 2 {
+		fmt.Fprintln(stderr, queryUsage)
+		return exitUsage
+	}
+	expr, name := args[0], args[1]
+	path, err := yamlx.ParsePath(expr)
+	if err != nil {
+		fmt.Fprintf(stderr, "ai-setup: %v\n", err)
+		return exitUsage
+	}
+	src, err := readInput(name, stdin)
+	if err != nil {
+		fmt.Fprintf(stderr, "ai-setup: %v\n", err)
+		return exitUsage
+	}
+	doc, err := yamlx.ParseDocument(name, src)
+	if err != nil {
+		fmt.Fprintf(stderr, "ai-setup: %s: %v\n", name, err)
+		return exitUsage
+	}
+	value, found := path.Lookup(doc)
+	// A failed stdout write has nowhere better to be reported.
+	_, _ = stdout.Write(yamlx.CompactJSON(value))
+	if !found {
+		return exitNotFound
+	}
 	return 0
 }
 
