@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "github-actions/post-deploy-smoke",
+  "title": "Deploys are followed by a smoke test",
+  "description": "Passes when every QA and production deploy workflow is followed by a smoke test or health check: a job that needs the deploy job, or a workflow started by a completed run of the deploy (workflow_run).",
+  "layer": "post-deploy-verify",
+  "weight": 1,
+  "run": ["ai-setup", "builtin", "github-actions/post-deploy-smoke"],
+  "requires": []
+}

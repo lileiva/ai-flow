@@ -90,10 +90,13 @@ func TestWorkflowNames(workflows []Workflow) map[string]bool {
 // RunsAfterCI reports whether only a completed run of one of the ciNames
 // workflows starts wf, through `workflow_run`, whatever that run concluded.
 func RunsAfterCI(wf Workflow, ciNames map[string]bool) bool {
-	if slices.Contains(wf.On.Events, "push") {
-		return false
-	}
-	if !slices.ContainsFunc(wf.On.WorkflowRun.Workflows, func(name string) bool { return ciNames[name] }) {
+	return !slices.Contains(wf.On.Events, "push") && StartsAfterRunOf(wf, ciNames)
+}
+
+// StartsAfterRunOf reports whether a completed run of one of the named
+// workflows starts wf through `workflow_run`, whatever that run concluded.
+func StartsAfterRunOf(wf Workflow, names map[string]bool) bool {
+	if !slices.ContainsFunc(wf.On.WorkflowRun.Workflows, func(name string) bool { return names[name] }) {
 		return false
 	}
 	types := wf.On.WorkflowRun.Types
@@ -106,4 +109,24 @@ func WaitsForCISuccess(wf Workflow, job Job, ciNames map[string]bool) bool {
 	return RunsAfterCI(wf, ciNames) && slices.ContainsFunc(append([]Job{job}, Ancestors(wf, job)...), func(j Job) bool {
 		return ciSuccessRE.MatchString(j.If)
 	})
+}
+
+// Descendants returns the jobs of wf that depend on job through `needs`,
+// directly or transitively.
+func Descendants(wf Workflow, job Job) []Job {
+	visited := map[string]bool{}
+	var out []Job
+	pending := []string{job.ID}
+	for len(pending) > 0 {
+		id := pending[0]
+		pending = pending[1:]
+		for _, j := range wf.Jobs {
+			if !visited[j.ID] && slices.Contains(j.Needs, id) {
+				visited[j.ID] = true
+				pending = append(pending, j.ID)
+				out = append(out, j)
+			}
+		}
+	}
+	return out
 }
