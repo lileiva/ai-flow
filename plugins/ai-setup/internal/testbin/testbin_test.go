@@ -23,6 +23,7 @@ func TestPathUsesEnv(t *testing.T) {
 
 func TestPathBuildsWhenUnset(t *testing.T) {
 	t.Setenv(binEnv, "")
+	t.Setenv("TMPDIR", t.TempDir())
 
 	got, err := Path()
 	if err != nil {
