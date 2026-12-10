@@ -107,11 +107,15 @@ function h2(text, heading) {
   return text.slice(start, next === -1 ? undefined : next);
 }
 
-/** Body of the implementer's `### heading` subsection, '' when it is absent or sits below the Per-task loop card. */
+/**
+ * Body of the implementer's `### heading` subsection, '' when it is absent or sits below the TDD core card.
+ * Throws when the card heading is missing, so a renamed card cannot silently disable the check.
+ */
 function implementerSubsection(text, heading) {
+  const card = text.indexOf('\n## TDD core card\n');
+  if (card === -1) throw new Error('implementer has no "## TDD core card" heading');
   const start = text.indexOf(`\n### ${heading}\n`);
-  const loop = text.indexOf('## Per-task loop');
-  if (start === -1 || (loop !== -1 && start > loop)) return '';
+  if (start === -1 || start > card) return '';
   const end = text.indexOf('\n#', start + 1);
   return text.slice(start, end === -1 ? undefined : end);
 }
@@ -324,6 +328,18 @@ test('4.6 implementer: Confirm the plan before the first edit, narrow mismatch, 
 test('negative: an implementer copy without the Confirm the plan step is flagged (REQ-009 S2)', () => {
   const copy = read('agents/implementer.md').replace(/### Confirm the plan\n[\s\S]*?(?=\n### )/, '');
   assert.deepEqual(WATCH_46.implementerConfirm(copy), ['implementer: no Confirm the plan step']);
+});
+
+test('negative: a Confirm the plan step moved below the TDD core card is flagged (REQ-006 S2)', () => {
+  const text = read('agents/implementer.md');
+  const confirm = /### Confirm the plan\n[\s\S]*?(?=\n### )/.exec(text)[0];
+  const copy = text.replace(confirm, '').replace('\n## When you are stuck', `\n${confirm}\n## When you are stuck`);
+  assert.deepEqual(WATCH_46.implementerConfirm(copy), ['implementer: no Confirm the plan step']);
+});
+
+test('negative: implementerSubsection throws when the TDD core card heading is missing (REQ-006 S3)', () => {
+  const copy = read('agents/implementer.md').replace('## TDD core card', '## Loop');
+  assert.throws(() => WATCH_46.implementerConfirm(copy), /no "## TDD core card" heading/);
 });
 
 test('negative: an implementer copy whose watch-mismatch question recommends no option is flagged', () => {
