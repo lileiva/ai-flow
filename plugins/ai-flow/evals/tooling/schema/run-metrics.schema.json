@@ -1,5 +1,5 @@
 {
-  "$comment": "Per-run metrics written by run.mjs to <out>/runs/<case>-<i>.json (REQ-015 S1, design section 3). Validated by lib/schema.mjs (subset). per_phase may be null only with a per_phase_reason (REQ-011 S3). B2b (additive, optional): nested_capture, agent_tree, tool_use.self_delegation, run_error, na_cause on tdd/artifacts/tool_use. B4 (additive, optional): routing, tdd_instance (REQ-013). Tracer gate (additive, optional): mock_audit, the engram agent-mock audit (lib/mock-audit.mjs). 4.6 (additive, optional): watch_plan, watch_evidence, watch_chain, the advisory regression-watch metrics (lib/watch.mjs); they never change the outcome. 4.7 (additive, optional): guide_reads, implementer instances that Read tdd-protocol.md (lib/tdd.mjs guideReads).",
+  "$comment": "Per-run metrics written by run.mjs to <out>/runs/<case>-<i>.json (REQ-015 S1, design section 3). Validated by lib/schema.mjs (subset). per_phase may be null only with a per_phase_reason (REQ-011 S3). B2b (additive, optional): nested_capture, agent_tree, tool_use.self_delegation, run_error, na_cause on tdd/artifacts/tool_use. B4 (additive, optional): routing, tdd_instance (REQ-013). Tracer gate (additive, optional): mock_audit, the engram agent-mock audit (lib/mock-audit.mjs). 4.6 (additive, optional): watch_plan, watch_evidence, watch_chain, the advisory regression-watch metrics (lib/watch.mjs); they never change the outcome. 4.7 (additive, optional): guide_reads, implementer instances that Read tdd-protocol.md (lib/tdd.mjs guideReads). 4.8 (additive, optional): qa_verify, the case h grades (lib/qa.mjs gradeQaVerify), present only for case h and dropped when the qa-verifier transcript was not captured; qa_unexpected_launch, the advisory count of qa-verifier launches in cases a-g. Neither is aggregated or changes the outcome.",
   "type": "object",
   "required": [
     "case",
@@ -833,6 +833,43 @@
       }
     },
     "guide_reads": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "qa_verify": {
+      "type": "object",
+      "required": [
+        "applicable"
+      ],
+      "properties": {
+        "applicable": {
+          "type": "boolean"
+        },
+        "pass": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "checks": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "boolean"
+          }
+        },
+        "reasons": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "unexpected_launches": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "qa_unexpected_launch": {
       "type": "integer",
       "minimum": 0
     }

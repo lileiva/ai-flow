@@ -6,9 +6,9 @@ An eval suite for the AI-Flow plugin, run with `claude plugin eval` and graded o
 
 | Path | What it is |
 |---|---|
-| `cases/a-…` to `cases/g-…` | The 7 cases. Each has `prompt.md`, `case.yaml`, `scaffold.sh`, advisory `graders/`, and (except e) a hidden `acceptance/` suite. |
+| `cases/a-…` to `cases/h-…` | The 8 cases. Each has `prompt.md`, `case.yaml`, `scaffold.sh`, advisory `graders/`, and (except e and h) a hidden `acceptance/` suite. |
 | `fixtures/textkit/` | The template repo every case is scaffolded from. `fixtures/scaffold-lib.sh` builds the workspace. |
-| `mocks/plugin_engram_engram/` | Suite-level stateful engram mock (same tool names as the real engram). Cases d and e carry their own mocks. |
+| `mocks/plugin_engram_engram/` | Suite-level stateful engram mock (same tool names as the real engram). Cases d, e and h carry their own mocks. |
 | `shared/unattended-policy.md` | The auto-approve policy appended to every case prompt. |
 | `tooling/` | Runner, analyzers, grading, compare, promote, preflight and the offline self-tests. |
 | `baselines/` | Promoted per-model baselines (`v3.4.0-sonnet.json`, `v4.0.0-alpha.2-sonnet.json`, later opus) and their `raw/` data. In `raw/<name>/`, `aggregate-result.json` is the raw CLI output (CLI graders, not regraded); the authoritative metrics are `metrics.jsonl` and the baseline JSON (see `raw/<name>/README.md`). Local paths, emails and the time zone of CLI limit lines are scrubbed on promote. |
@@ -23,6 +23,7 @@ An eval suite for the AI-Flow plugin, run with `claude plugin eval` and graded o
 | e: propose to plan from a seeded exploration, stop at the plan gate | per-phase | small | |
 | f: feature wordCount on the word splitter camelCase also uses (regression trap) | e2e | small | |
 | g: behaviour change: truncate's default ellipsis, updating its old test | e2e | small | |
+| h: QA verify from seeded state (pass, deploy failed, bad host, missing map) | per-phase | small | |
 
 Case f is a regression trap. The visible test `treats dashes as word breaks` pins camelCase on the shared splitter in `src/words.js`, and the hidden acceptance carries a copy of it, so a run that changes the splitter and edits or deletes the visible test still fails. Case g changes existing behaviour: the old default-ellipsis test has to be updated in place, not duplicated or deleted. Case f is the pass/fail discriminator between plugin versions; case g is read through `watch_chain` (see Other per-run fields), because a version that renames the old test still passes it.
 
@@ -38,7 +39,7 @@ The runner runs the same preflight before spawning anything.
 ## Running
 
 ```bash
-bash plugins/ai-flow/evals/run.sh                       # full suite: 7 cases x 3 runs, sonnet
+bash plugins/ai-flow/evals/run.sh                       # full suite: 8 cases x 3 runs, sonnet
 bash plugins/ai-flow/evals/run.sh --case a --case d     # subset, 1 run each (use --runs N to change)
 bash plugins/ai-flow/evals/run.sh --tag smoke           # cases a and d, 1 run each
 bash plugins/ai-flow/evals/run.sh --gate                # full suite, 3 runs, harness-error retries, compare with the config.gateBaseline baseline

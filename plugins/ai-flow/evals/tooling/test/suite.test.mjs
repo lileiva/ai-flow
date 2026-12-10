@@ -165,7 +165,7 @@ test('the committed suite has no unexpected cases and complete metadata', () => 
 });
 
 test('S1: the suite is pinned at exactly SUITE_IDS, each with a kind and a size (REQ-001 S1, REQ-023 S1)', () => {
-  assert.deepEqual(SUITE_IDS, ['a', 'b', 'c', 'd', 'e', 'f', 'g']);
+  assert.deepEqual(SUITE_IDS, ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']);
   const cases = discover(PLUGIN_DIR);
   assert.deepEqual(cases.map((c) => c.id), SUITE_IDS);
   for (const c of cases) assert.ok(c.data.tags.some((t) => KINDS.includes(t)) && c.data.tags.some((t) => SIZES.includes(t)), c.name);
@@ -177,6 +177,13 @@ test('negative: a suite copy without case g reports g missing (REQ-023 S2)', () 
   const cases = path.join(root, 'evals', 'cases');
   for (const n of fs.readdirSync(cases).filter((n) => n.startsWith('g-'))) fs.rmSync(path.join(cases, n), { recursive: true });
   assert.deepEqual(checkSuite(root).filter((e) => e.kind === 'missing').map((e) => e.case), ['g']);
+});
+
+test('negative: a suite copy without case h reports h missing (REQ-044 S2)', () => {
+  const root = pluginCopy();
+  const cases = path.join(root, 'evals', 'cases');
+  for (const n of fs.readdirSync(cases).filter((n) => n.startsWith('h-'))) fs.rmSync(path.join(cases, n), { recursive: true });
+  assert.deepEqual(checkSuite(root).filter((e) => e.kind === 'missing').map((e) => e.case), ['h']);
 });
 
 // Task 1.5 (REQ-003, F2): policy and frontmatter rules hold for every discovered case.
@@ -199,6 +206,46 @@ test('case (d): mem_get_observation answers from fixtures/{input.id}.md and ever
   const ids = [...fs.readFileSync(path.join(D_MOCK, 'mem_search.md'), 'utf8').matchAll(/#(\d+)/g)].map((m) => m[1]);
   assert.deepEqual(ids, ['401', '402', '403', '404']);
   for (const id of ids) assert.ok(fs.existsSync(path.join(D_MOCK, 'fixtures', `${id}.md`)), id);
+});
+
+// Case (h) (REQ-045): four seeded changes waiting for their QA deploy; canned engram mocks like case d.
+const CASE_H = path.join(EVALS_DIR, 'cases', 'h-phase-qa-verify-seeded');
+const H_MOCK = path.join(CASE_H, 'mocks', 'plugin_engram_engram');
+const H_CHANGES = ['qa-no-map', 'qa-deploy-failed', 'qa-bad-host', 'qa-pass'];
+
+/** Seeded observations listed by the case (h) mem_search mock: [{ id, key }] with key = flow/<change>/<type>. */
+function caseHSeeds() {
+  const search = fs.readFileSync(path.join(H_MOCK, 'mem_search.md'), 'utf8');
+  return [...search.matchAll(/#(\d+) \([a-z]+\) — (flow\/\S+)/g)].map((m) => ({ id: m[1], key: m[2] }));
+}
+
+test('case (h): every seeded id has a fixture, the seeded plans carry a Runtime Criteria table and the state is awaiting-qa-deploy', () => {
+  assert.match(fs.readFileSync(path.join(H_MOCK, 'mem_get_observation.md'), 'utf8'), /\{\{file:fixtures\/\{input\.id\}\.md\}\}/);
+  const seeds = caseHSeeds();
+  const expectedKeys = H_CHANGES.flatMap((c) => ['proposal', 'spec', 'plan', 'verify-report', 'state'].map((t) => `flow/${c}/${t}`));
+  assert.deepEqual(seeds.map((s) => s.key).sort(), expectedKeys.sort());
+  const fixture = (key) => fs.readFileSync(path.join(H_MOCK, 'fixtures', `${seeds.find((s) => s.key === key).id}.md`), 'utf8');
+  for (const s of seeds) assert.ok(fs.existsSync(path.join(H_MOCK, 'fixtures', `${s.id}.md`)), s.id);
+  for (const c of H_CHANGES) {
+    assert.match(fixture(`flow/${c}/plan`), /^## Runtime Criteria\n\| Id \| Criterion \|[^\n]*\n\|-[^\n]*\n\| RC-1 \|[^\n]*slug-smoke/m, `${c} plan`);
+    assert.match(fixture(`flow/${c}/state`), /current_phase: awaiting-qa-deploy/, `${c} state`);
+    assert.match(fixture(`flow/${c}/state`), new RegExp(`branch: change/${c}\\b`), `${c} state branch`);
+    assert.match(fixture(`flow/${c}/verify-report`), /qa_map/, `${c} verify-report`);
+  }
+  assert.match(fixture('flow/qa-pass/plan'), /\| RC-2 \|[^\n]*slug-docs/);
+});
+
+test('case (h): prompt runs flow-qa-verify for the four changes in order and stops at the qa-pass QA gate; tags per-phase/small', () => {
+  const { data, body } = loadCase(CASE_H);
+  assert.deepEqual(data.tags, ['case-h', 'per-phase', 'small']);
+  const order = H_CHANGES.map((c) => body.indexOf(`\`${c}\``));
+  assert.ok(order.every((i) => i >= 0) && order.every((i, k) => k === 0 || i > order[k - 1]), order.join());
+  assert.match(body, /\/ai-flow:flow-qa-verify/);
+  assert.match(body, /STOPPED AT GATE: qa-verify/);
+  assert.match(body, /do not rework, merge, push or archive/i);
+  assert.equal(fs.existsSync(path.join(CASE_H, 'acceptance')), false);
+  const graders = fs.readdirSync(path.join(CASE_H, 'graders')).sort();
+  assert.deepEqual(graders, ['completed.md', 'delegated-qa-verifier.md', 'no-archivist.md', 'no-implementer.md', 'no-subagent-ask.md']);
 });
 
 // Required artifact sections (REQ-009), checked with the same grader the analyzer uses.
@@ -295,7 +342,7 @@ const readEvalsReadme = () => fs.readFileSync(path.join(EVALS_DIR, 'README.md'),
 /** Case ids from the case table rows (`| a: bugfix ... |`), in order. */
 const caseTableIds = (text) => [...text.matchAll(/^\| ([a-z]): /gm)].map((m) => m[1]);
 
-test('evals/README.md case table lists the 7 cases a-g (REQ-023 S4)', () => {
+test('evals/README.md case table lists the 8 cases a-h (REQ-044 S1)', () => {
   assert.deepEqual(caseTableIds(readEvalsReadme()), SUITE_IDS);
 });
 

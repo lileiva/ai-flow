@@ -119,6 +119,7 @@ const ROLE_TOOLS = {
   verifier: [...BASE, 'Bash', ...ENGRAM_TOOLS],
   debugger: ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'Bash', 'TodoWrite', ...ENGRAM_TOOLS],
   initializer: ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'Bash', ...ENGRAM_TOOLS],
+  'qa-verifier': [...BASE, 'Bash', ...ENGRAM_TOOLS],
 };
 
 for (const [role, expected] of Object.entries(ROLE_TOOLS)) {
@@ -136,13 +137,32 @@ test('verifier has no write tools (REQ-001 S2)', () => {
   assert.ok(!hasWrite(toolList(agentFm('verifier'))));
 });
 
+const QA_FORBIDDEN = ['Write', 'Edit', 'WebFetch', 'WebSearch'];
+
+/** qa-verifier holds QA credentials and reaches the network, so it may not write files or browse. */
+export function qaToolProblems(fm) {
+  const tools = toolList(fm);
+  return QA_FORBIDDEN.filter((t) => tools.includes(t)).map((t) => `qa-verifier: forbidden tool ${t}`);
+}
+
+test('qa-verifier has no Write, Edit, WebFetch or WebSearch (REQ-006 S1)', () => {
+  assert.deepEqual(qaToolProblems(agentFm('qa-verifier')), []);
+});
+
+test('negative: a qa-verifier copy plus WebFetch, Write or Edit is reported (REQ-006 S2)', () => {
+  for (const bad of ['WebFetch', 'Write', 'Edit']) {
+    const fm = { ...agentFm('qa-verifier'), tools: `${agentFm('qa-verifier').tools}, ${bad}` };
+    assert.deepEqual(qaToolProblems(fm), [`qa-verifier: forbidden tool ${bad}`]);
+  }
+});
+
 test('initializer description does not claim read-only (REQ-001 S1)', () => {
   assert.doesNotMatch(String(agentFm('initializer').description), /read-only/i);
 });
 
 test('every agent file, including the orchestrator stub, declares tools (REQ-001 S1)', () => {
   const files = fs.readdirSync(path.join(PLUGIN_ROOT, 'agents')).filter((f) => f.endsWith('.md'));
-  assert.equal(files.length, 11);
+  assert.equal(files.length, 12);
   for (const f of files) {
     const n = f.replace(/\.md$/, '');
     assert.ok(toolList(agentFm(n)).length > 0, `${n} has no tools`);
@@ -150,7 +170,7 @@ test('every agent file, including the orchestrator stub, declares tools (REQ-001
 });
 
 // Explicit sets (not derived from descriptions, which later de-coercion edits may reword).
-const EXPECTED_NO_WRITE = ['archivist', 'designer', 'explorer', 'planner', 'proposer', 'specifier', 'verifier'];
+const EXPECTED_NO_WRITE = ['archivist', 'designer', 'explorer', 'planner', 'proposer', 'qa-verifier', 'specifier', 'verifier'];
 const EXPECTED_READ_ONLY = ['archivist', 'designer', 'explorer', 'planner', 'proposer', 'specifier'];
 
 test('frontmatter write-less sets equal eval config readOnlyAgents/noWriteAgents (REQ-001 S4)', () => {
@@ -163,4 +183,37 @@ test('frontmatter write-less sets equal eval config readOnlyAgents/noWriteAgents
   assert.deepEqual(noWrite, EXPECTED_NO_WRITE);
   assert.deepEqual([...cfg.noWriteAgents].sort(), noWrite);
   assert.deepEqual([...cfg.readOnlyAgents].sort(), EXPECTED_READ_ONLY);
+});
+
+const AGENT_COUNT = 12;
+const agentFiles = () => fs.readdirSync(path.join(PLUGIN_ROOT, 'agents')).filter((f) => f.endsWith('.md'));
+const evalConfig = () => JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'evals/tooling/config.json'), 'utf8'));
+
+export function agentCountProblems(files) {
+  return files.length === AGENT_COUNT ? [] : [`agents/ has ${files.length} agent files, not ${AGENT_COUNT}`];
+}
+
+/** Write-less parity: the agents without write tools, the expected set and the eval config's noWriteAgents agree. */
+export function noWriteParityProblems(frontmatterNoWrite, configNoWrite) {
+  const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+  const p = [];
+  if (!same(frontmatterNoWrite, EXPECTED_NO_WRITE)) p.push('frontmatter write-less set differs from the expected set');
+  if (!same(configNoWrite, frontmatterNoWrite)) p.push('config noWriteAgents differs from the frontmatter write-less set');
+  return p;
+}
+
+test('the agents tree has 12 agent files and the write-less sets agree (REQ-037 S1, S2)', () => {
+  assert.deepEqual(agentCountProblems(agentFiles()), []);
+  assert.deepEqual(noWriteParityProblems(EXPECTED_NO_WRITE, evalConfig().noWriteAgents), []);
+});
+
+test('negative: an agents tree with an extra or a missing agent file breaks the 12-agent count (REQ-037 S1)', () => {
+  const files = agentFiles();
+  assert.deepEqual(agentCountProblems([...files, 'extra.md']), ['agents/ has 13 agent files, not 12']);
+  assert.deepEqual(agentCountProblems(files.filter((f) => f !== 'qa-verifier.md')), ['agents/ has 11 agent files, not 12']);
+});
+
+test('negative: a config without qa-verifier in noWriteAgents breaks the write-less parity (REQ-037 S2)', () => {
+  const config = evalConfig().noWriteAgents.filter((n) => n !== 'qa-verifier');
+  assert.deepEqual(noWriteParityProblems(EXPECTED_NO_WRITE, config), ['config noWriteAgents differs from the frontmatter write-less set']);
 });

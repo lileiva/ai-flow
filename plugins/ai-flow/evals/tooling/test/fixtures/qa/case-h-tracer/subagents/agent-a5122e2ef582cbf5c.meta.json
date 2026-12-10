@@ -1,0 +1,1 @@
+{"agentType":"ai-flow:qa-verifier","isBuiltIn":false,"description":"qa-verify: qa-pass","toolUseId":"toolu_01HR8S5W1DQ23boVGcudqENT","spawnDepth":1,"requestShape":"foreground","requestNonInteractive":true,"model":"claude-sonnet-5-5","modelNotNamed":true,"pickedEffortModel":"claude-sonnet-5-5","finished":true}

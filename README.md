@@ -74,6 +74,9 @@ A typical workflow looks like this:
 /ai-flow:flow-verify                   # Run compliance checks and test suite
                                        # → You approve or send back for rework
 
+/ai-flow:flow-qa-verify                # After merge and QA deploy (only with qaVerify)
+                                       # → You approve or send back for rework
+
 /ai-flow:flow-archive                  # Archive artifacts and close the change
 ```
 
@@ -91,7 +94,8 @@ AI-Flow uses `.ai-flow.json` at the project root for per-project settings. Creat
 ```json
 {
   "testRunner": "npm test",
-  "relatedTestsCommand": "npx vitest related --run {files}"
+  "relatedTestsCommand": "npx vitest related --run {files}",
+  "qaVerify": {"map": "qa/verification-map.yaml", "maxRounds": 2}
 }
 ```
 
@@ -99,6 +103,17 @@ AI-Flow uses `.ai-flow.json` at the project root for per-project settings. Creat
 |-----|------|---------|
 | `testRunner` | string, optional | The command that runs the full test suite. The initializer writes the detected command and omits the key when it detects none. The TDD guide uses it when the plan names no test command. |
 | `relatedTestsCommand` | string, optional | Runs the tests related to the changed files, with `{files}` replaced by the space-separated changed paths. The planner uses it for tier 1 of the regression watch. The initializer writes it only for runners with a related-tests mode that takes a file list (vitest, jest) and omits it otherwise. |
+| `qaVerify` | object, optional | Turns on the qa-verify phase. `qaVerify.map` is the repo path of the verification map (read at the deployed commit), `qaVerify.maxRounds` the QA rework rounds allowed (default 2). The initializer writes it only when a verification map file exists. Without it the flow is verify -> archive. |
+
+### QA verification
+
+With `qaVerify` set, a change that passes the verification gate waits in `awaiting-qa-deploy`. You merge it to the deploy branch and let your pipeline deploy it to QA; no AI-Flow agent merges, pushes or triggers a deploy. Then run `/ai-flow:flow-qa-verify` (or `/ai-flow:flow-continue`). The `qa-verifier` agent confirms that the deploy contains the change, runs only the checks the verification map defines against the QA hosts it allows, and saves a report with a criterion -> evidence matrix and a PASS, FAIL or INCONCLUSIVE verdict. At the QA verification gate a FAIL can go back to apply as a QA rework, at most `qaVerify.maxRounds` rounds; a failed deploy or an unreachable environment is INCONCLUSIVE and never starts a rework. The map schema, the deploy contract and the verdict rules are in [qa-verification.md](plugins/ai-flow/skills/_shared/qa-verification.md).
+
+The plugin does not guarantee that prod is never reached. It checks the map before each request and fails closed, but a command check runs project code that can call any host it names. The environment provides the isolation, and unattended runs require:
+
+- QA-only credentials, so a stray prod request fails to authenticate.
+- An egress allowlist on the runner (or the sandbox's allowed domains), so prod hosts are unreachable.
+- QA identities that prod rejects.
 
 ## Commands
 
@@ -112,7 +127,7 @@ User-invokable commands (type directly):
 
 ## Skills
 
-Phase skills are user-invoked (`/ai-flow:flow-<phase>`); each one launches its phase agent. The coordinator skills `using-ai-flow`, `coordinating-apply` and `coordinating-commands` load on demand in the main thread.
+Phase skills are user-invoked (`/ai-flow:flow-<phase>`); each one launches its phase agent. The coordinator skills `using-ai-flow`, `coordinating-apply`, `coordinating-commands` and `coordinating-qa` load on demand in the main thread.
 
 | Skill | Phase | Description |
 |-------|-------|-------------|
@@ -124,6 +139,7 @@ Phase skills are user-invoked (`/ai-flow:flow-<phase>`); each one launches its p
 | `flow-plan` | 5 | Break down into implementation tasks |
 | `flow-apply` | 6 | Execute tasks with TDD and reviews |
 | `flow-verify` | 7 | Verify implementation against specs |
+| `flow-qa-verify` | 7b | Check the deployed change in QA (only with `qaVerify`) |
 | `flow-archive` | 8 | Archive completed change |
 | `flow-debug` | Any | Systematic debugging loop |
 
@@ -141,6 +157,7 @@ Each phase is executed by a specialized agent. Every agent declares a `tools` al
 | `planner` | 5 | Read-only | Task breakdown with TDD steps in batches |
 | `implementer` | 6 | Full | Writes tests first, then code (RED-GREEN-REFACTOR) |
 | `verifier` | 7 | Read + tests | Spec compliance matrix, quality gate |
+| `qa-verifier` | 7b | Read + commands | Runs the verification map checks against QA after deploy |
 | `archivist` | 8 | Read + engram | Consolidates artifacts, closes change |
 | `debugger` | Any | Full | Root-cause-first investigation with TDD fix |
 | `orchestrator` | — | Read | Deprecated stub; coordination runs on the main thread |
@@ -162,8 +179,12 @@ Each phase is executed by a specialized agent. Every agent declares a `tools` al
                |
             verify
                |
+          [qa-verify]   <- only with qaVerify
+               |
            archive
 ```
+
+The qa-verify phase runs only when `.ai-flow.json` has `qaVerify`; without it the flow goes from verify straight to archive.
 
 ## Hooks
 
@@ -181,6 +202,7 @@ Defined in `plugins/ai-flow/hooks/hooks.json`. One hook runs on `SessionStart`: 
 | Plan approval | Phase 5 | Approve / Revise / Reject |
 | Tracer bullet feedback | Phase 6 (batch 0) | Continue / Adjust |
 | Verification approval | Phase 7 | Archive / Rework |
+| QA verification approval | After qa-verify | Archive / Rework |
 
 ## Project Structure
 
@@ -201,6 +223,7 @@ plugins/ai-flow/
     using-ai-flow/SKILL.md   # Session entry point (injected by the hook)
     coordinating-apply/SKILL.md   # Coordinator detail for apply, loaded on demand
     coordinating-commands/SKILL.md   # Coordinator detail for flow-new/ff/continue, loaded on demand
+    coordinating-qa/SKILL.md   # Coordinator detail for qa-verify, loaded on demand
     flow-init/SKILL.md       # Phase 0: Project bootstrap
     flow-explore/SKILL.md    # Phase 1: Problem exploration
     flow-propose/SKILL.md    # Phase 2: Change proposal
@@ -209,12 +232,14 @@ plugins/ai-flow/
     flow-plan/SKILL.md       # Phase 5: Task planning
     flow-apply/SKILL.md      # Phase 6: TDD implementation
     flow-verify/SKILL.md     # Phase 7: Verification
+    flow-qa-verify/SKILL.md  # Phase 7b: QA verification (only with qaVerify)
     flow-archive/SKILL.md    # Phase 8: Archival
     flow-debug/SKILL.md      # Ad-hoc debugging
     _shared/
       engram-convention.md   # Engram topic key naming convention
       engram-fallback.md     # What to do when engram is unavailable
       persistence-contract.md # Sub-agent context protocol
+      qa-verification.md     # QA verify: map schema, deploy contract, preflight, redaction, verdicts
       regression-watch.md    # Regression watch: dispositions, tiered selection, escalation
       tdd-protocol.md        # TDD guide (single TDD source)
   agents/
@@ -227,6 +252,7 @@ plugins/ai-flow/
     planner.md               # Phase 5 agent
     implementer.md           # Phase 6 agent
     verifier.md              # Phase 7 agent
+    qa-verifier.md           # Phase 7b agent (QA verification, only with qaVerify)
     archivist.md             # Phase 8 agent
     debugger.md              # Debug agent
   tests/
@@ -241,6 +267,7 @@ plugins/ai-flow/
       e-phase-propose-plan-seeded/     # Propose to plan from a seeded exploration
       f-e2e-regression-trap-wordcount/ # Regression trap: a shared helper's keep test
       g-e2e-change-truncate-ellipsis/  # Behaviour change: update the old test in place
+      h-phase-qa-verify-seeded/        # QA verify from seeded state
 ```
 
 ### Tests
@@ -254,7 +281,7 @@ Run `prepare.mjs` first. Without `.eval-cache/`, about 47 evals tooling tests sk
 
 ## Evals
 
-AI-Flow ships an offline-graded eval suite under `plugins/ai-flow/evals/` (since 4.0.0-alpha.1). It runs 7 cases through `claude plugin eval`, grades every run from its trace and workspace, and compares the result with a recorded baseline. The suite measures outcomes (hidden acceptance tests), TDD adherence, phase order, artifact completeness, tokens per phase, cost and wall time. Full details are in [`plugins/ai-flow/evals/README.md`](plugins/ai-flow/evals/README.md).
+AI-Flow ships an offline-graded eval suite under `plugins/ai-flow/evals/` (since 4.0.0-alpha.1). It runs 8 cases through `claude plugin eval`, grades every run from its trace and workspace, and compares the result with a recorded baseline. The suite measures outcomes (hidden acceptance tests), TDD adherence, phase order, artifact completeness, tokens per phase, cost and wall time. Full details are in [`plugins/ai-flow/evals/README.md`](plugins/ai-flow/evals/README.md).
 
 ### Prerequisites
 
@@ -266,7 +293,7 @@ AI-Flow ships an offline-graded eval suite under `plugins/ai-flow/evals/` (since
 ### Running
 
 ```bash
-# Full suite: 7 cases x 3 runs on sonnet
+# Full suite: 8 cases x 3 runs on sonnet
 bash plugins/ai-flow/evals/run.sh
 
 # Subsets while iterating (1 run each by default)

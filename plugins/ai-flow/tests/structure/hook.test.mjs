@@ -111,6 +111,20 @@ test('hooks.json registers run-hook.cmd session-start for startup|resume|clear|c
   assert.ok(entry.hooks[0].command.includes('run-hook.cmd" session-start'), entry.hooks[0].command);
 });
 
+/** Problems with a hooks.json config: the plugin ships a SessionStart hook and nothing else. */
+const hooksProblems = (cfg) => Object.keys(cfg.hooks ?? {}).filter((event) => event !== 'SessionStart').map((event) => `hooks.json declares ${event}`);
+
+test('hooks.json declares SessionStart only, no PreToolUse (REQ-049 S2)', () => {
+  const cfg = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'hooks', 'hooks.json'), 'utf8'));
+  assert.deepEqual(hooksProblems(cfg), []);
+});
+
+test('negative: a hooks.json copy with a PreToolUse entry is flagged (REQ-049 S2)', () => {
+  const cfg = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'hooks', 'hooks.json'), 'utf8'));
+  cfg.hooks.PreToolUse = [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'qa-probe' }] }];
+  assert.deepEqual(hooksProblems(cfg), ['hooks.json declares PreToolUse']);
+});
+
 test('negative: the old backslash-n concatenation is reported as a violation', () => {
   const root = pluginCopy();
   const file = path.join(root, 'hooks', 'session-start');

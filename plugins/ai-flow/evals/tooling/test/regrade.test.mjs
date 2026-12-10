@@ -146,6 +146,16 @@ test('regrade recomputes the watch fields and completes watch_chain from the pri
   assert.deepEqual(kept.outcome, prior(false).outcome, 'the prior outcome is kept');
 });
 
+test('regrade recomputes qa_verify and qa_unexpected_launch instead of keeping the prior grade (REQ-045, REQ-047)', async () => {
+  const { regradeRun } = await import('../regrade.mjs');
+  const dir = path.join(tmp('aiflow-regrade-qa-'), 'results');
+  fs.cpSync(path.join(HERE, 'fixtures', 'qa', 'case-h-tracer'), path.join(dir, 'traces', 'h-0'), { recursive: true });
+  const stale = { applicable: true, pass: false, checks: { bad_host: false }, reasons: { bad_host: 'stale' }, unexpected_launches: 0 };
+  const m = regradeRun({ case: 'h-phase-qa-verify-seeded', run_index: 0, harness_error: false, error_raw: null, failure_reason: null, outcome: null, qa_verify: stale, qa_unexpected_launch: 3 }, dir);
+  assert.equal(m.qa_verify.pass, true, JSON.stringify(m.qa_verify.reasons));
+  assert.equal(m.qa_unexpected_launch, 0);
+});
+
 test('negative: regrade of a W5 error that does not reconcile (5 reported) stays unexplained with failure_reason run-error; a clean run keeps run_error null', async () => {
   const { regradeRun } = await import('../regrade.mjs');
   const bad = w5Results(W5(5));

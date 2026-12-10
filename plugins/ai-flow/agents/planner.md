@@ -37,6 +37,8 @@ Exploration (OPTIONAL, for its Test inventory):
 1. `mem_search(query: "flow/{change-name}/explore", project: "{project-name}")` → get observation ID
 2. If found: `mem_get_observation(id: {observation_id})` → read exploration
 
+Verification map (only when `.ai-flow.json` has the `qaVerify` key): Read the map file at the path in qaVerify.map. Its feature entries and the runtime-criterion marker are defined in §2 and §3 of `${CLAUDE_PLUGIN_ROOT}/skills/_shared/qa-verification.md`.
+
 Lessons (optional): `mem_search(query: "archive-report Retro", project: "{project-name}")`. When a past Retro item applies to this plan (a test command that needed fixing, a seam that was hard to test, a step that needed rework), plan around it and say so in the task it affects.
 
 ## Task Format
@@ -114,6 +116,16 @@ Use this format when the task introduces a layer connection not yet in the Conne
 
 **Acceptance:** {how to know this task is done — both connectivity and behavior}
 ```
+
+## Runtime Criteria and the Verification Map
+
+Plan this only when `.ai-flow.json` has the `qaVerify` key. Without `qaVerify` the plan has no Runtime Criteria section and no map update task, because the flow then goes from verify to archive.
+
+List each acceptance criterion whose evidence needs the deployed service in a `## Runtime Criteria` section, in the format of §3 of `${CLAUDE_PLUGIN_ROOT}/skills/_shared/qa-verification.md`. When no criterion needs it, write `Runtime criteria: none (<reason>)` instead.
+
+For the runtime criteria without a feature entry in the map, add one task titled
+"Update the verification map for {features}" to the batch that ships the behaviour, so the map entry merges with the code it checks.
+The map update task carries a Test plan and a Regression watch like any other task, and `TDD n/a: map is config; verified by <the project's map lint command, or git show HEAD:<map>>`, because the verifier checks map coverage before the merge.
 
 ## Test Seams
 
@@ -215,6 +227,7 @@ Return the shared envelope from `${CLAUDE_PLUGIN_ROOT}/skills/_shared/persistenc
 - Persist through engram, or through the shared fallback when engram is unavailable, so the apply phase can find the plan.
 - Every task carries a Test plan and a Regression watch, because the implementer confirms them before editing and the verifier checks the test diff against them.
 - Every behaviour-changing task has TDD steps, because the test comes first. Other tasks carry `TDD n/a: <reason>; verified by <command>` per guide §10.
+- When `qaVerify` is configured, list the runtime criteria and add a verification map update task for every criterion without a map entry, because qa-verify runs only the checks the map defines.
 - Keep tasks to 2-5 minutes, and split longer ones, because short tasks keep each red-green cycle small.
 - The tracer bullet is Batch 0 and runs first and alone, because it proves the layers connect before anything is built on them.
 - When a task introduces a layer connection that is not in the Connected Pairs registry, prepend a tracer sub-step, because an unproven connection hides integration failures.

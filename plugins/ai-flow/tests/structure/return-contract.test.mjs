@@ -182,6 +182,7 @@ const ENVELOPE_FIELDS = ['status', 'executive_summary', 'artifacts', 'next_recom
 const STATUS_ENUM = ['ok', 'partial', 'needs_input', 'blocked', 'error'];
 const OPEN_QUESTION_FIELDS = ['id', 'question', 'why', 'options', 'recommended', 'blocking'];
 const STATE_FIELDS = ['gates', 'pending_questions', 'routing_log'];
+const QA_VERIFY_STATE_FIELDS = ['deployed_sha', 'deploy_run', 'rounds', 'verdict'];
 
 const CONTRACT = fs.readFileSync(path.join(PLUGIN_ROOT, 'skills/_shared/persistence-contract.md'), 'utf8');
 const CONVENTION = fs.readFileSync(path.join(PLUGIN_ROOT, 'skills/_shared/engram-convention.md'), 'utf8');
@@ -212,6 +213,11 @@ export function checkConvention(text) {
   if (JSON.stringify(got) !== JSON.stringify(ENVELOPE_FIELDS)) p.push(`engram-convention envelope fields are [${got}]`);
   for (const f of STATE_FIELDS) if (!text.includes(f)) p.push(`state section lacks ${f}`);
   for (const w of ['coordinator', 'proposer', 'archivist']) if (!new RegExp(`\\b${w}\\b`).test(text)) p.push(`state writers lack the ${w}`);
+  const qaVerify = text.match(/`qa_verify`[^\n]*/)?.[0] ?? '';
+  for (const f of QA_VERIFY_STATE_FIELDS) if (!new RegExp(`\\b${f}\\b`).test(qaVerify)) p.push(`state lacks qa_verify.${f}`);
+  if (!/`awaiting-qa-deploy`/.test(text)) p.push('state lacks current_phase awaiting-qa-deploy');
+  if (!/`ready-in-qa`/.test(text)) p.push('state lacks status ready-in-qa');
+  if (!/gates[^\n]*`qa-verify`/.test(text)) p.push('state lacks gate qa-verify');
   return p;
 }
 
@@ -226,6 +232,11 @@ test('engram-convention lists the same envelope fields as persistence-contract (
 
 test('engram-convention state adds gates, pending_questions, routing_log and keeps the writers (REQ-004 S2)', () => {
   assert.deepEqual(checkConvention(CONVENTION), []);
+});
+
+test('negative: an engram-convention copy without qa_verify.rounds is flagged naming the field (REQ-027 S2)', () => {
+  const bad = CONVENTION.replace(/`qa_verify`[^\n]*/, (line) => line.replace(/\brounds\b/g, 'tries'));
+  assert.deepEqual(checkConvention(bad), ['state lacks qa_verify.rounds']);
 });
 
 test('persistence-contract gives subagents no AskUserQuestion instruction (REQ-005 S1)', () => {
@@ -577,4 +588,65 @@ test('implementer description does not claim full tool access; it has a tools al
 });
 test('implementer body does not claim full tool access (REQ-011)', () => {
   assert.doesNotMatch(IMPLEMENTER, /full tool access/i);
+});
+
+// qa-verifier: shared envelope with the QA evidence, no questions to the user (REQ-018 S1/S2, REQ-019 S3, REQ-041).
+const QA_VERIFIER = fs.readFileSync(path.join(PLUGIN_ROOT, 'agents/qa-verifier.md'), 'utf8');
+const QA_EVIDENCE_SHAPE = {
+  deploy: ['sha', 'run_url', 'status'],
+  preflight: ['result', 'violations'],
+  'checks[]': ['feature', 'criterion', 'command', 'exit', 'verdict', 'retries'],
+  redaction_applied: [],
+  verdict: [],
+  round: [],
+};
+
+/** The `evidence` object of the first json fence in the text, or null when there is none or it does not parse. */
+const exampleEvidence = (text) => {
+  const fence = /```json\n([\s\S]*?)\n```/.exec(text)?.[1];
+  try {
+    return fence ? JSON.parse(fence).evidence ?? null : null;
+  } catch {
+    return null;
+  }
+};
+
+/** Dotted names of the QA evidence fields the Return example lacks. */
+const missingQaEvidence = (evidence) => Object.entries(QA_EVIDENCE_SHAPE).flatMap(([field, subFields]) => {
+  const key = field.replace('[]', '');
+  const value = field.endsWith('[]') ? evidence[key]?.[0] : evidence[key];
+  if (value === undefined) return [field];
+  return subFields.filter((s) => value?.[s] === undefined).map((s) => `${field}.${s}`);
+});
+
+export function checkQaVerifier(text) {
+  const p = [];
+  const ret = section(text, 'Return Contract');
+  if (/AskUserQuestion/.test(text)) p.push('mentions AskUserQuestion (subagents never ask the user)');
+  if (!/open_questions/.test(ret) || !/persistence-contract\.md/.test(ret)) p.push('Return section lacks open_questions or the shared envelope');
+  if (!/needs_input/.test(text) || !/blocking/.test(text)) p.push('no needs_input return with blocking questions');
+  if (!/blocked_reason/.test(text)) p.push('no blocked_reason');
+  const evidence = exampleEvidence(ret);
+  if (!evidence) p.push('Return has no json example with an evidence object');
+  else for (const f of missingQaEvidence(evidence)) p.push(`Return evidence lacks ${f}`);
+  if (!/flow\/\{change-name\}\/qa-verify-report/.test(text)) p.push('no qa-verify-report topic key');
+  return p;
+}
+
+test('qa-verifier returns the shared envelope with deploy, preflight, checks, redaction_applied, verdict and round (REQ-018 S1, REQ-041 S1)', () => {
+  assert.deepEqual(checkQaVerifier(QA_VERIFIER), []);
+});
+
+test('negative: a qa-verifier copy without checks[].exit or redaction_applied is flagged naming the field (REQ-018 S2)', () => {
+  const problems = checkQaVerifier(QA_VERIFIER.replace(/"exit": [^,}]*,\s*/, '').replace(/"redaction_applied": [^,}]*,\s*/, ''));
+  assert.ok(problems.includes('Return evidence lacks checks[].exit'), problems.join('; '));
+  assert.ok(problems.includes('Return evidence lacks redaction_applied'), problems.join('; '));
+});
+
+test('negative: a qa-verifier copy that says "use AskUserQuestion" is flagged (REQ-019 S3, REQ-041 S2)', () => {
+  assert.ok(checkQaVerifier(`${QA_VERIFIER}\nUse AskUserQuestion to ask the user.\n`).includes('mentions AskUserQuestion (subagents never ask the user)'));
+});
+
+test('negative: a qa-verifier copy whose Return ignores the shared envelope is flagged (REQ-041 S2)', () => {
+  assert.ok(checkQaVerifier(QA_VERIFIER.replace(/persistence-contract\.md/g, 'x.md')).includes('Return section lacks open_questions or the shared envelope'));
 });

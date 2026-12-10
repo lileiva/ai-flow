@@ -444,3 +444,474 @@ test('negative: a bare git stash or git stash pop in runtime md is flagged, a ta
     'pop.md: Restore it with `git stash pop`.',
   ]);
 });
+
+// ---- 4.8 ----
+
+const QA_REF = '${CLAUDE_PLUGIN_ROOT}/skills/_shared/qa-verification.md';
+
+/** True when one line of `text` matches every pattern. */
+const someLine = (text, ...patterns) => text.split('\n').some((l) => patterns.every((re) => re.test(l)));
+
+const QA_DEPLOY_ACTIONS = ['git push', 'git merge', 'git commit', 'gh workflow run', 'gh run rerun', 'gh pr merge'];
+
+/** Body of the `### heading` subsection of `text`, up to the next heading; '' when absent. */
+function h3(text, heading) {
+  const start = text.indexOf(`### ${heading}\n`);
+  if (start === -1) return '';
+  const next = text.slice(start + 4).search(/\n#{1,3} /);
+  return text.slice(start, next === -1 ? undefined : start + 4 + next);
+}
+
+// Scoped to What You Do: the Rules and the Return Contract state the principles, the steps say when each applies.
+// qaVerifierNoDeploy is the exception: the ban has no step, it holds for the whole run.
+export const QA_48 = {
+  qaVerifierMap(text) {
+    const steps = h2(text, 'What You Do');
+    const p = [];
+    if (!someLine(steps, /git show/, /deployed SHA/)) p.push('qa-verifier: map is not read with git show at the deployed SHA');
+    if (!someLine(steps, /missing/i, /unparsable/i, /version 1/, /needs_input/, /path/, /SHA/, /(zero|no) checks/i)) p.push('qa-verifier: no missing-map rule');
+    if (!/(no|not|never)[^.\n]*working[- ]tree/i.test(steps)) p.push('qa-verifier: no rule against a working-tree fallback');
+    return p;
+  },
+  qaVerifierPreflight(text) {
+    const steps = h2(text, 'What You Do');
+    const p = [];
+    if (!/preflight[^.\n]*before the first request/i.test(steps)) p.push('qa-verifier: no preflight before the first request');
+    if (!/host (guard|check)[^.\n]*before each request/i.test(steps)) p.push('qa-verifier: no host check before each request');
+    if (!/blocked[^.\n]*naming the rule and the (offending )?host/i.test(steps)) p.push('qa-verifier: a violation does not return blocked naming the rule and host');
+    return p;
+  },
+  qaVerifierDeploy(text) {
+    const steps = h2(text, 'What You Do');
+    const p = [];
+    if (!/confirm[^.\n]*deploy[^.\n]*before[^.\n]*checks/i.test(steps)) p.push('qa-verifier: deploy is not confirmed before checks');
+    if (!someLine(steps, /fail/i, /tim(es|ed) out/i, /INCONCLUSIVE, not FAIL/, /blocked/)) p.push('qa-verifier: a failed or timed-out deploy is not INCONCLUSIVE/blocked');
+    return p;
+  },
+  qaVerifierRedaction(text) {
+    const steps = h2(text, 'What You Do');
+    const p = [];
+    if (!/redact[^.\n]*before saving/i.test(steps)) p.push('qa-verifier: no redact-before-save');
+    if (!steps.split('\n').some((l) => l.includes(QA_REF) && l.includes('§7'))) p.push('qa-verifier: no READ_REF to the redaction rules (§7)');
+    if (!/`env`[^.\n]*`printenv`/.test(steps)) p.push('qa-verifier: no rule against env dumps');
+    if (!/`redaction_applied: true`/.test(steps)) p.push('qa-verifier: no redaction_applied');
+    return p;
+  },
+  qaVerifierGap(text) {
+    const steps = h2(text, 'What You Do');
+    const p = [];
+    if (!someLine(steps, /runtime criterion/i, /no feature entry/i, /needs_input/, /naming the criterion/i, /missing map entry/i)) p.push('qa-verifier: an uncovered runtime criterion does not return needs_input naming the criterion and missing entry');
+    if (!someLine(steps, /gap/i, /INCONCLUSIVE/, /never PASS/)) p.push('qa-verifier: a gap can still PASS');
+    if (!/(do not|never) compose[^.\n]*ad-hoc check/i.test(steps)) p.push('qa-verifier: no ban on ad-hoc checks');
+    if (!/without the runtime marker[^.\n]*not checked[^.\n]*not gaps/i.test(steps)) p.push('qa-verifier: non-runtime criteria are not excluded');
+    return p;
+  },
+  qaVerifierMapOnly(text) {
+    const steps = h2(text, 'What You Do');
+    const p = [];
+    if (!someLine(steps, /command/, /URL/, /method/, /headers/, /fixtures/, /from the map entry/)) p.push('qa-verifier: check parts do not come from the map entry');
+    if (!/do not invent requests[^.\n]*exploratory requests/i.test(steps)) p.push('qa-verifier: no ban on exploratory requests');
+    return p;
+  },
+  qaVerifierMutates(text) {
+    const steps = h2(text, 'What You Do');
+    const p = [];
+    if (!someLine(steps, /only when its map entry sets `mutates: true`/, /`testDataPrefix`/, /`cleanup`/)) p.push('qa-verifier: no mutates: true + testDataPrefix + cleanup condition');
+    if (!/cleanup[^.\n]*before and after[^.\n]*whatever the result/i.test(steps)) p.push('qa-verifier: cleanup does not always run');
+    if (!/(missing|lacking)[^.\n]*is not run[^.\n]*INCONCLUSIVE/i.test(steps)) p.push('qa-verifier: an incomplete mutating entry is still run');
+    return p;
+  },
+  qaVerifierIdentity(text) {
+    const steps = h2(text, 'What You Do');
+    const p = [];
+    if (!/Deploy signal[^.\n]*skip[^.\n]*polling/i.test(steps)) p.push('qa-verifier: the Deploy signal does not skip polling');
+    if (!/exactly one (status )?confirmation/i.test(steps)) p.push('qa-verifier: the Deploy signal gets no single confirmation');
+    if (!/confirmation wins/i.test(steps)) p.push('qa-verifier: a disagreeing confirmation does not win');
+    if (!someLine(steps, /signal/i, /another env/i, /blocked/)) p.push('qa-verifier: a signal for another env is not blocked');
+    if (!someLine(steps, /required checks/i, /deployed SHA/, /before/i, /blocked naming/i)) p.push('qa-verifier: requireChecks are not confirmed for the deployed SHA');
+    if (!someLine(steps, /version probe/i, /mismatch/i, /INCONCLUSIVE/, /blocked/)) p.push('qa-verifier: a version-probe mismatch is not INCONCLUSIVE/blocked');
+    if (!/neither[^.\n]*consulted/i.test(steps)) p.push('qa-verifier: required checks and the version probe are not optional');
+    if (!someLine(steps, /ancestor check/i, /squash fallback/i, /§4/)) p.push('qa-verifier: the ancestor check and squash fallback of §4 are not followed');
+    return p;
+  },
+  qaVerifierNoDeploy(text) {
+    const rules = h2(text, 'Rules');
+    const banned = (cmd) => new RegExp(`do not[^.;\n]*\`${cmd}\``, 'i').test(rules);
+    const p = QA_DEPLOY_ACTIONS.filter((cmd) => !banned(cmd)).map((cmd) => `qa-verifier: no ban on ${cmd}`);
+    if (!/QA is the only environment/i.test(rules)) p.push('qa-verifier: not QA only');
+    if (!someLine(rules, /do not ask the user/i, /open_questions/)) p.push('qa-verifier: questions do not go through open_questions');
+    return p;
+  },
+  coordinatorPause(qaDetail) {
+    const s = h2(qaDetail, 'Coordinating qa-verify');
+    const p = [];
+    if (!someLine(s, /verify gate/, /`qa_map`/, /awaiting-qa-deploy/)) p.push('coordinator: no awaiting-qa-deploy state after the verify gate');
+    if (!someLine(s, /merge/, /`\/ai-flow:flow-qa-verify`/, /`\/ai-flow:flow-continue`/)) p.push('coordinator: no merge-then-run instruction');
+    if (!/no ai-flow agent merges, pushes/i.test(s)) p.push('coordinator: no rule that no agent merges or pushes');
+    if (!someLine(s, /(no|without) `qa_map`/i, /`qaVerify`/, /archive/)) p.push('coordinator: no verify -> archive path without qaVerify');
+    return p;
+  },
+  coordinatorProcedure(qaDetail, commands, continueCmd) {
+    const s = h2(qaDetail, 'Coordinating qa-verify');
+    const proc = h3(s, '`/ai-flow:flow-qa-verify`');
+    const p = [];
+    if (!proc) p.push('coordinator: no flow-qa-verify procedure');
+    if (!someLine(proc, /neither `qa_verify`/, /nor `qa_map`/, /launch nothing/i)) p.push('coordinator: flow-qa-verify launches without qaVerify');
+    if (!/verify gate[^.\n]*passed/i.test(proc)) p.push('coordinator: flow-qa-verify does not need a passed verify gate');
+    if (!/launch the qa-verifier/.test(proc) || !/QA verification approval gate/.test(proc)) p.push('coordinator: flow-qa-verify does not launch the qa-verifier and present the QA gate');
+    if (!/tell the user[^.\n]*`qaVerify` key of `\.ai-flow\.json`[^.\n]*missing/i.test(proc)) p.push('coordinator: missing qaVerify is not reported to the user');
+    if (!someLine(s, /flow-continue/, /awaiting-qa-deploy/, /qa-verifier/) || !someLine(s, /ready-in-qa/, /archivist/)) p.push('coordinator: no flow-continue route from awaiting-qa-deploy or ready-in-qa');
+    if (!someLine(commands, /`\/ai-flow:flow-qa-verify`/, /`ai-flow:coordinating-qa`/)) p.push('coordinating-commands: flow-qa-verify does not point to ai-flow:coordinating-qa');
+    if (!someLine(commands, /awaiting-qa-deploy/, /ready-in-qa/, /`ai-flow:coordinating-qa`/)) p.push('coordinating-commands: flow-continue does not load ai-flow:coordinating-qa from awaiting-qa-deploy');
+    if (!someLine(continueCmd, /awaiting-qa-deploy/, /`qa-verifier`/)) p.push('flow-continue: no qa-verifier step from awaiting-qa-deploy');
+    if (!someLine(continueCmd, /QA PASS/, /`archivist`/)) p.push('flow-continue: archive is not gated on a QA PASS when qa_verify is set');
+    return p;
+  },
+  unattended(qaDetail) {
+    const u = h3(h2(qaDetail, 'QA gate'), 'Unattended');
+    const sentences = u.split(/(?<=\.)\s+|\n/);
+    const p = [];
+    if (!someLine(u, /PASS/, /`AUTO-APPROVED GATE: qa-verify`/)) p.push('unattended: PASS does not print AUTO-APPROVED GATE: qa-verify');
+    if (!someLine(u, /PASS/, /ready-in-qa/, /archivist/)) p.push('unattended: PASS does not record ready-in-qa before archive');
+    if (!someLine(u, /FAIL/, /`qa_verify\.rounds` < `qa_verify\.max_rounds`/, /`ASSUMED ANSWER: qa-verify Rework`/)) p.push('unattended: FAIL does not rework while rounds < maxRounds');
+    if (!someLine(u, /FAIL at the cap/, /status `blocked`/, /`QA BLOCKED: /)) p.push('unattended: FAIL at the cap is not blocked');
+    if (!someLine(u, /INCONCLUSIVE/, /status `blocked`/, /`QA BLOCKED: /)) p.push('unattended: INCONCLUSIVE is not blocked');
+    const inconclusiveRework = sentences.some((x) => /INCONCLUSIVE/.test(x) && /Rework/.test(x) && !/never[^.\n]*Rework/i.test(x));
+    if (inconclusiveRework || !someLine(u, /INCONCLUSIVE/, /never[^.\n]*Rework/i)) p.push('unattended: INCONCLUSIVE may rework');
+    if (!someLine(u, /qa-verifier `needs_input`/, /status `blocked`/)) p.push('unattended: qa-verifier needs_input is not blocked');
+    if (!someLine(u, /Deploy signal/, /awaiting-qa-deploy/, /end the run/i)) p.push('unattended: no stop at awaiting-qa-deploy without a Deploy signal');
+    return p;
+  },
+  rework(qaDetail) {
+    const s = h2(qaDetail, 'QA rework');
+    const p = [];
+    if (!someLine(s, /FAIL/, /Rework/, /read `flow\/\{change-name\}\/qa-verify-report`/)) p.push('rework: no QA branch reading qa-verify-report');
+    if (!someLine(s, /unclear/, /`ai-flow:debugger`/)) p.push('rework: no debugger route when the cause is unclear');
+    if (!someLine(s, /otherwise/i, /implementer rework task/, /`ai-flow:coordinating-apply`/)) p.push('rework: no implementer route otherwise');
+    if (!/verify -> verify gate -> awaiting-qa-deploy[^\n]*-> qa-verify/.test(s)) p.push('rework: no return path through verify and qa-verify');
+    if (!someLine(s, /increment `qa_verify\.rounds`/i, /before/)) p.push('rework: rounds are not incremented');
+    if (!someLine(s, /INCONCLUSIVE/, /never starts a QA rework/)) p.push('rework: INCONCLUSIVE is not excluded');
+    return p;
+  },
+  cap(qaDetail) {
+    const s = h2(qaDetail, 'QA rework');
+    const p = [];
+    if (!someLine(s, /at most `qaVerify\.maxRounds` rounds/, /default 2/)) p.push('cap: no maxRounds limit with default 2');
+    if (!someLine(s, /blocked/, /latest qa-verify-report/)) p.push('cap: no blocked with the latest qa-verify-report after the cap');
+    if (!someLine(s, /per-check retries/i, /do not count/)) p.push('cap: retries are not separated from rounds');
+    return p;
+  },
+  qaBlocked(qaDetail, apply) {
+    const b = h2(qaDetail, 'Blocked returns');
+    const p = [];
+    if (!someLine(b, /`blocked` from the qa-verifier/, /never the debugger/)) p.push('qa blocked: qa-verifier blocked goes to the debugger');
+    if (!someLine(b, /archivist/, /QA/, /do not relaunch the archivist/)) p.push('qa blocked: no handling for an archivist QA refusal');
+    const blockedPointer = someLine(h2(apply, 'Blocked routing'), /qa-verifier/, /archivist QA refusal/, /`ai-flow:coordinating-qa`/, /not the debugger/);
+    const reworkPointer = someLine(h2(apply, 'Rework Protocol'), /QA verification gate/, /`ai-flow:coordinating-qa`/);
+    if (!blockedPointer || !reworkPointer) p.push('coordinating-apply: no pointer to coordinating-qa');
+    return p;
+  },
+  archivist(text) {
+    const refusals = h2(text, 'Rules').split('\n').filter((l) => /do not archive/i.test(l) && /qa-verify/.test(l) && /return blocked with blocked_reason/.test(l));
+    const stated = (re) => refusals.some((l) => re.test(l));
+    const p = [];
+    if (!stated(/\bFAIL\b/)) p.push('archivist: no QA refusal on FAIL');
+    if (!stated(/INCONCLUSIVE/)) p.push('archivist: no QA refusal on INCONCLUSIVE');
+    if (!stated(/no qa-verify-report exists/)) p.push('archivist: no refusal without a qa-verify-report');
+    if (!stated(/qaVerify/) || !stated(/`qa_verify` without `skipped`/)) p.push('archivist: QA refusal is not conditioned on qaVerify');
+    return p;
+  },
+  verifier(text) {
+    const coverage = h2(text, 'QA Map Coverage');
+    const ret = h2(text, 'Return Contract');
+    const p = [];
+    if (!coverage) p.push('verifier: no QA Map Coverage section');
+    if (!someLine(coverage, /runtime criterion/, /no feature entry/, /CRITICAL/)) p.push('verifier: an uncovered runtime criterion is not CRITICAL');
+    if (!someLine(coverage, /missing map/, /runtime criteria/, /CRITICAL/)) p.push('verifier: a missing map is not CRITICAL');
+    if (!someLine(coverage, /only when/, /`qaVerify`/) || !someLine(coverage, /without `qaVerify`/, /skip/)) p.push('verifier: the check is not conditioned on qaVerify');
+    if (!['"qa_map"', '"max_rounds"', '"features"', '"uncovered"', '"head_sha"', '"branch"'].every((f) => ret.includes(f))) p.push('verifier: Return lacks evidence.qa_map');
+    return p;
+  },
+  planner(text) {
+    const qa = h2(text, 'Runtime Criteria and the Verification Map');
+    const p = [];
+    if (!qa.includes('`## Runtime Criteria`') || !qa.includes('Runtime criteria: none')) p.push('planner: no Runtime Criteria marker');
+    if (!someLine(qa, /Update the verification map for/)) p.push('planner: no verification map update task');
+    const conditioned = someLine(qa, /only when/, /`qaVerify`/) && someLine(qa, /without `qaVerify`/i, /no Runtime Criteria/, /no map update task/)
+      && someLine(h2(text, 'Rules'), /`qaVerify`/, /verification map update task/);
+    if (!conditioned) p.push('planner: QA work is not conditioned on qaVerify');
+    if (!someLine(qa, /map update task/, /Test plan/, /Regression watch/) || !someLine(qa, /TDD n\/a: map is config; verified by/)) p.push('planner: the map task has no Test plan, Regression watch or verification');
+    return p;
+  },
+  implementer(text) {
+    const rework = implementerSubsection(text, 'Rework: receiving review findings');
+    return /qa-verify-report[^.\n]*failing test[^.\n]*reproduc/i.test(rework) ? [] : ['implementer: no reproduce-the-QA-failure-first line'];
+  },
+  initializer(text) {
+    const config = h2(text, '`.ai-flow.json` Configuration');
+    const p = [];
+    if (!someLine(config, /deploy workflows/i, /\.github\/workflows\/deploy\*\.yml/)) p.push('initializer: no deploy workflow detection');
+    const mapOnly = someLine(config, /`qaVerify`/, /only when a verification map file exists/, /verification-map\.\{yaml,yml,json\}/)
+      && !someLine(config, /`qaVerify`/, /whenever/, /deploy workflow/);
+    if (!mapOnly) p.push('initializer: qaVerify is not limited to an existing map file');
+    if (!/(do not|never) (generate|create)[^.\n]*map/i.test(config)) p.push('initializer: no rule against generating a map');
+    if (!someLine(config, /existing `qaVerify`/, /keep/i)) p.push('initializer: an existing qaVerify is not kept');
+    return p;
+  },
+};
+
+const qaVerifier = () => read('agents/qa-verifier.md');
+
+/** A copy of `text` without the lines that match `re`; asserts at least one line matched. */
+function withoutLines(text, re) {
+  const lines = text.split('\n');
+  const kept = lines.filter((l) => !re.test(l));
+  assert.ok(kept.length < lines.length, `no line matches ${re}`);
+  return kept.join('\n');
+}
+
+test('4.8 qa-verifier map: read at the deployed SHA with git show; a missing, unparsable or unknown-version map returns needs_input naming path and SHA with zero checks (REQ-007 S1, S2)', () => {
+  assert.deepEqual(QA_48.qaVerifierMap(qaVerifier()), []);
+});
+
+test('negative: a qa-verifier copy without the missing-map rule is flagged (REQ-007 S4)', () => {
+  const copy = withoutLines(qaVerifier(), /unparsable[^\n]*needs_input/i);
+  assert.deepEqual(QA_48.qaVerifierMap(copy), ['qa-verifier: no missing-map rule']);
+});
+
+test('4.8 qa-verifier preflight: fail-closed before any request, host check before each request, blocked naming the rule and host (REQ-008 S1)', () => {
+  assert.deepEqual(QA_48.qaVerifierPreflight(qaVerifier()), []);
+});
+
+test('negative: a qa-verifier copy without the preflight is flagged (REQ-008 S5)', () => {
+  const copy = withoutLines(qaVerifier(), /^\d+\. [^\n]*preflight/i);
+  assert.deepEqual(QA_48.qaVerifierPreflight(copy), [
+    'qa-verifier: no preflight before the first request',
+    'qa-verifier: no host check before each request',
+    'qa-verifier: a violation does not return blocked naming the rule and host',
+  ]);
+});
+
+test('4.8 qa-verifier deploy: confirmed before checks; a failed or timed-out deploy is INCONCLUSIVE/blocked, not FAIL (REQ-009 S4)', () => {
+  assert.deepEqual(QA_48.qaVerifierDeploy(qaVerifier()), []);
+});
+
+test('negative: a qa-verifier copy that reports FAIL when the deploy fails is flagged (REQ-009 S5)', () => {
+  const text = qaVerifier();
+  const deployStep = h2(text, 'What You Do').split('\n').find((l) => /tim(es|ed) out/i.test(l) && /INCONCLUSIVE, not FAIL/.test(l));
+  assert.ok(deployStep, 'What You Do has the deploy-failure step');
+  const copy = text.replace(deployStep, deployStep.replace('INCONCLUSIVE, not FAIL', 'FAIL'));
+  assert.deepEqual(QA_48.qaVerifierDeploy(copy), ['qa-verifier: a failed or timed-out deploy is not INCONCLUSIVE/blocked']);
+});
+
+test('4.8 qa-verifier redaction: redact before saving, rule list by READ_REF, no env dumps, redaction_applied (REQ-017 S3)', () => {
+  assert.deepEqual(QA_48.qaVerifierRedaction(qaVerifier()), []);
+});
+
+test('negative: a qa-verifier copy without redact-before-save is flagged (REQ-017 S4)', () => {
+  const copy = qaVerifier().replace(/redact([^.\n]*)before saving/gi, 'keep$1as captured');
+  assert.deepEqual(QA_48.qaVerifierRedaction(copy), ['qa-verifier: no redact-before-save']);
+});
+
+/** `text` with the first What You Do line matching `lineRe` rewritten by `from` -> `to`; asserts the line exists. */
+function withStepEdited(text, lineRe, from, to) {
+  const line = h2(text, 'What You Do').split('\n').find((l) => lineRe.test(l));
+  assert.ok(line, `What You Do has no line matching ${lineRe}`);
+  return text.replace(line, line.replace(from, to));
+}
+
+test('4.8 qa-verifier gap: an uncovered runtime criterion is INCONCLUSIVE and returns needs_input naming the criterion and the missing map entry; never PASS, no ad-hoc check; non-runtime criteria are not checked or reported (REQ-013 S1, S3)', () => {
+  assert.deepEqual(QA_48.qaVerifierGap(qaVerifier()), []);
+});
+
+test('negative: a qa-verifier copy allowing ad-hoc checks for uncovered criteria is flagged (REQ-013 S4)', () => {
+  const copy = withStepEdited(qaVerifier(), /ad-hoc check/, /do not compose/i, 'you may compose');
+  assert.deepEqual(QA_48.qaVerifierGap(copy), ['qa-verifier: no ban on ad-hoc checks']);
+});
+
+test('4.8 qa-verifier map-only: command, URL, method, headers and fixtures come from the map entry; no invented or exploratory requests (REQ-014 S1)', () => {
+  assert.deepEqual(QA_48.qaVerifierMapOnly(qaVerifier()), []);
+});
+
+test('negative: a qa-verifier copy without the map-only rule is flagged (REQ-014 S3)', () => {
+  const copy = withoutLines(qaVerifier(), /from the map entry/);
+  assert.deepEqual(QA_48.qaVerifierMapOnly(copy), [
+    'qa-verifier: check parts do not come from the map entry',
+    'qa-verifier: no ban on exploratory requests',
+  ]);
+});
+
+test('4.8 qa-verifier mutates: mutates: true with testDataPrefix and cleanup, cleanup always runs; an unmarked mutating method or an incomplete entry is not run (REQ-015 S1, S4)', () => {
+  assert.deepEqual(QA_48.qaVerifierMutates(qaVerifier()), []);
+});
+
+test('negative: a qa-verifier copy allowing mutating checks without mutates: true is flagged (REQ-015 S5)', () => {
+  const copy = withStepEdited(qaVerifier(), /mutates: true/, 'only when its map entry sets `mutates: true`', 'when the check needs it');
+  assert.deepEqual(QA_48.qaVerifierMutates(copy), ['qa-verifier: no mutates: true + testDataPrefix + cleanup condition']);
+});
+
+test('4.8 qa-verifier identity: a Deploy signal skips polling and gets exactly one confirmation, which wins on disagreement; a signal for another env returns blocked; required checks and the version probe are confirmed before checks (REQ-011 S3, REQ-012 S1, S2)', () => {
+  assert.deepEqual(QA_48.qaVerifierIdentity(qaVerifier()), []);
+});
+
+test('negative: a qa-verifier copy that trusts the Deploy signal without a confirmation is flagged (REQ-011)', () => {
+  const copy = withStepEdited(qaVerifier(), /exactly one/, /but run exactly one status confirmation[^.]*/, 'and trust it');
+  assert.deepEqual(QA_48.qaVerifierIdentity(copy), ['qa-verifier: the Deploy signal gets no single confirmation']);
+});
+
+test('4.8 qa-verifier no deploy: no git push, merge or commit, gh workflow run, gh run rerun or gh pr merge; QA only; questions via open_questions (REQ-019 S1)', () => {
+  assert.deepEqual(QA_48.qaVerifierNoDeploy(qaVerifier()), []);
+});
+
+test('negative: a qa-verifier copy that may re-run a failed deploy is flagged (REQ-019 S1)', () => {
+  const text = qaVerifier();
+  const rule = h2(text, 'Rules').split('\n').find((l) => l.includes('`gh run rerun`'));
+  assert.ok(rule, 'Rules ban gh run rerun');
+  const copy = text.replace(rule, rule.replace(/`gh workflow run`, `gh run rerun` or `gh pr merge`/, '`gh workflow run` or `gh pr merge`; you may re-run a failed deploy with `gh run rerun`'));
+  assert.deepEqual(QA_48.qaVerifierNoDeploy(copy), ['qa-verifier: no ban on gh run rerun']);
+});
+
+const qaDetail = () => read('skills/coordinating-qa/SKILL.md');
+const commandsDetail = () => read('skills/coordinating-commands/SKILL.md');
+const continueCommand = () => read('commands/flow-continue.md');
+
+test('4.8 coordinator pause: after a Proceed verify gate with qa_map in the verifier evidence, state awaiting-qa-deploy and tell the user or orchestrator to merge, then run /ai-flow:flow-qa-verify or /ai-flow:flow-continue; no agent merges or pushes; without qaVerify, verify -> archive (REQ-026 S1, S2)', () => {
+  assert.deepEqual(QA_48.coordinatorPause(qaDetail()), []);
+});
+
+test('negative: a coordinating-qa copy that goes from verify straight to archive with qaVerify configured is flagged (REQ-026 S4)', () => {
+  const text = qaDetail();
+  const pause = h2(text, 'Coordinating qa-verify').split('\n').find((l) => /verify gate/.test(l) && /awaiting-qa-deploy/.test(l));
+  assert.ok(pause, 'Coordinating qa-verify has the awaiting-qa-deploy step');
+  const copy = text.replace(pause, 'After a Proceed verify gate with `qa_map` in the verifier evidence, launch the archivist.');
+  assert.deepEqual(QA_48.coordinatorPause(copy), ['coordinator: no awaiting-qa-deploy state after the verify gate']);
+});
+
+test('4.8 coordinator procedure: flow-qa-verify needs qaVerify and a passed verify gate, launches qa-verifier and presents the QA gate; without qaVerify it launches nothing and names the missing key; coordinating-commands and flow-continue point to coordinating-qa from awaiting-qa-deploy (REQ-030 S1, S2)', () => {
+  assert.deepEqual(QA_48.coordinatorProcedure(qaDetail(), commandsDetail(), continueCommand()), []);
+});
+
+test('negative: a flow-qa-verify procedure that launches qa-verifier without qaVerify is flagged (REQ-030 S2)', () => {
+  const copy = qaDetail().replace(/launch nothing/i, 'launch the qa-verifier anyway');
+  assert.deepEqual(QA_48.coordinatorProcedure(copy, commandsDetail(), continueCommand()), ['coordinator: flow-qa-verify launches without qaVerify']);
+});
+
+test('4.8 unattended: PASS prints AUTO-APPROVED GATE: qa-verify, records ready-in-qa, then archive; FAIL reworks while qa_verify.rounds < maxRounds, else blocked; INCONCLUSIVE or blocked stops blocked, never Rework; a qa-verifier needs_input becomes blocked; a run ends at awaiting-qa-deploy unless a Deploy signal is given (REQ-029 S1, REQ-026)', () => {
+  assert.deepEqual(QA_48.unattended(qaDetail()), []);
+});
+
+test('negative: a coordinating-qa copy where INCONCLUSIVE leads to Rework is flagged (REQ-029 S2)', () => {
+  const text = qaDetail();
+  const line = h3(h2(text, 'QA gate'), 'Unattended').split('\n').find((l) => /INCONCLUSIVE/.test(l));
+  assert.ok(line, 'the Unattended subsection has the INCONCLUSIVE line');
+  const copy = text.replace(line, 'INCONCLUSIVE: Rework.');
+  assert.ok(QA_48.unattended(copy).includes('unattended: INCONCLUSIVE may rework'));
+});
+
+const applyDetail = () => read('skills/coordinating-apply/SKILL.md');
+
+test('4.8 rework: a QA FAIL with Rework reads qa-verify-report, goes to the debugger when the cause is unclear and to an implementer rework task otherwise (loading coordinating-apply for the launch), then verify -> verify gate -> awaiting-qa-deploy -> qa-verify with qa_verify.rounds + 1; INCONCLUSIVE never reworks (REQ-031 S1, S2)', () => {
+  assert.deepEqual(QA_48.rework(qaDetail()), []);
+});
+
+test('4.8 cap: at most qaVerify.maxRounds QA rework rounds (default 2), then blocked with the latest qa-verify-report as evidence; per-check retries are not rounds (REQ-032 S1, S4)', () => {
+  assert.deepEqual(QA_48.cap(qaDetail()), []);
+});
+
+test('negative: a coordinating-qa copy without the QA cap is flagged (REQ-032 S3)', () => {
+  const copy = withoutLines(qaDetail(), /`qaVerify\.maxRounds`/);
+  assert.deepEqual(QA_48.cap(copy), [
+    'cap: no maxRounds limit with default 2',
+    'cap: no blocked with the latest qa-verify-report after the cap',
+    'cap: retries are not separated from rounds',
+  ]);
+});
+
+test('4.8 qa blocked routing: blocked from the qa-verifier does not go to the debugger; a QA refusal from the archivist is shown as a status and not retried; coordinating-apply points to coordinating-qa for both (REQ-031 S3, REQ-036)', () => {
+  assert.deepEqual(QA_48.qaBlocked(qaDetail(), applyDetail()), []);
+});
+
+test('negative: a coordinating-apply copy that routes a qa-verifier blocked to the debugger is flagged', () => {
+  const apply = applyDetail();
+  const pointer = h2(apply, 'Blocked routing').split('\n').find((l) => /qa-verifier/.test(l));
+  assert.ok(pointer, 'Blocked routing has the qa-verifier line');
+  const copy = apply.replace(pointer, '`blocked` from the qa-verifier: launch ai-flow:debugger at high effort.');
+  assert.deepEqual(QA_48.qaBlocked(qaDetail(), copy), ['coordinating-apply: no pointer to coordinating-qa']);
+});
+
+const archivist = () => read('agents/archivist.md');
+
+test('4.8 archivist: with qaVerify configured, blocked with blocked_reason when the latest qa-verify verdict is FAIL or INCONCLUSIVE or no qa-verify-report exists; without qaVerify unchanged (REQ-036 S1, S4)', () => {
+  assert.deepEqual(QA_48.archivist(archivist()), []);
+});
+
+test('negative: an archivist copy that refuses on FAIL but not on INCONCLUSIVE is flagged (REQ-036 S3)', () => {
+  const text = archivist();
+  assert.match(text, /FAIL or INCONCLUSIVE/);
+  const copy = text.replaceAll('FAIL or INCONCLUSIVE', 'FAIL');
+  assert.deepEqual(QA_48.archivist(copy), ['archivist: no QA refusal on INCONCLUSIVE']);
+});
+
+const verifier = () => read('agents/verifier.md');
+
+test('4.8 verifier: with qaVerify configured every runtime criterion maps to a feature in the branch map; a gap or a missing map is CRITICAL; skipped without qaVerify; evidence.qa_map (REQ-035 S1)', () => {
+  assert.deepEqual(QA_48.verifier(verifier()), []);
+});
+
+test('negative: a verifier copy without the map-coverage check is flagged (REQ-035 S4)', () => {
+  const text = verifier();
+  const copy = text.replace(/## QA Map Coverage\n[\s\S]*?(?=\n## )/, '');
+  assert.ok(copy !== text, 'verifier.md has a QA Map Coverage section to remove');
+  assert.deepEqual(QA_48.verifier(copy), [
+    'verifier: no QA Map Coverage section',
+    'verifier: an uncovered runtime criterion is not CRITICAL',
+    'verifier: a missing map is not CRITICAL',
+    'verifier: the check is not conditioned on qaVerify',
+  ]);
+});
+
+const planner = () => read('agents/planner.md');
+
+test('4.8 planner: with qaVerify configured, a Runtime Criteria section with the marker from qa-verification.md and a verification map update task (Test plan, Regression watch, TDD n/a with verification); without qaVerify neither (REQ-034 S1, S2)', () => {
+  assert.deepEqual(QA_48.planner(planner()), []);
+});
+
+test('negative: a planner copy without the map-update task is flagged (REQ-034 S3)', () => {
+  const copy = withoutLines(planner(), /Update the verification map for/);
+  assert.deepEqual(QA_48.planner(copy), ['planner: no verification map update task']);
+});
+
+const implementer = () => read('agents/implementer.md');
+
+test('4.8 implementer: a QA failure from qa-verify-report is fixed starting with a failing test that reproduces it (REQ-033 S1)', () => {
+  assert.deepEqual(QA_48.implementer(implementer()), []);
+});
+
+test('negative: an implementer copy without the QA reproduce-first line is flagged (REQ-033 S3)', () => {
+  const copy = withoutLines(implementer(), /qa-verify-report/);
+  assert.deepEqual(QA_48.implementer(copy), ['implementer: no reproduce-the-QA-failure-first line']);
+});
+
+const initializer = () => read('agents/initializer.md');
+
+test('4.8 initializer: detects deploy workflows, writes qaVerify.map only when a verification map file exists, never generates a map, keeps an existing qaVerify (REQ-022 S1, S2, S4)', () => {
+  assert.deepEqual(QA_48.initializer(initializer()), []);
+});
+
+test('negative: an initializer copy that writes qaVerify whenever a deploy workflow exists is flagged (REQ-022 S3)', () => {
+  const copy = initializer().replace(/Write `qaVerify` only when a verification map file exists[^:]*/, 'Write `qaVerify` whenever a deploy workflow exists');
+  assert.notEqual(copy, initializer(), 'no map-only sentence to replace');
+  assert.deepEqual(QA_48.initializer(copy), ['initializer: qaVerify is not limited to an existing map file']);
+});
+
+const PARTS_48 = ['qa-verifier map', 'qa-verifier preflight', 'qa-verifier deploy', 'qa-verifier redaction', 'qa-verifier gap', 'qa-verifier map-only', 'qa-verifier mutates', 'qa-verifier identity', 'qa-verifier no deploy', 'coordinator pause', 'coordinator procedure', 'unattended', 'rework', 'cap', 'qa blocked routing', 'archivist', 'planner', 'verifier', 'implementer', 'initializer'];
+
+/** Parts of the 4.8 block with no test titled '4.8 <part>: ...' in `source`. */
+function missing48Parts(source) {
+  const parts = new Set([...source.matchAll(/^test\('4\.8 ([^:'\n]+):/gm)].map((m) => m[1]));
+  return PARTS_48.filter((p) => !parts.has(p));
+}
+
+test('4.8 block has one assertion per part (REQ-039 S2)', () => {
+  assert.deepEqual(missing48Parts(read('tests/structure/practices.test.mjs')), []);
+});

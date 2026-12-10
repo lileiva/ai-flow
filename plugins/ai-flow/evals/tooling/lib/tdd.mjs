@@ -187,7 +187,7 @@ const editsOf = (c) => (c.name === 'MultiEdit' ? c.input.edits ?? [] : [c.input]
 
 // Commands that cannot change a file they name. Formatters, linters with --fix, compilers, cp, awk, sort (-o) and
 // any script runner are left out on purpose: their effect on a named file is unclear.
-const READ_ONLY_COMMANDS = new Set(['cat', 'head', 'tail', 'grep', 'egrep', 'fgrep', 'rg', 'wc', 'ls', 'stat', 'diff', 'cmp', 'nl', 'cd', 'pwd', 'echo', 'printf', 'true']);
+export const READ_ONLY_COMMANDS = new Set(['cat', 'head', 'tail', 'grep', 'egrep', 'fgrep', 'rg', 'wc', 'ls', 'stat', 'diff', 'cmp', 'nl', 'cd', 'pwd', 'echo', 'printf', 'true']);
 const READ_ONLY_GIT = new Set(['diff', 'log', 'show', 'status', 'blame', 'grep', 'ls-files']);
 const TEST_RUNNERS = new Set(['vitest', 'jest', 'mocha']);
 // Command substitution, backticks and a lone `&` hide a second command inside a segment.

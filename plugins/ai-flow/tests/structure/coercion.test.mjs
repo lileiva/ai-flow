@@ -57,11 +57,11 @@ test('allowlist: an unused entry fails', () => {
 });
 
 // Rollout is scoped (R15). Each de-coercion task adds its files here; Task 4.1 replaces this with the full tree.
-const SHARED_DOCS = ['persistence-contract', 'engram-convention', 'engram-fallback', 'tdd-protocol', 'regression-watch'].map((n) => `skills/_shared/${n}.md`);
-const PHASE_SKILLS = ['apply', 'archive', 'debug', 'design', 'explore', 'init', 'plan', 'propose', 'spec', 'verify'].map((n) => `skills/flow-${n}/SKILL.md`);
-const COORDINATOR_SKILLS = ['using-ai-flow', 'coordinating-apply', 'coordinating-commands'].map((n) => `skills/${n}/SKILL.md`);
+const SHARED_DOCS = ['persistence-contract', 'engram-convention', 'engram-fallback', 'tdd-protocol', 'regression-watch', 'qa-verification'].map((n) => `skills/_shared/${n}.md`);
+const PHASE_SKILLS = ['apply', 'archive', 'debug', 'design', 'explore', 'init', 'plan', 'propose', 'qa-verify', 'spec', 'verify'].map((n) => `skills/flow-${n}/SKILL.md`);
+const COORDINATOR_SKILLS = ['using-ai-flow', 'coordinating-apply', 'coordinating-commands', 'coordinating-qa'].map((n) => `skills/${n}/SKILL.md`);
 const COMMANDS = ['new', 'ff', 'continue'].map((n) => `commands/flow-${n}.md`);
-const SCOPE = [HOOK_TARGET, ...SHARED_DOCS, ...COORDINATOR_SKILLS, ...PHASE_SKILLS, ...COMMANDS, 'agents/explorer.md', 'agents/proposer.md', 'agents/specifier.md', 'agents/designer.md', 'agents/planner.md', 'agents/verifier.md', 'agents/archivist.md', 'agents/initializer.md', 'agents/implementer.md', 'agents/debugger.md'];
+const SCOPE = [HOOK_TARGET, ...SHARED_DOCS, ...COORDINATOR_SKILLS, ...PHASE_SKILLS, ...COMMANDS, 'agents/explorer.md', 'agents/proposer.md', 'agents/specifier.md', 'agents/designer.md', 'agents/planner.md', 'agents/verifier.md', 'agents/qa-verifier.md', 'agents/archivist.md', 'agents/initializer.md', 'agents/implementer.md', 'agents/debugger.md'];
 // Entries need {file, linePattern, reason}; an unused entry fails.
 const ALLOWLIST = [
   {
@@ -84,7 +84,7 @@ const ALLOWLIST = [
     linePattern: /CRITICAL/,
     reason: 'severity label: CRITICAL / WARNING are the verify-report issue classes the rework step reads; they are data from the report, not pressure on the reader',
   },
-  ...['using-ai-flow', 'coordinating-apply', 'coordinating-commands'].map((n) => ({
+  ...['using-ai-flow', 'coordinating-apply', 'coordinating-commands', 'coordinating-qa'].map((n) => ({
     file: `skills/${n}/SKILL.md`,
     linePattern: /SUBAGENT-STOP>/,
     reason: 'marker tag: the SUBAGENT-STOP tag name is the guard that tests and subagents look for; it names a block, it is not pressure',
@@ -103,6 +103,22 @@ test('SCOPE files have 0 coercion hits', () => {
 test('negative: "ALWAYS run the full suite" in regression-watch.md and CRITICAL in debugger.md are flagged (REQ-003 S2, S3)', () => {
   assert.equal(lintCoercion('ALWAYS run the full suite\n', 'skills/_shared/regression-watch.md', ALLOWLIST).length, 1);
   assert.equal(lintCoercion('A CRITICAL finding.\n', 'agents/debugger.md', ALLOWLIST).length, 1);
+});
+
+// Runtime md kept out of SCOPE on purpose, each with its reason.
+const EXCLUDED = [{ file: 'agents/orchestrator.md', reason: 'deprecated stub, never launched' }];
+
+/** Runtime md files that are neither in SCOPE nor excluded with a reason. */
+const unscopedRuntimeFiles = (scope, files, excluded) => files.filter((f) => !scope.includes(f) && !excluded.some((e) => e.file === f));
+
+test('every runtime md is in SCOPE or excluded with a reason (REQ-040 S2)', () => {
+  assert.ok(EXCLUDED.every((e) => e.reason.trim()));
+  assert.deepEqual(unscopedRuntimeFiles(SCOPE, listRuntimeMd(), EXCLUDED), []);
+});
+
+test('negative: a SCOPE without qa-verification.md reports it unscoped (REQ-040 S2)', () => {
+  const doc = 'skills/_shared/qa-verification.md';
+  assert.deepEqual(unscopedRuntimeFiles(SCOPE.filter((f) => f !== doc), [...new Set([...listRuntimeMd(), doc])], EXCLUDED), [doc]);
 });
 
 test('the project allowlist has no unused entries', () => {
@@ -137,17 +153,26 @@ const RULES = {
   },
   archivist: {
     'no archive with CRITICAL issues': /do not archive[^.\n]*critical[^\n]*return blocked/i,
+    'no archive with a QA FAIL or INCONCLUSIVE': /do not archive[^.\n]*qa-verify[^\n]*return blocked/i,
     'artifacts are never deleted': /artifacts in engram are never deleted/i,
   },
   initializer: {
     'do not edit or delete existing source files': /do not edit or delete (any )?existing (source )?(code|files)/i,
     'keep existing .ai-flow.json values': /keep existing values/i,
   },
+  'qa-verifier': {
+    'map-only': /only the checks the map defines/i,
+    'preflight before the first request': /preflight before the first request/i,
+    'redact before saving': /redact[^.\n]*before saving/i,
+    'environment trouble is INCONCLUSIVE': /INCONCLUSIVE, not FAIL/,
+    'mutating checks only when marked': /mutates: true/,
+    'no merge, push or deploy': /do not merge, push, deploy/i,
+  },
 };
 const NO_WRITE_RULE = { 'do not create, edit or delete project files': /do not create, edit or delete project files/i };
 const READ_ONLY_RULE = { 'persist via engram or the shared fallback': /persist[^.\n]*engram[^.\n]*fallback/i };
-const NO_WRITE_AGENTS = ['explorer', 'designer', 'proposer', 'specifier', 'planner', 'archivist', 'verifier'];
-const RULES_SCOPE = ['implementer', 'explorer', 'proposer', 'specifier', 'designer', 'planner', 'verifier', 'archivist', 'initializer', 'debugger'];
+const NO_WRITE_AGENTS = ['explorer', 'designer', 'proposer', 'specifier', 'planner', 'archivist', 'verifier', 'qa-verifier'];
+const RULES_SCOPE = ['implementer', 'explorer', 'proposer', 'specifier', 'designer', 'planner', 'verifier', 'qa-verifier', 'archivist', 'initializer', 'debugger'];
 
 const rulesSection = (text) => /^## Rules\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(text)?.[1] ?? '';
 const rulesFor = (agent) => ({
@@ -179,4 +204,16 @@ test('negative: an implementer copy without the failing-test rule fails the rule
 test('negative: a verifier copy without the keep-test rule fails the rules check', () => {
   const copy = agentText('verifier').split('\n').filter((l) => !/keep test[^.\n]*CRITICAL/i.test(l)).join('\n');
   assert.ok(missingRules(copy, 'verifier').includes('keep-test assertion change is CRITICAL'));
+});
+
+test('negative: a qa-verifier copy without the preflight rule fails the rules check', () => {
+  const copy = agentText('qa-verifier').split('\n').filter((l) => !/preflight before the first request/i.test(l)).join('\n');
+  assert.ok(missingRules(copy, 'qa-verifier').includes('preflight before the first request'));
+});
+
+test('negative: "NEVER touch prod" in qa-verifier.md is flagged with file and line (REQ-005 S2)', () => {
+  const file = 'agents/qa-verifier.md';
+  const text = `${agentText('qa-verifier')}NEVER touch prod\n`;
+  const hits = lintCoercion(text, file, ALLOWLIST);
+  assert.deepEqual(hits.map((h) => [h.file, h.line]), [[file, text.split('\n').length - 1]]);
 });

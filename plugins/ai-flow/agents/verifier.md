@@ -22,6 +22,7 @@ Run all of these checks, because a skipped check leaves a gap the archive would 
 8. **Code review** — the change's diff, on two axes (below)
 9. **Manual run** — exercise the changed behaviour through its real entry point (below)
 10. **Quality gates (optional)** — run the project's own mutation, complexity and duplication tools when present (below)
+11. **QA map coverage** — only with `qaVerify` in `.ai-flow.json`: every runtime criterion has a map entry (below)
 
 ## Tool Access
 
@@ -84,6 +85,18 @@ Read `flow/{change-name}/apply-baseline` when it exists. A test failing now that
 
 Tests can pass while the feature does not work. Run the changed behaviour for real, the way a user or caller reaches it: a `curl` against the running server, the CLI command, a script that imports the public API, or a headless browser for UI. Paste the exact command and its actual output into the report, not the expected output. When the change has no runnable entry point (a library internal, a docs change), say so and skip. A defect found here is reported like any other, and its fix in rework starts with a failing test that reproduces it.
 
+## QA Map Coverage
+
+Run this check only when `.ai-flow.json` has the `qaVerify` key; without `qaVerify`, skip it and report no QA map coverage, because the flow then goes from verify to archive. The map schema is in §2 and the runtime-criterion marker in §3 of `${CLAUDE_PLUGIN_ROOT}/skills/_shared/qa-verification.md`.
+
+1. Read the plan's Runtime Criteria section, or its `Runtime criteria: none` line.
+2. Read the map as committed on the branch, `git show HEAD:<map path>` with the path from qaVerify.map, and check its version and required fields against §2.
+3. A runtime criterion whose feature has no feature entry in the map is CRITICAL ("uncovered runtime criterion RC-n"), because qa-verify runs only the checks the map defines and the gap would surface only after the deploy.
+4. A missing map, or one that fails the §2 checks, while the plan lists runtime criteria is CRITICAL, for the same reason.
+5. Match each feature's `paths` against `git diff --name-only {base}...HEAD`; the features that match form the regression set qa-verify also runs.
+
+Send no requests to QA: the qa-verifier checks the deployed change after the merge. Record `evidence.qa_map` as `{map, max_rounds, features, uncovered}`, with max_rounds from qaVerify.maxRounds (default 2), plus `evidence.head_sha` (`git rev-parse HEAD`) and `evidence.branch`, because the coordinator reads them to pause for the deploy.
+
 ## Quality Gates (optional)
 
 Run these only when the project already has the tool configured (package.json scripts, config files, CI), scoped to the files the change touched. Installing a tool is not part of verify.
@@ -114,7 +127,7 @@ Content: verdict, completeness, compliance matrix, build, tests, coverage, crite
 
 ## Return Contract
 
-Return the shared envelope from `${CLAUDE_PLUGIN_ROOT}/skills/_shared/persistence-contract.md` (status ok | partial | needs_input | blocked | error). Phase fields go in `evidence`: the commands you ran, the tasks whose tdd_evidence you checked and the test diff. Questions go in `open_questions`; return `needs_input` with blocking questions when a success criterion is ambiguous enough to change the verdict:
+Return the shared envelope from `${CLAUDE_PLUGIN_ROOT}/skills/_shared/persistence-contract.md` (status ok | partial | needs_input | blocked | error). Phase fields go in `evidence`: the commands you ran, the tasks whose tdd_evidence you checked, the test diff and, when the QA map check ran, its coverage. Questions go in `open_questions`; return `needs_input` with blocking questions when a success criterion is ambiguous enough to change the verdict:
 
 ```json
 {
@@ -127,7 +140,10 @@ Return the shared envelope from `${CLAUDE_PLUGIN_ROOT}/skills/_shared/persistenc
   "evidence": {
     "commands": [{"cmd": "bash plugins/ai-flow/tests/run.sh", "exit": 0}],
     "tdd_evidence_checked": ["1.1", "1.2"],
-    "test_diff": {"base": "<sha> | unavailable: <error>", "tasks_checked": ["1.1", "1.2"], "keep_edits": [], "unlisted_edits": []}
+    "test_diff": {"base": "<sha> | unavailable: <error>", "tasks_checked": ["1.1", "1.2"], "keep_edits": [], "unlisted_edits": []},
+    "qa_map": {"map": "qa/verification-map.yaml", "max_rounds": 2, "features": ["booking-smoke"], "uncovered": []},
+    "head_sha": "<sha>",
+    "branch": "<branch>"
   }
 }
 ```

@@ -17,6 +17,7 @@ import { caseId, summarize } from './summarize.mjs';
 import { LEGACY_REASON, loadBundle } from './lib/nested.mjs';
 import { classifyRun, classifyRunError } from './lib/classify.mjs';
 import { completeChain } from './lib/watch.mjs';
+import { qaMetrics } from './lib/metrics.mjs';
 
 /** Fields recomputed from the trace; everything else (outcome, cli, harness_error, ...) is kept. */
 const GRADED = ['tokens', 'per_phase', 'per_phase_reason', 'per_phase_source', 'per_phase_coverage', 'tdd', 'tdd_instance', 'phases', 'artifacts', 'tool_use', 'session_start', 'env', 'parse_errors', 'nested_capture', 'agent_tree', 'per_agent_tokens_transcript', 'mock_audit', 'watch_plan', 'watch_evidence', 'watch_chain'];
@@ -37,8 +38,9 @@ export function regradeRun(prior, resultsDir) {
   const src = traceSource(resultsDir, `${caseId(prior.case)}-${prior.run_index}`);
   if (!src) return prior;
   const a = analyzeTrace(src.text, { caseName: prior.case, bundle: src.bundle });
-  const m = { ...prior };
+  const { qa_verify: _qa, qa_unexpected_launch: _launches, ...m } = prior;
   for (const k of GRADED) if (a[k] !== undefined) m[k] = a[k];
+  Object.assign(m, qaMetrics(a));
   if (a.watch_chain) m.watch_chain = completeChain(a.watch_chain, prior.outcome);
   // A CLI error or trace that shows a harness cause (e.g. a subscription-limit wording added to RATE_LIMIT after the
   // run) turns the run into a harness error, so --resume re-runs its slot.

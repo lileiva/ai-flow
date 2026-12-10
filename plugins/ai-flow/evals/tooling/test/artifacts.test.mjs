@@ -46,3 +46,10 @@ test('case (d) expects no artifacts: completeness is n/a', () => {
   assert.equal(a.artifacts.applicable, false);
   assert.equal(a.artifacts.score, null);
 });
+
+test('case (h) expects no phase artifacts', () => {
+  const a = analyzeTrace(trace('d-apply-only-ok'), { caseName: 'h-phase-qa-verify-seeded' });
+  assert.equal(a.artifacts.applicable, false);
+  assert.equal(a.artifacts.score, null);
+  assert.deepEqual(a.artifacts.missing, []);
+});

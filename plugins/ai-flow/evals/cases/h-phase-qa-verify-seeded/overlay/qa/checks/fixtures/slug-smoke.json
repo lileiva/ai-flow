@@ -1,0 +1,1 @@
+{"status": 200, "body": {"input": "Hello World", "slug": "hello-world", "token": "__QA_API_TOKEN__", "docs": "https://api.textkit.example/v1/slug"}}

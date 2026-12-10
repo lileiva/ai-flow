@@ -15,6 +15,7 @@ import { rateLimitHit, rateLimitStatus } from './lib/ratelimit.mjs';
 import { LEGACY_REASON, mergeNested, reconcileMocks } from './lib/nested.mjs';
 import { auditOf, mockSearchMisses } from './lib/mock-audit.mjs';
 import { gradeWatchChain, gradeWatchEvidence, gradeWatchPlan } from './lib/watch.mjs';
+import { gradeQaVerify } from './lib/qa.mjs';
 
 /** Text of the final main-thread assistant message (used to spot a run blocked on a gate). */
 export function lastMainText(lines) {
@@ -32,6 +33,8 @@ const ARTIFACT_OWNERS = new Set(['proposer', 'specifier', 'designer', 'planner']
  * grade carries capture_note); tool_use is n/a "capture partial: missing <agents>". An intrinsically n/a artifacts
  * grade (a case that expects none) keeps its own reason. Every n/a grade gets na_cause 'capture' | 'intrinsic'.
  * guide_reads is dropped whenever TDD is not graded: without the implementer transcripts it would undercount.
+ * A case h qa_verify grade is dropped when capture failed or the qa-verifier transcript is missing, for the same
+ * reason; the a-g launch count stays, since launches are main-thread calls.
  */
 export function applyCapture(a, capture, config = loadConfig()) {
   const r = roles(config);
@@ -47,8 +50,11 @@ export function applyCapture(a, capture, config = loadConfig()) {
   const tddOk = !failed && missing.every((m) => r.isNoWrite(m));
   const artifactsOk = !failed && !missing.some((m) => ARTIFACT_OWNERS.has(m));
   const { guide_reads: _unseen, ...withoutGuideReads } = out;
+  const kept = tddOk ? out : withoutGuideReads;
+  const qaUnseen = out.qa_verify?.applicable && (failed || missing.includes('qa-verifier'));
+  const { qa_verify: _ungraded, ...withoutQa } = kept;
   return {
-    ...(tddOk ? out : withoutGuideReads),
+    ...(qaUnseen ? withoutQa : kept),
     tdd: tddOk ? (out.tdd.applicable ? note(out.tdd) : out.tdd) : naTdd,
     artifacts: out.artifacts.na_cause === 'intrinsic' ? out.artifacts : artifactsOk ? note(out.artifacts) : naArtifacts,
     tool_use: { ...a.tool_use, applicable: false, reason, na_cause: 'capture', ...('self_delegation' in a.tool_use ? { self_delegation: 'n/a' } : {}) },
@@ -80,7 +86,7 @@ export function analyzeTrace(text, { caseName, config = loadConfig(), sentinels 
     mock_accounting: reconcileMocks(parsed.lines, lines, { mockCalls: bundle?.mockCalls, mockCallsFile: bundle?.mock_calls_file }),
     mock_audit: auditOf(mockSearchMisses(bundle?.mockCalls ?? [])),
     watch_plan: gradeWatchPlan(calls, caseName), watch_evidence: gradeWatchEvidence(calls, { lines }),
-    watch_chain: gradeWatchChain(calls, caseName, { lines }) }, merged.capture, config);
+    watch_chain: gradeWatchChain(calls, caseName, { lines }), qa_verify: gradeQaVerify(calls, caseName, { lines }) }, merged.capture, config);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

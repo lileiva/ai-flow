@@ -165,7 +165,7 @@ test('--dry-run prints the plan and spawns nothing; no flags = full suite (all s
   const r = spawnSync('bash', [RUN_SH, '--dry-run'], { encoding: 'utf8', env: { ...env, AIFLOW_EVAL_CLAUDE_BIN: '/bin/false' } });
   assert.equal(r.status, 0, r.stderr);
   const plan = JSON.parse(r.stdout);
-  assert.deepEqual(plan.cases, ['a', 'b', 'c', 'd', 'e', 'f', 'g']);
+  assert.deepEqual(plan.cases, ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']);
   assert.equal(plan.runs, 3);
   assert.equal(plan.cap_usd, null);
   assert.equal(plan.model, 'sonnet');
@@ -193,7 +193,7 @@ test('--gate = full suite, runs 3, harness-error retries on, compared against ba
   fs.copyFileSync(path.join(HERE, 'fixtures', 'aggregate', 'baseline-min.json'), path.join(dir, 'v3.4.0-opus.json'));
   const { r, plan } = dry(['--gate'], { AIFLOW_EVAL_BASELINES_DIR: dir, AIFLOW_EVAL_MODEL: 'opus' });
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(plan.cases, ['a', 'b', 'c', 'd', 'e', 'f', 'g']);
+  assert.deepEqual(plan.cases, ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']);
   assert.equal(plan.runs, 3);
   assert.equal(plan.retry_harness_errors, 2);
   assert.equal(plan.compare, path.join(dir, 'v3.4.0-opus.json'));

@@ -29,6 +29,8 @@ If you were dispatched as a sub-agent to execute a specific task, skip this skil
 
 **`/ai-flow:flow-verify`**: launch the verifier agent; it reads all artifacts from engram. **Human gate:** present the verification report and ask the user to approve or send back for rework.
 
+**`/ai-flow:flow-qa-verify`**: load `ai-flow:coordinating-qa` and follow its Coordinating qa-verify section.
+
 **`/ai-flow:flow-archive`**: launch the archivist agent; it reads all artifacts from engram.
 
 **`/ai-flow:flow-ff <change-name>`** (meta-command, fast-forward through planning):
@@ -39,6 +41,7 @@ If you were dispatched as a sub-agent to execute a specific task, skip this skil
 **`/ai-flow:flow-continue [change-name]`** (meta-command):
 1. Recover state from engram: `flow/{change-name}/state`.
 2. Identify the next missing artifact in the dependency chain.
+   State `awaiting-qa-deploy` or `ready-in-qa`: load `ai-flow:coordinating-qa` and follow its flow-continue route.
 3. Launch the corresponding agent.
 
 **`/ai-flow:flow-debug`**: launch the debugger agent. It can run at any time and is not tied to the DAG.
@@ -57,6 +60,7 @@ The following artifacts are tracked per change. All are stored in engram with de
 | Plan | `flow/{change-name}/plan` | planner | Yes |
 | Apply progress | `flow/{change-name}/apply-progress` | implementer | Yes |
 | Verify report | `flow/{change-name}/verify-report` | verifier | Yes |
+| QA verify report | `flow/{change-name}/qa-verify-report` | qa-verifier | No (only with qaVerify) |
 | Archive report | `flow/{change-name}/archive-report` | archivist | Yes |
 | DAG state | `flow/{change-name}/state` | coordinator (also proposer, archivist) | Yes |
 
