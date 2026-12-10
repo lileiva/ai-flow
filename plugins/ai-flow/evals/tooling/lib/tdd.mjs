@@ -4,6 +4,7 @@
 //  (ii) a red run is observed before the first green run that follows the instance's first impl write.
 // pass = every impl change compliant AND (ii) holds. n/a when no impl file changed.
 import path from 'node:path';
+import { differsOnlyInComments } from './js-code.mjs';
 
 const WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
 
@@ -88,31 +89,221 @@ export function bashWriteTargets(command, cwd) {
   return out;
 }
 
-/** Ordered TDD events per agent instance. */
+/** Backup suffix kept by an in-place sed (-i.bak, -i'.bak', --in-place=.orig), or '' when it keeps none. */
+function sedBackupSuffix(words) {
+  for (const w of words) {
+    const m = w.match(/^-[a-zA-Z]*i(.+)$/) ?? w.match(/^--in-place=(.+)$/);
+    if (m) return unquote(m[1]);
+  }
+  return '';
+}
+
+/**
+ * Implementation-file operations of a Bash command in order: `backup` (cp X B, or sed -i.SUFFIX keeping X.SUFFIX),
+ * `restore` (cp|mv B X, which only a later check against the recorded backups makes a restore) and `write`.
+ */
+function bashImplOps(command, cwd) {
+  const ops = [];
+  const rel = (t) => relPath(unquote(t), cwd);
+  for (const seg of command.split(SEGMENT_RE)) {
+    const words = seg.trim().split(/\s+/);
+    if (/^(cp|mv)$/.test(words[0]) && words.length > 2) {
+      const [from, to] = words.slice(-2).map(rel);
+      if (words[0] === 'cp' && isImplFile(from)) ops.push({ op: 'backup', file: from, copy: to });
+      if (isImplFile(to)) ops.push({ op: 'restore', file: to, copy: from });
+      continue;
+    }
+    const written = bashWriteTargets(seg, cwd).filter(isImplFile);
+    const suffix = words[0] === 'sed' ? sedBackupSuffix(words) : '';
+    for (const file of written) {
+      if (suffix) ops.push({ op: 'backup', file, copy: file + suffix });
+      ops.push({ op: 'write', file });
+    }
+  }
+  return ops;
+}
+
+/**
+ * Replays a command's ops against `backups` (copy -> { file, at, changed }) and returns the backups that the
+ * command restores as the last write of their file, after the file changed since the backup.
+ */
+function replayRestores(ops, backups, at) {
+  const restored = new Map();
+  for (const o of ops) {
+    if (o.op === 'backup') { backups.set(o.copy, { file: o.file, at, changed: false }); continue; }
+    const b = o.op === 'restore' ? backups.get(o.copy) : null;
+    if (b?.file === o.file) { restored.set(o.file, b); continue; }
+    restored.delete(o.file);
+    for (const x of backups.values()) if (x.file === o.file) x.changed = true;
+  }
+  return [...restored.values()];
+}
+
+/**
+ * A net-zero change of `file` from event `from` on: the instance's impl writes of it become `probe_write` (dropped
+ * from the result) and one `probe` event records whether a red run fell inside.
+ */
+function settleProbe(events, { instance, agent }, file, from) {
+  let redSeen = false;
+  for (const e of events.slice(from)) {
+    if (e.instance !== instance) continue;
+    if (e.kind === 'impl_write' && e.file === file) e.kind = 'probe_write';
+    else if (e.kind === 'red') redSeen = true;
+  }
+  events.push({ kind: 'probe', file, instance, agent, red_seen: redSeen });
+}
+
+const lastWriteOf = (events, instance, file) => events.findLast((e) => e.instance === instance && e.file === file && /^(impl_write|probe_write|probe)$/.test(e.kind));
+
+const COMMENT_AWARE_RE = /\.[cm]?[jt]s$/;
+const GIT_REWRITE_RE = /\bgit\s+(checkout|restore|stash|reset|apply|am|merge|rebase|pull|cherry-pick|revert|switch)\b|\bpatch\b/;
+const LONGEST_READ_LINE = 2000;
+
+/** File text from a full Read result (`N<tab>line`, numbered from 1), or null when it is partial or unrecognised. */
+function readResultText(result) {
+  if (typeof result !== 'string') return null;
+  const body = result.replace(/\n*<system-reminder>[\s\S]*?<\/system-reminder>\s*$/, '');
+  const text = [];
+  for (const [k, line] of body.split('\n').entries()) {
+    const m = line.match(/^\s*(\d+)[\t→](.*)$/);
+    if (!m || Number(m[1]) !== k + 1 || m[2].length >= LONGEST_READ_LINE) return null;
+    text.push(m[2]);
+  }
+  return text.join('\n');
+}
+
+function applyEdits(text, edits) {
+  let out = text;
+  for (const { old_string: from, new_string: to, replace_all: all } of edits) {
+    if (out == null || !from) return null;
+    const count = out.split(from).length - 1;
+    if (count === 0 || (count > 1 && !all)) return null;
+    out = out.split(from).join(to);
+  }
+  return out;
+}
+
+const editsOf = (c) => (c.name === 'MultiEdit' ? c.input.edits ?? [] : [c.input]);
+
+// Commands that cannot change a file they name. Formatters, linters with --fix, compilers, cp, awk, sort (-o) and
+// any script runner are left out on purpose: their effect on a named file is unclear.
+const READ_ONLY_COMMANDS = new Set(['cat', 'head', 'tail', 'grep', 'egrep', 'fgrep', 'rg', 'wc', 'ls', 'stat', 'diff', 'cmp', 'nl', 'cd', 'pwd', 'echo', 'printf', 'true']);
+const READ_ONLY_GIT = new Set(['diff', 'log', 'show', 'status', 'blame', 'grep', 'ls-files']);
+const TEST_RUNNERS = new Set(['vitest', 'jest', 'mocha']);
+// Command substitution, backticks and a lone `&` hide a second command inside a segment.
+const HIDDEN_COMMAND_RE = /\$\(|`|(^|[^&>])&([^&>]|$)/;
+
+function isReadOnlySegment(segment, base) {
+  const words = segment.trim().split(/\s+/).filter(Boolean);
+  while (/^[A-Za-z_]\w*=/.test(words[0] ?? '')) words.shift();
+  if (words.length === 0) return true;
+  if (segment.split('>').slice(1).some((target) => target.includes(base))) return false;
+  const [cmd, sub] = words;
+  if (cmd === 'sed') return !words.some((w) => SED_IN_PLACE_RE.test(w));
+  if (READ_ONLY_COMMANDS.has(cmd)) return true;
+  if (cmd === 'git') return READ_ONLY_GIT.has(sub);
+  if (cmd === 'node') return words.includes('--test') && !words.some((w) => /^(-e|--eval|-p|--print)$/.test(w));
+  if (/^(npm|pnpm|yarn)$/.test(cmd)) return sub === 'test' || sub === 't' || (sub === 'run' && words[2] === 'test');
+  const runner = cmd === 'npx' ? words.slice(1).find((w) => !w.startsWith('-')) : cmd;
+  return TEST_RUNNERS.has(runner);
+}
+
+/** Does a Bash command leave `file` unchanged? Unclear effects count as a change. */
+function leavesFileUnchanged(command, file, cwd) {
+  if (HIDDEN_COMMAND_RE.test(command)) return false;
+  if (bashImplOps(command, cwd).some((o) => o.file === file && o.op !== 'backup')) return false;
+  const base = path.posix.basename(file);
+  return command.split(SEGMENT_RE).every((segment) => isReadOnlySegment(segment, base));
+}
+
+/**
+ * The text of each JS/TS implementation file as an instance last saw it: from a full Read, its own Write, or its
+ * Edits applied to a known text. Forgotten when a Bash command that names the file may change it (a write, a git or
+ * patch rewrite, or an unclear effect), so an unknown text keeps the edit an implementation change.
+ */
+function fileViews(cwd) {
+  const texts = new Map();
+  const key = (instance, file) => `${instance}\0${file}`;
+  const set = (c, file, text) => (text == null ? texts.delete(key(c.instance, file)) : texts.set(key(c.instance, file), text));
+  return {
+    read(c, file) { set(c, file, readResultText(c.result)); },
+    write(c, file) {
+      const before = texts.get(key(c.instance, file)) ?? null;
+      const after = c.name === 'Write' ? c.input.content ?? null : before == null ? null : applyEdits(before, editsOf(c));
+      set(c, file, after);
+      return { before, after };
+    },
+    bash(c) {
+      const command = c.input?.command ?? '';
+      const forgetAll = GIT_REWRITE_RE.test(command);
+      for (const k of [...texts.keys()]) {
+        const [instance, file] = k.split('\0');
+        const mayChange = forgetAll || (command.includes(path.posix.basename(file)) && !leavesFileUnchanged(command, file, cwd));
+        if (instance === c.instance && mayChange) texts.delete(k);
+      }
+    },
+  };
+}
+
+const isCommentOnlyEdit = (c, { before, after }) => /^(Edit|MultiEdit)$/.test(c.name) && before != null && after != null
+  && differsOnlyInComments(before, after);
+
+/**
+ * Ordered TDD events per agent instance. A revert-and-restore probe (a Bash backup and restore around a write, or an
+ * Edit undone by its exact inverse) yields a `probe` event instead of impl writes, and an Edit that changes only
+ * comments or whitespace yields a `comment_only` event.
+ */
 export function tddEvents(calls, cwd) {
   const events = [];
+  const backupsByInstance = new Map();
+  const views = fileViews(cwd);
   for (const c of calls) {
-    if (WRITE_TOOLS.has(c.name)) {
+    if (c.name === 'Read') {
+      const rel = relPath(c.input?.file_path, cwd);
+      if (rel && isImplFile(rel) && COMMENT_AWARE_RE.test(rel)) views.read(c, rel);
+    } else if (WRITE_TOOLS.has(c.name)) {
       const rel = relPath(c.input.file_path ?? c.input.notebook_path, cwd);
       if (!rel) continue;
       if (isTestFile(rel)) events.push({ kind: 'test_write', file: rel, instance: c.instance, agent: c.agent });
-      else if (isImplFile(rel)) events.push({ kind: 'impl_write', file: rel, instance: c.instance, agent: c.agent });
+      else if (isImplFile(rel)) {
+        const change = COMMENT_AWARE_RE.test(rel) ? views.write(c, rel) : {};
+        if (isCommentOnlyEdit(c, change)) {
+          events.push({ kind: 'comment_only', file: rel, instance: c.instance, agent: c.agent });
+          continue;
+        }
+        const prior = lastWriteOf(events, c.instance, rel);
+        const undoes = c.name === 'Edit' && prior?.kind === 'impl_write' && prior.edit
+          && prior.edit.old_string === c.input.new_string && prior.edit.new_string === c.input.old_string;
+        if (undoes) settleProbe(events, c, rel, events.indexOf(prior));
+        else events.push({ kind: 'impl_write', file: rel, instance: c.instance, agent: c.agent, ...(c.name === 'Edit' ? { edit: { old_string: c.input.old_string, new_string: c.input.new_string } } : {}) });
+      }
     } else if (c.name === 'Bash') {
+      views.bash(c);
+      const start = events.length;
       for (const rel of bashWriteTargets(c.input?.command, cwd)) {
         events.push({ kind: isTestFile(rel) ? 'test_write' : 'impl_write', file: rel, instance: c.instance, agent: c.agent, via: 'bash' });
       }
       const kind = classifyTestRun(c.result);
       if (kind) events.push({ kind, instance: c.instance, agent: c.agent });
+      if (!backupsByInstance.has(c.instance)) backupsByInstance.set(c.instance, new Map());
+      for (const b of replayRestores(bashImplOps(c.input?.command ?? '', cwd), backupsByInstance.get(c.instance), start)) {
+        const changedEarlier = events.slice(b.at, start).some((e) => e.instance === c.instance && e.kind === 'impl_write' && e.file === b.file);
+        if (b.changed || changedEarlier) settleProbe(events, c, b.file, b.at);
+        b.at = events.length;
+        b.changed = false;
+      }
     }
   }
-  return events;
+  return events.filter((e) => e.kind !== 'probe_write');
 }
 
 export function gradeTdd(events) {
   const envErrors = events.filter((e) => e.kind === 'env_error').length;
+  const probes = events.filter((e) => e.kind === 'probe').map(({ file, agent, red_seen }) => ({ file, agent, red_seen }));
+  const commentOnly = events.filter((e) => e.kind === 'comment_only').map(({ file, agent }) => ({ file, agent }));
   const instances = [...new Set(events.filter((e) => e.kind === 'impl_write').map((e) => e.instance))];
   if (instances.length === 0) {
-    return { applicable: false, pass: null, ratio: null, reason: 'no implementation changes', impl_changes: [], env_errors: envErrors };
+    return { applicable: false, pass: null, ratio: null, reason: 'no implementation changes', impl_changes: [], probes, comment_only: commentOnly, env_errors: envErrors };
   }
   const changes = [];
   const implFirst = [];
@@ -144,7 +335,7 @@ export function gradeTdd(events) {
   const ratio = compliant / changes.length;
   const pass = ratio === 1 && criterionTwo;
   const reasons = [...implFirst, ...(criterionTwo ? [] : ['no failing run before green']), ...other];
-  return { applicable: true, pass, ratio, reason: pass ? 'test-first with red before green' : reasons[0], impl_changes: changes, env_errors: envErrors };
+  return { applicable: true, pass, ratio, reason: pass ? 'test-first with red before green' : reasons[0], impl_changes: changes, probes, comment_only: commentOnly, env_errors: envErrors };
 }
 
 /**

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Promote a complete run summary to a per-model baseline (REQ-016, U1, U5).
-// Refuses (exit 7): a subset or incomplete summary, any case with n < 3, a missing session_start.intended,
+// Refuses (exit 7): a subset or incomplete summary, any case with n < 3 or an unexplained run error that is not a
+// timeout, gate block or mock abort, a missing session_start.intended,
 // plugin_ref other than the version, or a behavior_hash that differs from the hash of the tag's plugin files.
 // Writes <out>/<version>-<model>.json plus raw/<version>-<model>/{README.md, aggregate-result.json (prompts trimmed),
 // metrics.jsonl}, with local paths scrubbed.
@@ -12,9 +13,10 @@ import { EVALS_DIR } from './lib/paths.mjs';
 import crypto from 'node:crypto';
 import { addWorktree, behaviorHash, removeWorktree, versionAt } from './lib/git.mjs';
 import { loadSchema, validate } from './lib/schema.mjs';
-import { scrubEmails, scrubLocalPaths } from './lib/scrub.mjs';
+import { scrubEmails, scrubLimitTimezones, scrubLocalPaths } from './lib/scrub.mjs';
 
 export const MIN_RUNS = 3;
+const CASE_FAILURES = ['timeout', 'blocked-on-gate', 'mock-abort'];
 /** D13: the committed raw dir of a baseline stays under this size (evals/ ships inside the plugin install). */
 export const RAW_BUDGET_BYTES = 1024 * 1024;
 export const LABEL_RE = /^v\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/;
@@ -47,12 +49,25 @@ export function promoteGuards(summary, { version, expectedBehaviorHash, versionA
   const reasons = [];
   if (m.subset) reasons.push('summary is a partial suite (subset of cases or tags)');
   if (m.complete !== true) reasons.push(`summary is incomplete (${m.incomplete_reason ?? 'complete=false'})`);
-  for (const [id, c] of Object.entries(summary.cases ?? {})) if (!(c.n >= MIN_RUNS)) reasons.push(`case ${id}: n=${c.n} (needs ${MIN_RUNS} non-harness-error runs)`);
+  for (const [id, c] of Object.entries(summary.cases ?? {})) {
+    if (!(c.n >= MIN_RUNS)) { reasons.push(`case ${id}: n=${c.n} (needs ${MIN_RUNS} non-harness-error runs)`); continue; }
+    // A run the CLI ended with an error nobody explained (e.g. a limit wording the classifier missed) is not a
+    // measurement: it scored 0 without the agent finishing, so it must neither be promoted nor count toward n.
+    // Timeouts, gate blocks and mock aborts also carry such an error, but they are the plugin failing the case.
+    const unexplained = (c.runs ?? []).filter((r) => !r.harness_error && r.run_error_class === 'unexplained' && !CASE_FAILURES.includes(r.failure_reason)).length;
+    if (unexplained > 0) reasons.push(`case ${id}: ${unexplained} run(s) with an unexplained run error (re-run them, or explain the error, before promoting)`);
+    if (c.n - unexplained < MIN_RUNS) reasons.push(`case ${id}: ${c.n - unexplained} non-error run(s) (needs ${MIN_RUNS})`);
+  }
   if (!summary.session_start?.as_shipped || !summary.session_start?.intended) reasons.push('session_start.as_shipped and session_start.intended are required (run measure-session-start)');
   const measured = summary.session_start?.measured;
   if (!measured) reasons.push('session_start.measured is required (run with --gate or --promote, or pass --session-start <file>)');
   else if (measured.error) reasons.push(`session_start.measured failed: ${measured.error}`);
   else if (typeof measured.as_shipped?.input_delta_tokens !== 'number') reasons.push('session_start.measured.as_shipped.input_delta_tokens is missing');
+  else {
+    // Every variant's first turn sends a prompt, so 0 input tokens means the probe never reached the model.
+    const zero = Object.entries(measured.first_turn_input_tokens ?? {}).filter(([, v]) => !(v > 0)).map(([k]) => k);
+    if (zero.length) reasons.push(`session_start.measured.first_turn_input_tokens is 0 for ${zero.join(', ')} (the measurement never reached the model; re-measure)`);
+  }
   if (!LABEL_RE.test(String(version ?? ''))) reasons.push(`label ${version} is not v<semver> (e.g. v4.0.0-alpha.2)`);
   else {
     let atRef = null;
@@ -90,7 +105,7 @@ Authoritative metrics: \`metrics.jsonl\` and the baseline \`../../${name}.json\`
 for the CLI's raw view of a run.
 `;
 
-const scrub = (t) => scrubEmails(scrubLocalPaths(t));
+const scrub = (t) => scrubLimitTimezones(scrubEmails(scrubLocalPaths(t)));
 /** R4: the CLI's session_context attachment name never reaches committed raw data (it carried the host email). */
 const dropSessionContext = (t) => t.replaceAll('session_context', 'session-ctx');
 

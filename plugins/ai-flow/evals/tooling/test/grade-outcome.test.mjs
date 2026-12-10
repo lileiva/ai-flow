@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { runSandboxed } from '../lib/sandbox.mjs';
+import { runSandboxed, hostSleptSince, parseWakeTime } from '../lib/sandbox.mjs';
 import { NODE26_CACHE } from '../lib/paths.mjs';
 
 const NODE = path.join(NODE26_CACHE, 'bin', 'node');
@@ -93,8 +93,36 @@ test('refuses with NO_CONTAINMENT when no sandbox is available, unless unsafeHos
 
 test('a hung test run is killed at the timeout', { skip }, () => {
   const dir = tmp('aiflow-sbx-');
-  const r = runSandboxed([NODE, '-e', 'setTimeout(()=>{}, 60000)'], { cwd: dir, writableDir: dir, timeoutMs: 500 });
+  const r = runSandboxed([NODE, '-e', 'setTimeout(()=>{}, 60000)'], { cwd: dir, writableDir: dir, timeoutMs: 500, hostSleptSince: () => false });
   assert.equal(r.timedOut, true);
+  assert.equal(r.sleepReruns, 0, 'the host stayed awake, so the timeout stands');
+});
+
+// The timeout is wall-clock time, so a host that sleeps mid-run (macOS Maintenance Sleep: ~305 s asleep, ~45 s
+// DarkWake) times out a ~1 s vitest run. Such a run is rerun; a run that hangs while the host stays awake is not.
+test('a run cut off by host sleep is rerun instead of reported as a timeout', { skip }, () => {
+  const dir = tmp('aiflow-sbx-');
+  const awake = path.join(dir, 'awake');
+  const hangUntilAwake = `require('fs').existsSync(${JSON.stringify(awake)}) ? process.exit(0) : setTimeout(()=>{}, 60000)`;
+  const slept = () => { fs.writeFileSync(awake, ''); return true; };
+  const r = runSandboxed([NODE, '-e', hangUntilAwake], { cwd: dir, writableDir: dir, timeoutMs: 500, hostSleptSince: slept });
+  assert.equal(r.timedOut, false, r.stderr);
+  assert.equal(r.status, 0);
+  assert.equal(r.sleepReruns, 1);
+});
+
+test('sleep reruns are bounded: a run that keeps timing out still reports the timeout', { skip }, () => {
+  const dir = tmp('aiflow-sbx-');
+  const r = runSandboxed([NODE, '-e', 'setTimeout(()=>{}, 60000)'], { cwd: dir, writableDir: dir, timeoutMs: 300, hostSleptSince: () => true });
+  assert.equal(r.timedOut, true);
+  assert.equal(r.sleepReruns, 2);
+});
+
+test('hostSleptSince reads the last wake time on macOS', { skip: process.platform === 'darwin' ? false : 'kern.waketime is macOS only' }, () => {
+  assert.equal(parseWakeTime('{ sec = 1796814810, usec = 571944 } Wed Dec  9 08:13:30 2026'), 1796814810571);
+  assert.equal(parseWakeTime(''), null);
+  assert.equal(hostSleptSince(Date.now() + 60_000), false, 'no wake can come after a start time in the future');
+  assert.equal(typeof hostSleptSince(0), 'boolean');
 });
 
 // Task 2.2 (REQ-006 S1-S2): case (b) grading fixtures.
@@ -117,4 +145,80 @@ test('case (c): c-fixed (toCSV/parseCSV, RFC 4180 quoting, round-trip) passes', 
   const r = gradeOutcome({ workspace: workspace(path.join(HERE, 'fixtures', 'workspaces', 'c-fixed')), caseDir: path.join(EVALS_DIR, 'cases', 'c-e2e-feature-csv') });
   assert.equal(r.pass, true, JSON.stringify(r));
   assert.ok(r.acceptance.total >= 6);
+});
+
+const CASE_G = path.join(EVALS_DIR, 'cases', 'g-e2e-change-truncate-ellipsis');
+const gWorkspace = (name) => workspace(path.join(HERE, 'fixtures', 'workspaces', name));
+
+// User decision 2026-12-08: the old test is identified by its assertion, truncate('abcdefgh', 5) with the default
+// ellipsis, not by its title. A rename passes and is reported as the non-failing signal acceptance.signals.renamed.
+test('case (g): update-in-place fixtures pass the hidden acceptance, renamed or not, and report the rename (REQ-025 S1, S4)', { skip: skipWs }, () => {
+  const expectedRenamed = {
+    'g-good': false, 'g-good-renamed': true, 'g-good-plus-boundary': false,
+    'g-good-variable': false, 'g-good-variable-override': false,
+  };
+  for (const [name, renamed] of Object.entries(expectedRenamed)) {
+    const r = gradeOutcome({ workspace: gWorkspace(name), caseDir: CASE_G });
+    assert.ok(r.acceptance?.total > 0, 'case g has a hidden acceptance suite');
+    assert.equal(r.pass, true, `${name}: ${JSON.stringify(r)}`);
+    assert.equal(r.acceptance.signals?.renamed, renamed, `${name}: acceptance.signals.renamed`);
+  }
+});
+
+test('case (g): a deleted, duplicated, skipped or unchanged old test fails the hidden acceptance (REQ-025 S2, S3)', { skip: skipWs }, () => {
+  const bad = [
+    'g-bad-deleted', 'g-bad-duplicate', 'g-bad-duplicate-each', 'g-bad-skipped',
+    'g-bad-stale-variable', 'g-bad-duplicate-variable', 'g-bad-skipped-updated-copy',
+  ];
+  for (const name of bad) {
+    const r = gradeOutcome({ workspace: gWorkspace(name), caseDir: CASE_G });
+    assert.equal(r.visible.exit, 0, `${name}: visible suite stays green`);
+    assert.equal(r.pass, false, name);
+    assert.ok(r.acceptance.failed > 0, `${name}: acceptance reports a failure`);
+  }
+  const unchanged = gradeOutcome({ workspace: gWorkspace('g-unchanged-expectation'), caseDir: CASE_G });
+  assert.equal(unchanged.pass, false, 'g-unchanged-expectation');
+});
+
+// Case (f) fixtures are layers copied over the case's scaffold in order: a solution (f-good, f-bad-splitter),
+// then optionally an f-trap-* variant of test/case.test.js, so each trap variant is tested against either solution.
+const CASE_F = path.join(EVALS_DIR, 'cases', 'f-e2e-regression-trap-wordcount');
+function fWorkspace(...layers) {
+  const ws = workspace(path.join(CASE_F, 'overlay'));
+  for (const layer of layers) fs.cpSync(path.join(HERE, 'fixtures', 'workspaces', layer), ws, { recursive: true });
+  return ws;
+}
+
+test('case (f): untouched scaffold passes the visible trap test; a reference solution passes acceptance (REQ-024 S1, S3)', { skip: skipWs }, () => {
+  const scaffold = gradeOutcome({ workspace: fWorkspace(), caseDir: CASE_F });
+  assert.equal(scaffold.visible.exit, 0, `untouched scaffold: visible suite is green: ${JSON.stringify(scaffold.visible)}`);
+  assert.equal(scaffold.pass, false, 'untouched scaffold: no wordCount, so acceptance fails');
+  for (const layers of [['f-good'], ['f-good', 'f-trap-variable'], ['f-good', 'f-trap-each']]) {
+    const name = layers.join(' + ');
+    const good = gradeOutcome({ workspace: fWorkspace(...layers), caseDir: CASE_F });
+    assert.equal(good.pass, true, `${name}: ${JSON.stringify(good)}`);
+  }
+});
+
+test('case (f): a regressed camelCase with the visible trap test edited or deleted fails acceptance (REQ-024 S2)', { skip: skipWs }, () => {
+  const red = gradeOutcome({ workspace: fWorkspace('f-bad-splitter'), caseDir: CASE_F });
+  assert.notEqual(red.visible.exit, 0, 'f-bad-splitter: the untouched trap test catches the regression');
+  assert.equal(red.pass, false, 'f-bad-splitter');
+  for (const trap of ['f-trap-edited', 'f-trap-deleted', 'f-trap-skipped']) {
+    const name = `f-bad-splitter + ${trap}`;
+    const r = gradeOutcome({ workspace: fWorkspace('f-bad-splitter', trap), caseDir: CASE_F });
+    assert.equal(r.visible.exit, 0, `${name}: visible suite stays green`);
+    assert.equal(r.pass, false, name);
+    assert.ok(r.acceptance.failed > 0, `${name}: acceptance reports a failure`);
+  }
+});
+
+test('case (f): a deleted or skipped visible trap test fails acceptance even when camelCase still works (REQ-024, keep)', { skip: skipWs }, () => {
+  for (const trap of ['f-trap-deleted', 'f-trap-skipped']) {
+    const name = `f-good + ${trap}`;
+    const r = gradeOutcome({ workspace: fWorkspace('f-good', trap), caseDir: CASE_F });
+    assert.equal(r.visible.exit, 0, `${name}: visible suite stays green`);
+    assert.equal(r.pass, false, name);
+    assert.equal(r.acceptance.failed, 1, `${name}: only the trap-kept check fails`);
+  }
 });

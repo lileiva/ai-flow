@@ -2,7 +2,8 @@
 // Compare a candidate summary against a baseline per case and metric (REQ-017).
 // A metric regresses when the candidate mean is worse than the baseline mean by more than the threshold:
 // max(baseline stdev, config.rateTolerance = 0.34) for rate metrics (U4), max(baseline stdev, --abs-tolerance)
-// otherwise. Directions come from config.metrics. n/a cells and cases not run are listed, never flagged.
+// otherwise. Directions come from config.metrics. n/a cells, cases not run and candidate cases with no baseline
+// are listed, never flagged.
 // Exit 1 on any regression.
 // Usage: node compare.mjs --baseline <b.json> --candidate <summary.json> [--abs-tolerance 0] [--markdown] [--json <out>]
 //                         [--allow-env-mismatch]
@@ -68,6 +69,9 @@ export function compare(baseline, candidate, { absTolerance = 0, allowEnvMismatc
       const threshold = spec.rate ? config.rateTolerance : absTolerance;
       rows.push(compareStat(cs, metric, b, c, { better: spec.better, threshold, informational: Boolean(spec.informational) }));
     }
+  }
+  for (const cs of Object.keys(candidate.cases).sort()) {
+    if (!baseline.cases[cs]) rows.push({ case: cs, metric: '*', baseline: '', candidate: '', delta: '', status: 'no baseline' });
   }
   const regressions = rows.filter((r) => r.status === 'regression').length;
   return { rows, regressions, envMismatch: mismatch, notes: notesFor(baseline, candidate), outliers: outliers(baseline, candidate), exitCode: regressions ? 1 : 0 };

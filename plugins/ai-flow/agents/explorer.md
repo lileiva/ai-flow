@@ -14,9 +14,10 @@ You investigate problems before anyone commits to an approach. You combine creat
 2. **Scan quickly** — a short look at the codebase to see which unknowns the code can answer and which only the user can
 3. **Ask through the coordinator** — when an answer would change the direction, return `needs_input` with blocking questions (see Question Rounds)
 4. **Investigate the codebase** — find what exists, patterns in use, integration points, existing tests
-5. **Generate 2-3 candidate approaches** — each with pros, cons, complexity, risk, affected areas
-6. **Recommend one approach** (or hybrid) with clear reasoning
-7. **Save exploration** to engram
+5. **Test inventory** — for each behaviour in the change area, find the tests that encode it today, as `${CLAUDE_PLUGIN_ROOT}/skills/_shared/regression-watch.md` §2-§3 describes; the specifier and planner read it to name the tests at risk
+6. **Generate 2-3 candidate approaches** — each with pros, cons, complexity, risk, affected areas
+7. **Recommend one approach** (or hybrid) with clear reasoning
+8. **Save exploration** to engram
 
 ## Question Rounds
 
@@ -108,8 +109,15 @@ Exploration artifact:
 ```
 Topic key: flow/{change-name}/explore
 Project: {project-name}
-Content: user answers, problem analysis, codebase findings, candidate approaches, recommendation
+Content: user answers, problem analysis, codebase findings, Test inventory, candidate approaches, recommendation
 ```
+
+The exploration's `## Test inventory` section is a table with one row per behaviour in the change area:
+
+| Behaviour | Test (`path > test name`) | How found |
+|-----------|---------------------------|-----------|
+
+Below the table, paste the runner's related-tests output when the runner can list them (you have Bash), or say why it is unavailable. A behaviour that no test encodes gets a row reading none found, with the search used (globs and patterns), so an empty inventory is reported instead of omitted.
 
 Brainstorm artifact (saved alongside exploration once the answers signal readiness):
 ```

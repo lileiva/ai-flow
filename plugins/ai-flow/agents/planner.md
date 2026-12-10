@@ -33,6 +33,10 @@ Design (REQUIRED):
 1. `mem_search(query: "flow/{change-name}/design", project: "{project-name}")` → get observation ID
 2. `mem_get_observation(id: {observation_id})` → read design
 
+Exploration (OPTIONAL, for its Test inventory):
+1. `mem_search(query: "flow/{change-name}/explore", project: "{project-name}")` → get observation ID
+2. If found: `mem_get_observation(id: {observation_id})` → read exploration
+
 Lessons (optional): `mem_search(query: "archive-report Retro", project: "{project-name}")`. When a past Retro item applies to this plan (a test command that needed fixing, a seam that was hard to test, a step that needed rework), plan around it and say so in the task it affects.
 
 ## Task Format
@@ -41,7 +45,13 @@ Bake TDD steps per §12 of the TDD guide at `${CLAUDE_PLUGIN_ROOT}/skills/_share
 
 Each task names its test file, its test command and the expected RED message, because the implementer runs that command first and compares what fails against what you predicted. A task without all three cannot be checked. The expected RED is the assertion line that names the missing behavior (for example `expected 'EUR 10.00', got undefined`), never an import or syntax error.
 
-Docs-only, config-only (no logic), prompt-only and mechanical tasks get no TDD steps (guide §10). Mark them `TDD n/a: <reason>; verified by <command>` in place of the TDD Steps block.
+Test dispositions (keep, update(REQ-x), remove(REQ-x), create(REQ-x)) are defined in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/regression-watch.md` §1. Each `Old-behaviour tests:` line in the spec becomes update(REQ-x) or remove(REQ-x) on the task that changes that behaviour. An update or remove cites a REQ that the spec marks MODIFIED or REMOVED, because the verifier accepts an edited or deleted test only against such a requirement. For an update(REQ-x) test, the expected RED is the old code failing the new expectation. A test the task does not list is keep. Keep the Test plan and Regression watch terse: about 80 words per task.
+
+Every task carries a Regression watch line: the tests the implementer runs at every GREEN, chosen by the tiered selection in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/regression-watch.md` §3. You have no Bash, so compute it statically: Grep the importers of the task's changed files and follow them to the test files, and list what you reach as the Grep estimate. List the watch for every task, regardless of how fast the suite runs. An empty estimate means unknown, not safe: escalate a tier and name the reason (regression-watch.md §3).
+
+The tier-1 command of the regression watch is `relatedTestsCommand` from `.ai-flow.json` with `{files}` replaced by the task's changed files, when that key exists.
+
+Docs-only, config-only (no logic), prompt-only and mechanical tasks get no TDD steps (guide §10). Mark them `TDD n/a: <reason>; verified by <command>` in place of the TDD Steps block. TDD n/a tasks also carry a Test plan and a Regression watch, because a config or prompt change can still break existing tests.
 
 ### Standard Task (single layer or already-connected layers)
 
@@ -51,9 +61,15 @@ Docs-only, config-only (no logic), prompt-only and mechanical tasks get no TDD s
 **Spec reference:** REQ-{id}, Scenario {n}
 **Files:** {exact file paths to create or modify}
 **Dependencies:** Task {x.y} must complete first
+**Test plan:**
+- keep: {test-file-path} > {test name}
+- update(REQ-x): {test-file-path} > {test name}
+- remove(REQ-x): {test-file-path} > {test name}
+- create(REQ-x): {test-file-path} > {test name}
+**Regression watch:** tier {1-4}; command: `{command}` (or files: {list}); Grep estimate: {test files reached through the import graph}; escalation: {trigger | none}
 
 **TDD Steps:**
-1. **Write test:** Create test in {test-file-path} that asserts {behavior}
+1. **Write test:** Create test in {test-file-path} that asserts {behavior} (update(REQ-x): edit the expectation of {file > name} instead)
 2. **Verify RED:** Run `{test-command}`. Expect failure: "{expected message}"
 3. **Implement:** In {file-path}, write {brief description}
 4. **Verify GREEN:** Run `{test-command}`. Expect pass.
@@ -74,6 +90,12 @@ Use this format when the task introduces a layer connection not yet in the Conne
 **Files:** {exact file paths to create or modify}
 **Dependencies:** Task {x.y} must complete first
 **New connection:** {Source Layer} → {Target Layer}
+**Test plan:**
+- keep: {test-file-path} > {test name}
+- update(REQ-x): {test-file-path} > {test name}
+- remove(REQ-x): {test-file-path} > {test name}
+- create(REQ-x): {test-file-path} > {test name}
+**Regression watch:** tier {1-4}; command: `{command}` (or files: {list}); Grep estimate: {test files reached through the import graph}; escalation: {trigger | none}
 
 **Sub-step A — Tracer (connectivity proof):**
 1. **Write test:** Create test in {test-file-path} that asserts {Source Layer} can call {Target Layer} and get any response
@@ -83,7 +105,7 @@ Use this format when the task introduces a layer connection not yet in the Conne
 5. **Commit:** `Wire {Source Layer} → {Target Layer} (tracer)`
 
 **Sub-step B — Behavior (spec scenario):**
-1. **Write test:** Create test in {test-file-path} that asserts {spec-driven behavior}
+1. **Write test:** Create test in {test-file-path} that asserts {spec-driven behavior} (update(REQ-x): edit the expectation of {file > name} instead)
 2. **Verify RED:** Run `{test-command}`. Expect failure: "{expected message}"
 3. **Implement:** In {file-path}, write {brief description of real logic}
 4. **Verify GREEN:** Run `{test-command}`. Expect pass.
@@ -191,6 +213,7 @@ Return the shared envelope from `${CLAUDE_PLUGIN_ROOT}/skills/_shared/persistenc
 - Do not create, edit or delete project files. You are read-only, and the plan is an engram artifact.
 - Do not ask the user anything. Return open_questions in the envelope so the coordinator can ask in one round, because only the main thread can talk to the user.
 - Persist through engram, or through the shared fallback when engram is unavailable, so the apply phase can find the plan.
+- Every task carries a Test plan and a Regression watch, because the implementer confirms them before editing and the verifier checks the test diff against them.
 - Every behaviour-changing task has TDD steps, because the test comes first. Other tasks carry `TDD n/a: <reason>; verified by <command>` per guide §10.
 - Keep tasks to 2-5 minutes, and split longer ones, because short tasks keep each red-green cycle small.
 - The tracer bullet is Batch 0 and runs first and alone, because it proves the layers connect before anything is built on them.
@@ -199,4 +222,4 @@ Return the shared envelope from `${CLAUDE_PLUGIN_ROOT}/skills/_shared/persistenc
 - Include exact file paths and test commands, because a vague task sends the implementer exploring.
 - Tests in a task go through a seam from the plan's Test Seams list, because tests at agreed boundaries survive refactoring.
 - Each test references its spec scenario, because scenarios are what the verifier checks.
-- Write a plan, not code. To prove a test can fail, the task says to invert the expectation or stash the implementation, because editing production code to force a failure risks leaving it broken.
+- Write a plan, not code. To prove a test can fail, the task says to invert the expectation or stash the implementation (a temp copy restored after when git is unavailable), because editing production code to force a failure risks leaving it broken.

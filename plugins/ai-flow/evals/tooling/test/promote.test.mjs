@@ -145,6 +145,21 @@ test('promote scrubs local paths (home, macOS temp folders, claude-<uid>) from t
   }
 });
 
+test('promote replaces the host time zone of a CLI limit line with UTC in the raw files', () => {
+  const results = tmpDir('aiflow-results-');
+  fs.mkdirSync(path.join(results, 'runs'));
+  const limit = `exit 1: You've hit your 5-hour limit · resets 9:20pm (${'Europe/' + 'Berlin'})`;
+  fs.writeFileSync(path.join(results, 'aggregate-result.json'), JSON.stringify({ cases: [{ error: limit }] }));
+  fs.writeFileSync(path.join(results, 'runs', 'b-1.json'), JSON.stringify({ case: 'b', harness_error: true, failure_reason: 'rate_limited', error_raw: limit }));
+  const s = ok(); s.meta.results_dir = results;
+  const outDir = tmpDir('aiflow-promote-');
+  promote(s, { version: 'v3.4.0', outDir, expectedBehaviorHash: 'HASH-AT-v3.4.0' });
+  for (const f of ['aggregate-result.json', 'metrics.jsonl']) {
+    const text = fs.readFileSync(path.join(outDir, 'raw', 'v3.4.0-sonnet', f), 'utf8');
+    assert.ok(text.includes("You've hit your 5-hour limit · resets 9:20pm (UTC)") && !text.includes('Berlin'), `${f}: ${text}`);
+  }
+});
+
 // B2b Task 3.4 (REQ-011 S1-S5, REQ-009 S3/S4, REQ-016 S1; design D8, D13): alpha labels at SHA refs, raw nested-index.
 import { promoteGuards, RAW_BUDGET_BYTES } from '../promote.mjs';
 
@@ -263,4 +278,67 @@ test('promote from a regrade: metrics.jsonl from the regraded runs, aggregate an
   assert.ok(fs.existsSync(path.join(raw, 'aggregate-result.json')));
   const idx = fs.readFileSync(path.join(raw, 'nested-index.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   for (const l of idx) assert.match(l.bundle_sha256 ?? '', /^[0-9a-f]{64}$/);
+});
+
+// v4.5.0 baseline (2026-12-09): 29 runs cut off by the subscription limit were unexplained run errors scored 0, and
+// SessionStart read 0 first-turn tokens; the guards let an all-zero baseline through. Promotion must refuse both.
+const withRunErrors = (s, id, unexplained, n = 3) => {
+  s.cases[id].run_errors = { nested_mock_accounting: 0, unexplained };
+  s.cases[id].runs = Array.from({ length: n }, (_, i) => ({ run_index: i, harness_error: false, tokens_total: 0, cost_usd: 0, wall_time_s: 1, nested_capture: 'complete', run_error_class: i < unexplained ? 'unexplained' : null, retried: 0 }));
+  return s;
+};
+
+test('a case with an unexplained run_error is refused, naming the case and the count (exit 7 path)', () => {
+  const s = withRunErrors(ok(), 'a', 1);
+  const reasons = promoteGuards(s, { version: 'v3.4.0', expectedBehaviorHash: 'HASH-AT-v3.4.0' });
+  assert.ok(reasons.some((r) => /case a: 1 run\(s\) with an unexplained run error/.test(r)), reasons.join('\n'));
+  assert.ok(reasons.some((r) => /case a: 2 non-error run\(s\) \(needs 3\)/.test(r)), reasons.join('\n'));
+  refuse(s, { match: /unexplained run error/ });
+});
+
+test('unexplained run errors are found from runs[] when run_errors counts are absent', () => {
+  const s = withRunErrors(ok(), 'd', 3);
+  delete s.cases.d.run_errors;
+  assert.ok(promoteGuards(s, { version: 'v3.4.0', expectedBehaviorHash: 'HASH-AT-v3.4.0' }).some((r) => /case d: 3 run\(s\) with an unexplained run error/.test(r)));
+});
+
+test('explained (nested_mock_accounting) run errors still promote', () => {
+  const s = ok();
+  for (const id of ['a', 'd']) { withRunErrors(s, id, 0); s.cases[id].run_errors.nested_mock_accounting = 3; }
+  assert.deepEqual(promoteGuards(s, { version: 'v3.4.0', expectedBehaviorHash: 'HASH-AT-v3.4.0' }), []);
+});
+
+// A timeout, a run blocked on a gate or a mock abort is the measured plugin failing the case, not harness noise.
+test('unexplained run errors that are genuine case failures (timeout, blocked-on-gate, mock-abort) still promote; a crash is refused', () => {
+  for (const reason of ['timeout', 'blocked-on-gate', 'mock-abort']) {
+    const s = withRunErrors(ok(), 'a', 1);
+    s.cases.a.runs[0].failure_reason = reason;
+    assert.deepEqual(promoteGuards(s, { version: 'v3.4.0', expectedBehaviorHash: 'HASH-AT-v3.4.0' }), [], reason);
+  }
+  const crash = withRunErrors(ok(), 'a', 1);
+  crash.cases.a.runs[0].failure_reason = 'run-error';
+  assert.ok(promoteGuards(crash, { version: 'v3.4.0', expectedBehaviorHash: 'HASH-AT-v3.4.0' }).some((r) => /case a: 1 run\(s\) with an unexplained run error/.test(r)));
+});
+
+test('a summarized case with a timeout run promotes; with a crashed run it is refused (summarize -> promoteGuards)', async () => {
+  const { summarize } = await import('../summarize.mjs');
+  const run = (i, failure_reason = null) => ({
+    case: 'a-e2e', run_index: i, harness_error: false, failure_reason, tokens: { total: 100 }, outcome: { pass: !failure_reason },
+    cli: { costUsd: 1, durationSeconds: 60 }, nested_capture: { status: 'complete', expected: 0, captured: 0, missing: [], orphans: [], inconsistent: [], reason: null },
+    run_error: failure_reason ? { message: 'exit 1: m', class: 'unexplained', details: null, reason: 'not a nested mock accounting error' } : null,
+  });
+  const withCase = (runs) => { const s = ok(); s.cases.a = summarize(runs, s.meta).cases.a; return s; };
+  const guards = (s) => promoteGuards(s, { version: 'v3.4.0', expectedBehaviorHash: 'HASH-AT-v3.4.0' });
+  assert.deepEqual(guards(withCase([run(0), run(1), run(2, 'timeout')])), []);
+  assert.ok(guards(withCase([run(0), run(1), run(2, 'run-error')])).some((r) => /case a: 1 run\(s\) with an unexplained run error/.test(r)));
+});
+
+test('the 4.10 shape (complete=true, n=5, every run an unexplained run error at $0, SessionStart all zero) is refused', () => {
+  const s = withRunErrors(ok(), 'd', 5, 5);
+  s.cases.d.n = 5;
+  s.session_start.measured.first_turn_input_tokens = { 'as-shipped': 0, full: 0, 'no-hooks': 0, empty: 0 };
+  const reasons = promoteGuards(s, { version: 'v3.4.0', expectedBehaviorHash: 'HASH-AT-v3.4.0' });
+  assert.ok(reasons.some((r) => /case d: 5 run\(s\) with an unexplained run error/.test(r)), reasons.join('\n'));
+  assert.ok(reasons.some((r) => /case d: 0 non-error run\(s\)/.test(r)), reasons.join('\n'));
+  assert.ok(reasons.some((r) => /session_start\.measured\.first_turn_input_tokens.*0/.test(r)), reasons.join('\n'));
 });

@@ -50,6 +50,16 @@ test('tdd.pass outside {true,false,null} is rejected with its path', () => {
   assert.ok(paths(validate(RUN_SCHEMA, m)).includes('$.tdd.pass'));
 });
 
+test('tdd.comment_only is optional and each entry names its file', () => {
+  const m = realRunMetrics();
+  delete m.tdd.comment_only;
+  assert.deepEqual(validate(RUN_SCHEMA, m), []);
+  m.tdd.comment_only = [{ file: 'src/truncate.js', agent: 'ai-flow:implementer' }];
+  assert.deepEqual(validate(RUN_SCHEMA, m), []);
+  m.tdd.comment_only = [{ agent: 'ai-flow:implementer' }];
+  assert.ok(paths(validate(RUN_SCHEMA, m)).includes('$.tdd.comment_only[0].file'), JSON.stringify(validate(RUN_SCHEMA, m)));
+});
+
 function baseline() {
   return {
     schema_version: 1,
@@ -199,4 +209,36 @@ test('B4: the committed v4.0.0-alpha.2-sonnet baseline still validates, and a ba
   assert.ok(paths(validate(BASELINE_SCHEMA, b)).some((p) => p.startsWith('$.cases.a.tdd_instance')));
   const c = baseline(); c.cases.a.routing_coverage = 'lots';
   assert.ok(paths(validate(BASELINE_SCHEMA, c)).includes('$.cases.a.routing_coverage'));
+});
+
+// 4.6 (additive, optional): the advisory regression-watch metrics from lib/watch.mjs.
+function watchRunMetrics() {
+  return {
+    ...realRunMetrics(),
+    watch_plan: { applicable: true, pass: false, reason: 'no plan saved' },
+    watch_evidence: { coverage: 0.5, measured: 2, not_measurable: 1, max_rounds_per_cause: 2, violations: ['task 1.2: 2 needs_input rounds for out-of-watch'] },
+    watch_chain: { applicable: true, spec_old_behaviour: true, plan_update: true, dispositions: 0, dispositions_envelope: 1, verifier_full_fetch: null, name_kept: true, complete: false },
+  };
+}
+
+test('run metrics validate with and without watch_plan, watch_evidence and watch_chain (additive, optional)', () => {
+  assert.deepEqual(validate(RUN_SCHEMA, watchRunMetrics()), []);
+  assert.deepEqual(validate(RUN_SCHEMA, realRunMetrics()), []);
+  const notApplicable = { ...watchRunMetrics(), watch_plan: { applicable: false, pass: null }, watch_evidence: { ...watchRunMetrics().watch_evidence, coverage: null }, watch_chain: { applicable: false } };
+  assert.deepEqual(validate(RUN_SCHEMA, notApplicable), []);
+
+  const seeded = [
+    ['$.watch_plan.pass', (m) => { m.watch_plan.pass = 'yes'; }],
+    ['$.watch_evidence.coverage', (m) => { m.watch_evidence.coverage = 'all'; }],
+    ['$.watch_evidence.max_rounds_per_cause', (m) => { m.watch_evidence.max_rounds_per_cause = 1.5; }],
+    ['$.watch_evidence.violations[0]', (m) => { m.watch_evidence.violations = [3]; }],
+    ['$.watch_chain.dispositions', (m) => { m.watch_chain.dispositions = 'all'; }],
+    ['$.watch_chain.name_kept', (m) => { m.watch_chain.name_kept = 'kept'; }],
+    ['$.watch_chain.applicable', (m) => { delete m.watch_chain.applicable; }],
+  ];
+  for (const [at, breakIt] of seeded) {
+    const m = watchRunMetrics();
+    breakIt(m);
+    assert.ok(paths(validate(RUN_SCHEMA, m)).includes(at), `schema types ${at}`);
+  }
 });

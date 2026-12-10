@@ -84,7 +84,8 @@ test('apply launch carries subagent_type ai-flow:implementer and task-based mode
   assert.match(s, /one (implementer )?instance per task/i);
 });
 
-const PACK_PLACEHOLDERS = [/Project/, /Change/, /Repo/, /Task id/i, /plan key/i, /scenarios?\/decisions|cited scenarios/i, /test command/i, /Completed tasks/i, /TDD mode/i, /Return the tdd_evidence block/i];
+const PACK_PLACEHOLDERS = [/Project/, /Change/, /Repo/, /Task id/i, /plan key/i, /scenarios?\/decisions|cited scenarios/i, /test command/i, /Completed tasks/i, /TDD mode/i, /Return the tdd_evidence block/i, /Test plan/i, /Regression watch/i];
+const WATCH_EVIDENCE_FIELDS = ['watch.command', 'watch.tier', 'watch.result', 'dispositions'];
 const BATCH_WORDING = [/at the end/i, /after each batch/i, /all batches/i, /Execute Batches/i];
 
 /** Problems with the apply task pack and the evidence check. */
@@ -93,9 +94,10 @@ export function applyPackProblems(text) {
   const p = [];
   for (const re of PACK_PLACEHOLDERS) if (!re.test(s)) p.push(`task pack lacks ${re}`);
   for (const re of BATCH_WORDING) if (re.test(s)) p.push(`batch-style wording ${re}`);
-  for (const f of ['test_files', 'red.failing', 'red.after_test_write', 'red_before_impl', 'green.summary', 'verify_command']) {
+  for (const f of ['test_files', 'red.failing', 'red.after_test_write', 'red_before_impl', 'green.summary', 'verify_command', ...WATCH_EVIDENCE_FIELDS]) {
     if (!s.includes(f)) p.push(`evidence check lacks ${f}`);
   }
+  if (!/both modes/i.test(s)) p.push('evidence check does not require the watch fields in both modes');
   if (!/mode[^\n]*n\/a[^\n]*reason/i.test(s)) p.push('evidence check lacks n/a mode reason');
   if (!/re-establish RED/i.test(s) || !/one (routing )?step up/i.test(s)) p.push('no single relaunch one step up');
   if (!/second miss[^\n]*warning[^\n]*(next )?gate/i.test(s)) p.push('second miss is not a warning at the next gate');
@@ -105,6 +107,16 @@ export function applyPackProblems(text) {
 
 test('apply task pack, evidence check and tracer gate are present (REQ-009 S2/S3)', () => {
   assert.deepEqual(applyPackProblems(read(APPLY_DETAIL)), []);
+});
+
+test('negative: a task pack without Regression watch is flagged (REQ-013 S2)', () => {
+  const bad = read(APPLY_DETAIL).replace(/regression watch/gi, 'checks');
+  assert.ok(applyPackProblems(bad).includes('task pack lacks /Regression watch/i'));
+});
+
+test('negative: an evidence check without watch.result is flagged (REQ-014 S2)', () => {
+  const bad = read(APPLY_DETAIL).replace(/watch\.result/g, '');
+  assert.ok(applyPackProblems(bad).includes('evidence check lacks watch.result'));
 });
 
 test('negative: a pack that runs tests "at the end" is flagged', () => {
@@ -353,6 +365,27 @@ test('negative: a Human Gates section without the wait rule is flagged', () => {
   const bad = t.replace("and wait for the user's answer before launching an agent of a later phase", 'and go on').replace(/AUTO-APPROVED GATE: <gate>/g, 'x');
   const p = gateProblems(bad);
   assert.ok(p.some((x) => /wait/.test(x)) && p.some((x) => /AUTO-APPROVED/.test(x)));
+});
+
+/** Problems with the regression-watch wiring of using-ai-flow: optional explore reads in launch item 4, the watch at the plan gate. */
+export function watchGateProblems(text) {
+  const template = sectionOf(text, 'Sub-Agent Launch Template');
+  const p = [];
+  if (!/spec: proposal, explore \(optional\)/.test(template)) p.push('launch template item 4 lacks explore (optional) for spec');
+  if (!/plan: spec, design, explore \(optional\)/.test(template)) p.push('launch template item 4 lacks explore (optional) for plan');
+  const planRow = sectionOf(text, 'Human Gates').split('\n').find((l) => /^\|\s*Plan approval\s*\|/i.test(l));
+  if (!planRow) p.push('no Plan approval row');
+  else if (!/test plan/i.test(planRow) || !/regression watch/i.test(planRow)) p.push('Plan approval row does not present test plans and regression watch');
+  return p;
+}
+
+test('using-ai-flow reads explore as optional for spec and plan and shows the watch at the plan gate (REQ-020 S1, S2)', () => {
+  assert.deepEqual(watchGateProblems(read(USING)), []);
+});
+
+test('negative: a Plan approval row without the regression watch is flagged (REQ-020 S3)', () => {
+  const bad = read(USING).replace(/^\| Plan approval \|.*$/m, '| Plan approval | Phase 5 | Task count, batches, tracer bullet description | Approve / Revise / Reject |');
+  assert.deepEqual(watchGateProblems(bad), ['Plan approval row does not present test plans and regression watch']);
 });
 
 /** Problems with the coordinator doing phase work (REQ-006 S1). */

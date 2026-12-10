@@ -1,0 +1,25 @@
+{
+  "source": "evals/results/2026-12-09T19-34-54-529Z (claude 2.1.339, v4.5.0 baseline run cut off by the subscription 5-hour limit)",
+  "observed": [
+    "exit 1: You've hit your 5-hour limit · resets 9:20pm (UTC)"
+  ],
+  "b1_recorded": {
+    "harness_error": false,
+    "failure_reason": "run-error",
+    "durationSeconds": 581,
+    "costUsd": 5.417067000000012
+  },
+  "cli_strings_source": "verbatim limit lines found in the claude 2.1.339 binary (not yet seen in a run); the CLI builds the plan line as \"You've hit your <kind> limit · resets <time>\" with kinds such as 5-hour, weekly, session, Opus, Sonnet",
+  "cli_strings": [
+    "You've hit your session limit",
+    "You've hit your limit",
+    "You've hit your usage limit",
+    "You've hit your monthly spend limit",
+    "You've hit your fast limit"
+  ],
+  "composed": [
+    "exit 1: You've hit your weekly limit · resets Dec 12, 9am (UTC)",
+    "exit 1: You've hit your Opus limit · resets 3pm (UTC)"
+  ],
+  "api_error_code": "usage_limit_reached"
+}

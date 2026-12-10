@@ -22,7 +22,8 @@ Task pack. Each launch prompt covers exactly one task and carries:
 - Repo: the repository path and branch.
 - Task id: for example 0.6, with the plan key (`flow/{change}/plan`, plus its part keys when the plan is split).
 - Cited scenarios and decisions: the spec scenarios and design decisions listed in that task.
-- Test command: the unit command named in the task, and the full-suite command to run before the commit.
+- Test plan and regression watch: the task's two blocks copied verbatim from the plan, so the instance does not depend on finding them in a long plan.
+- Test command: the unit command named in the task, the regression watch command, and the full-suite command to run before the commit.
 - Completed tasks: the ids already done, so the instance does not redo them.
 - Baseline: the pre-existing failing tests from `flow/{change}/apply-baseline`, if any.
 - TDD mode: `tdd`, or `n/a` for a task the plan marks as not testable first.
@@ -31,7 +32,9 @@ Task pack. Each launch prompt covers exactly one task and carries:
 
 Evidence storage. The engram `topic_key` upserts, so a single apply-progress key is overwritten by each per-task implementer. Each task's implementer therefore saves its tdd_evidence to `flow/{change}/apply-evidence-{task_id}`. Read the evidence from the handback first, and use that key as the backup when the handback lacks it.
 
-Evidence check after each task. Mode `tdd` needs test_files, red.failing, red.after_test_write, red_before_impl and green.summary. Mode `n/a` needs na_reason and verify_command. On a miss, relaunch the task once with the instruction "re-establish RED", one routing step up (higher effort than the failed attempt). A second miss is recorded as a warning and shown at the next gate.
+Evidence check after each task. Mode `tdd` needs test_files, red.failing, red.after_test_write, red_before_impl and green.summary. Mode `n/a` needs na_reason and verify_command. Both modes also need watch.command, watch.tier, watch.result and dispositions. On a miss, relaunch the task once with the instruction "re-establish RED", one routing step up (higher effort than the failed attempt). A second miss is recorded as a warning and shown at the next gate.
+
+Watch questions. The cause of an implementer `needs_input` is its question id prefix: `watch-mismatch-` (the plan does not match the code) or `out-of-watch-` (a test outside the task's watch fails). Allow one needs_input round per task and cause. On each relaunch after one, append the launch to `routing_log` with `reason: "needs_input: {cause}"`. A second needs_input for the same task and cause, found in `routing_log`, is handled as blocked: follow the Blocked routing below, which launches the debugger. A different cause on the same task gets its own round. Tests in the apply baseline never count as out-of-watch failures. Unattended, take the recommended option and print `ASSUMED ANSWER: <id>`: "treat it as keep: fix the code" for an out-of-watch failure, "accept the implementer's proposed corrected disposition list" for a watch mismatch. Each relaunch carries the Answers block, the earlier instance's record (`out_of_watch`: changed files and failing output, or its revert note) and its amended dispositions.
 
 The batch 0 tracer gate follows the last tracer task: present what was built and the test results, and wait for the user's answer before launching tasks from later batches.
 

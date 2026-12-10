@@ -22,12 +22,18 @@ function copyWorkspace(src, dest) {
   }
 }
 
+/** Informational values a suite's tests put in task.meta, merged across tests; they never affect pass. */
+function signalsOf(report) {
+  const metas = (report.testResults ?? []).flatMap((f) => f.assertionResults ?? []).map((a) => a.meta ?? {});
+  return Object.assign({}, ...metas);
+}
+
 function readReport(file) {
   try {
     const j = JSON.parse(fs.readFileSync(file, 'utf8'));
-    return { passed: j.numPassedTests ?? 0, failed: j.numFailedTests ?? 0, total: j.numTotalTests ?? 0 };
+    return { passed: j.numPassedTests ?? 0, failed: j.numFailedTests ?? 0, total: j.numTotalTests ?? 0, signals: signalsOf(j) };
   } catch {
-    return { passed: 0, failed: 0, total: 0 };
+    return { passed: 0, failed: 0, total: 0, signals: {} };
   }
 }
 

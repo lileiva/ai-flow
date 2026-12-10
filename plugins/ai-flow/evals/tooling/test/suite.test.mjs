@@ -63,14 +63,56 @@ test('engram mock exposes the real engram tool schemas', () => {
   for (const t of tools) assert.equal(t.inputSchema?.type, 'object', t.name);
 });
 
-test('engram mock _server.md is a stateful agent mock answering every listed tool', () => {
-  const { data, body } = parseFrontmatter(fs.readFileSync(path.join(MOCK, '_server.md'), 'utf8'));
-  const { tools } = JSON.parse(fs.readFileSync(path.join(MOCK, '_tools.json'), 'utf8'));
-  assert.equal(data.type, 'agent');
-  assert.deepEqual([...data.tools].sort(), tools.map((t) => t.name).sort());
-  assert.match(body, /verbatim/i);
+const NEGATED_FOUND_0 = /\b(never|not)\b[^.\n]*Found 0 memories/gi;
+
+/**
+ * Wording the engram agent mock needs to stay a faithful engram. The 4.0b audit of the 0.8 and 0.9 case g logs found
+ * searches that missed early saves, a "Found 0 memories" reply, and topic_key saves answered with a new ID.
+ */
+function engramMockProblems(body) {
+  const problems = [];
+  if (!/verbatim/i.test(body)) problems.push('mock does not return stored content verbatim');
   // P0.13: the agent mock rejected a mem_save without `type`; real engram only requires title + content.
-  assert.match(body, /only title and content are required/i);
+  if (!/only title and content are required/i.test(body)) problems.push('mock may reject a mem_save without optional fields');
+  if (!/topic_key[^.\n]*exact/i.test(body)) problems.push('mock does not treat topic_key as an exact index');
+  if (!/(every|each) mem_save[^.\n]*first call/i.test(body)) problems.push('mock does not rebuild its state from every save since the first call');
+  if (/Found 0 memories/.test(body.replace(NEGATED_FOUND_0, ''))) problems.push('mock may reply "Found 0 memories"');
+  if (!/same ID/.test(body)) problems.push('upsert does not keep the first ID');
+  return problems;
+}
+
+// Case d is left out on purpose: its engram mock is canned (mem_search always lists #401-#404, mem_save always
+// answers id=501), so it has no state to lose and no _server.md to check.
+const STATEFUL_ENGRAM_MOCKS = {
+  suite: MOCK,
+  'case e': path.join(EVALS_DIR, 'cases', 'e-phase-propose-plan-seeded', 'mocks', 'plugin_engram_engram'),
+};
+
+for (const [label, dir] of Object.entries(STATEFUL_ENGRAM_MOCKS)) {
+  test(`engram mock _server.md (${label}) is a stateful agent mock answering every listed tool`, () => {
+    const { data, body } = parseFrontmatter(fs.readFileSync(path.join(dir, '_server.md'), 'utf8'));
+    const { tools } = JSON.parse(fs.readFileSync(path.join(MOCK, '_tools.json'), 'utf8'));
+    assert.equal(data.type, 'agent');
+    assert.deepEqual([...data.tools].sort(), tools.map((t) => t.name).sort());
+    assert.deepEqual(engramMockProblems(body), []);
+    if (extractSeed(body) !== null) assert.match(body, /seeded[^\n]*first call/i, 'seeded observations are in the table from the first call');
+  });
+}
+
+test('negative: an engram mock without the full-history scan or the exact topic_key rule is flagged', () => {
+  const weak = [
+    'Store title, content, type, project, scope and topic_key verbatim. Only title and content are required.',
+    'mem_save: if topic_key matches an existing observation, update it (new ID).',
+    'mem_search: match the query against topic_key, title and content. When none match, reply `Found 0 memories:`.',
+  ].join('\n');
+  assert.deepEqual(engramMockProblems(weak), [
+    'mock does not treat topic_key as an exact index',
+    'mock does not rebuild its state from every save since the first call',
+    'mock may reply "Found 0 memories"',
+    'upsert does not keep the first ID',
+  ]);
+  const negated = weak.replace('When none match, reply `Found 0 memories:`.', 'Never reply `Found 0 memories`.');
+  assert.equal(engramMockProblems(negated).includes('mock may reply "Found 0 memories"'), false, 'a negated "Found 0 memories" is allowed');
 });
 
 // Task 1.4 (REQ-001 S1-S3): filesystem discovery mirroring F1 (any dir under evals/ with prompt.md or case.yaml).
@@ -122,11 +164,19 @@ test('the committed suite has no unexpected cases and complete metadata', () => 
   assert.deepEqual(checkSuite(PLUGIN_DIR).filter((e) => e.kind !== 'missing'), []);
 });
 
-test('S1: the suite is pinned at exactly 5 cases a-e, each with a kind and a size (REQ-001 S1)', () => {
+test('S1: the suite is pinned at exactly SUITE_IDS, each with a kind and a size (REQ-001 S1, REQ-023 S1)', () => {
+  assert.deepEqual(SUITE_IDS, ['a', 'b', 'c', 'd', 'e', 'f', 'g']);
   const cases = discover(PLUGIN_DIR);
   assert.deepEqual(cases.map((c) => c.id), SUITE_IDS);
   for (const c of cases) assert.ok(c.data.tags.some((t) => KINDS.includes(t)) && c.data.tags.some((t) => SIZES.includes(t)), c.name);
   assert.deepEqual(checkSuite(PLUGIN_DIR), []);
+});
+
+test('negative: a suite copy without case g reports g missing (REQ-023 S2)', () => {
+  const root = pluginCopy();
+  const cases = path.join(root, 'evals', 'cases');
+  for (const n of fs.readdirSync(cases).filter((n) => n.startsWith('g-'))) fs.rmSync(path.join(cases, n), { recursive: true });
+  assert.deepEqual(checkSuite(root).filter((e) => e.kind === 'missing').map((e) => e.case), ['g']);
 });
 
 // Task 1.5 (REQ-003, F2): policy and frontmatter rules hold for every discovered case.
@@ -237,6 +287,45 @@ test('evals/README.md documents every runner exit code, including 7 (promotion r
   for (const code of ['0', '1', '2', '3', '5', '6', '7']) assert.match(doc, new RegExp(`\\|\\s*${code}\\s*\\|`), `exit ${code}`);
   assert.match(doc, /measure-session-start/);
   assert.match(doc, /preflight\.mjs/);
+});
+
+// Task 4.8 (REQ-023 S4): the evals README lists every case and explains the advisory watch, chain and mock fields.
+const readEvalsReadme = () => fs.readFileSync(path.join(EVALS_DIR, 'README.md'), 'utf8');
+
+/** Case ids from the case table rows (`| a: bugfix ... |`), in order. */
+const caseTableIds = (text) => [...text.matchAll(/^\| ([a-z]): /gm)].map((m) => m[1]);
+
+test('evals/README.md case table lists the 7 cases a-g (REQ-023 S4)', () => {
+  assert.deepEqual(caseTableIds(readEvalsReadme()), SUITE_IDS);
+});
+
+test('negative: a case table without g is flagged (REQ-023 S4)', () => {
+  const withoutG = readEvalsReadme().split('\n').filter((l) => !l.startsWith('| g: ')).join('\n');
+  assert.deepEqual(SUITE_IDS.filter((id) => !caseTableIds(withoutG).includes(id)), ['g']);
+});
+
+/** What a README bullet naming the field has to explain, beyond naming it. */
+const FIELD_DOCS = {
+  watch_chain: (line) => ['spec_old_behaviour', 'plan_update', 'dispositions', 'verifier_full_fetch', 'name_kept', 'complete']
+    .every((link) => line.includes(link)) && /case f/i.test(line),
+  mock_audit: (line) => /unreliable/i.test(line),
+  'tdd.probes': (line) => /restore/i.test(line),
+};
+
+function undocumentedFields(doc) {
+  const bullets = doc.split('\n').filter((l) => l.startsWith('- '));
+  return Object.entries(FIELD_DOCS)
+    .filter(([field, explains]) => !bullets.some((l) => l.includes(`\`${field}\``) && explains(l)))
+    .map(([field]) => `evals/README.md does not document ${field}`);
+}
+
+test('evals/README.md documents watch_chain, mock_audit and tdd probes', () => {
+  assert.deepEqual(undocumentedFields(readEvalsReadme()), []);
+});
+
+test('negative: an evals README without watch_chain is flagged', () => {
+  const withoutChain = readEvalsReadme().split('\n').filter((l) => !l.includes('watch_chain')).join('\n');
+  assert.deepEqual(undocumentedFields(withoutChain), ['evals/README.md does not document watch_chain']);
 });
 
 // Task 4.4 (REQ-M01): the plugin still validates, and evals/ adds no runtime component.

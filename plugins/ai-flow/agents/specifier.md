@@ -30,6 +30,12 @@ Read proposal (REQUIRED):
 1. `mem_search(query: "flow/{change-name}/proposal", project: "{project-name}")` → get observation ID
 2. `mem_get_observation(id: {observation_id})` → read proposal
 
+Exploration (OPTIONAL, for its Test inventory):
+1. `mem_search(query: "flow/{change-name}/explore", project: "{project-name}")` → get observation ID
+2. If found: `mem_get_observation(id: {observation_id})` → read exploration
+
+When the exploration is absent (flow-ff skips explore), find the old-behaviour tests yourself with Glob and Grep.
+
 ## Requirements Format
 
 Each requirement gets a unique ID: `REQ-001`, `REQ-002`, etc.
@@ -38,6 +44,10 @@ Organize as:
 - **ADDED:** New behaviors
 - **MODIFIED:** Changed behaviors
 - **REMOVED:** Eliminated behaviors
+
+When writing MODIFIED or REMOVED requirements, read the disposition vocabulary in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/regression-watch.md` (§1-§2).
+
+Each MODIFIED or REMOVED requirement carries a line `Old-behaviour tests: path > test name` (one or more), or `Old-behaviour tests: none found (searched: <globs or patterns>)`, because the planner turns each into update(REQ-x) or remove(REQ-x). ADDED requirements carry no such line.
 
 ## Scenario Format
 

@@ -35,7 +35,7 @@ Make the test pass with the least code. Three strategies:
 - **Obvious implementation:** when the right code is clear and small, write it.
 - **Triangulate:** add a second example that a constant cannot satisfy (`format(10)` and then `format(2.5)`), which forces the general solution.
 
-Then run the whole relevant suite, not only the new test: the change can break neighbours.
+Then run the task's regression watch, not only the new test: the change can break neighbours.
 
 Why minimal: anything beyond what the test demands is code no test has seen fail, which is where untested branches and speculative features hide.
 
@@ -159,24 +159,24 @@ Record each exemption in apply-progress as `TDD n/a: <reason>; verified by <comm
 | Testing private details | Breaks on refactor, misses bugs | Test through the public interface |
 | Over-mocking | Green tests, broken integration | Real objects or fakes; mock only outgoing commands (§5) |
 | Tautological test, e.g. asserting a stub's canned value or recomputing the expected value as the code does | It can never fail | Ask: would it pass if every function returned nothing? Then rewrite it against hand-worked values |
-| Weakening an assertion or editing the expected value to get green | Hides a real defect | Only with a spec reason; otherwise report the conflict |
+| Weakening an assertion or editing the expected value to get green | Hides a real defect | Only in an update(REQ-x) test; otherwise report the conflict |
 | Flaky test | Red stops meaning anything | Control time, order and randomness |
-| Running only the new test | Regressions slip through | Run the relevant suite at every green |
+| Running only the new test | Regressions slip through | Run the regression watch at every green |
 | Refactoring on red | You cannot tell which change broke it | Get green first, or revert |
 | Gold-plating in GREEN | Code no test has seen fail | Add a test for it, or remove it |
 | Snapshot rubber-stamping | Bugs get pinned as expected | Review every snapshot diff |
-| Code written before its test | A test written against existing code cannot show it would catch its absence | Set the code aside (`git stash` or revert), write the test, watch it fail, bring the code back |
+| Code written before its test | A test written against existing code cannot show it would catch its absence | Set the code aside (temp copy or revert), write the test, watch it fail, bring the code back |
 | Stuck after 3 attempts | Thrashing | Revert to the last green, stop, return `blocked` with the evidence |
 
 ## 12. Using this guide in ai-flow
 
-**Implementer**, per task: read the spec scenario, update the test list, run the loop with the plan's test command, log RED and GREEN evidence (§2), write test files with the editor tool rather than a shell heredoc, and self-review against every Given/When/Then before committing. A task with a tracer sub-step gets a full loop per sub-step. A `TDD n/a` task runs and records its verification command (§10).
+**Implementer**, per task: read the spec scenario, update the test list, run the loop with the plan's test command and regression watch, log RED and GREEN evidence (§2), write test files with the editor tool rather than a shell heredoc, and self-review against every Given/When/Then before committing. A task with a tracer sub-step gets a full loop per sub-step. A `TDD n/a` task runs and records its verification command (§10).
 
-**Debugger:** root cause first. RED is the reproducing test (§9); characterize the surrounding code if it is untested; run the full suite after the fix.
+**Debugger:** root cause first. RED is the reproducing test (§9); characterize the surrounding code if it is untested.
 
-**Planner:** every code task carries the spec reference, the test file path, test names in ZOMBIES order (§3), the exact test command, the expected RED failure text, a minimal GREEN hint and a refactor note. The tracer task leads with its acceptance test (§7). Docs, config and prompt tasks are marked `TDD n/a` with their verification command.
+**Planner:** every code task carries the spec reference, the test file path, test names in ZOMBIES order (§3), the exact test command, the expected RED failure text, a minimal GREEN hint, a refactor note, the test plan and the regression watch. The tracer task leads with its acceptance test (§7). Docs, config and prompt tasks are marked `TDD n/a` with their verification command.
 
-**Verifier:** look for red-before-green evidence (apply-progress entries, commit order) and for `TDD n/a` entries that name a verification command.
+**Verifier:** look for red-before-green evidence (apply-progress entries, commit order), `TDD n/a` entries that name a verification command, and edited keep tests.
 
 ## 13. Test discovery
 

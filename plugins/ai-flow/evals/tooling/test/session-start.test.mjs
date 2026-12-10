@@ -106,6 +106,14 @@ test('a variant without a trace makes the measurement fail loudly (no guessed nu
   await assert.rejects(measureSessionStart({ pluginRef: 'v3.4.0', model: 'sonnet', env }), /no trace/);
 });
 
+// v4.5.0 baseline (2026-12-09): every variant hit the 5-hour limit; its synthetic error message has 0-token usage,
+// and the measurement recorded 0 everywhere instead of failing.
+test('a variant whose run ended on a CLI error (the real 5-hour limit, 0-token synthetic turn) fails the measurement', async () => {
+  const limit = JSON.parse(fs.readFileSync(path.join(HERE, 'fixtures', 'rate-limit', 'cli-errors.json'), 'utf8')).observed[0];
+  const { env } = stubEnv({ traceFile: path.join(HERE, 'fixtures', 'rate-limit', 'b-2.trace.jsonl'), error: limit });
+  await assert.rejects(measureSessionStart({ pluginRef: 'v3.4.0', model: 'sonnet', env }), /variant as-shipped ended on a CLI error: exit 1: You've hit your 5-hour limit/);
+});
+
 // P4.8 regression: the live sonnet measurement of 2026-10-18 (claude 2.1.302, plugin-ref v3.4.0), fed back as stub inputs.
 const LIVE_2026_10_18 = {
   firstTurnInputs: { 'as-shipped': 12503, full: 15280, 'no-hooks': 12503, empty: 10583 },

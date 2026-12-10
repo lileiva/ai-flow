@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { analyzeTrace } from '../analyze.mjs';
+import { phaseMode } from '../lib/phases.mjs';
 import { PHASE_RECIPES, makeFixture } from '../scripts/make-fixture.mjs';
 
 const TRACES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'traces');
@@ -39,6 +40,13 @@ test('S4: main-thread Write to src/ fails with "orchestrator performed phase wor
   assert.equal(p.order_ok, false);
   assert.ok(p.order_violations.includes('orchestrator performed phase work'));
   assert.deepEqual(p.main_thread_phase_work, ['src/slugify.js']);
+});
+
+test('phaseMode: f and g are e2e, d apply-only, e propose-plan (REQ-023 S3)', () => {
+  assert.equal(phaseMode('f-e2e-regression-trap-wordcount'), 'e2e');
+  assert.equal(phaseMode('g-e2e-change-truncate-ellipsis'), 'e2e');
+  assert.equal(phaseMode('d-phase-apply-seeded'), 'apply-only');
+  assert.equal(phaseMode('e-phase-propose-plan-seeded'), 'propose-plan');
 });
 
 test('spec and design may run in either order', () => {

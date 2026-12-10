@@ -9,7 +9,8 @@ const IMPLEMENTER = fs.readFileSync(path.join(PLUGIN_ROOT, 'agents/implementer.m
 
 const EVIDENCE_FIELDS = [
   'task', 'mode', 'test_files', 'red.command', 'red.failing', 'red.after_test_write',
-  'red_before_impl', 'green.summary', 'na_reason', 'verify_command',
+  'red_before_impl', 'green.summary', 'na_reason', 'verify_command', 'dispositions',
+  'watch.command', 'watch.tier', 'watch.result', 'out_of_watch',
 ];
 
 const section = (text, heading) => {
@@ -17,10 +18,13 @@ const section = (text, heading) => {
   return m ? m[1] : '';
 };
 
+const TEMP_COPY_WITHOUT_GIT = /temp(orary)? copy[^.\n]*git|git[^.\n]*temp(orary)? copy/i;
+
 export function checkImplementer(text) {
   const p = [];
   const ret = section(text, 'Return Contract');
   for (const f of EVIDENCE_FIELDS) if (!ret.includes(f)) p.push(`Return Contract missing tdd_evidence field ${f}`);
+  if (!/both modes/i.test(ret)) p.push('watch fields are not required in both modes');
   const card = section(text, 'Per-task loop');
   const words = card.trim().split(/\s+/).filter(Boolean).length;
   if (!card.trim()) p.push('no Per-task loop card');
@@ -28,6 +32,12 @@ export function checkImplementer(text) {
   if (!/before creating any production file, stub or export/i.test(card)) p.push('card lacks the failing-test-first rule');
   if (!/own Bash call/i.test(card)) p.push('card lacks the separate Bash call rule');
   if (!/invert the expectation or stash the implementation/i.test(card)) p.push('card lacks the passing-test proof rule');
+  if (!TEMP_COPY_WITHOUT_GIT.test(card)) p.push('card lacks the temp-copy restore when git is unavailable');
+  if (!/update\(REQ-x\)[^.\n]*expectation first/i.test(card)) p.push('card lacks the update-first rule');
+  if (!/keep test[^.\n]*fix the code/i.test(card)) p.push('card lacks the keep-means-fix-code rule');
+  if (!/remove\(REQ-x\)/.test(card)) p.push('card lacks the remove-deletes rule');
+  if (!/regression watch/i.test(card)) p.push('card lacks the watch-at-every-GREEN rule');
+  if (!/Test plan/.test(section(text, 'Working a Task'))) p.push('implementer does not read the task Test plan');
   if (/Batch Scoping/i.test(text)) p.push('multi-task Batch Scoping section present');
   if (!/the one task in the launch prompt/i.test(text)) p.push('scope is not "the one task in the launch prompt"');
   if (!/blocked_reason/.test(text) || !/3 failed fix attempts/i.test(text)) p.push('no blocked return after 3 failed fix attempts');
@@ -39,6 +49,12 @@ export function checkImplementer(text) {
 test('implementer Return section names every tdd_evidence field (REQ-009 S1)', () => {
   const ret = section(IMPLEMENTER, 'Return Contract');
   for (const f of EVIDENCE_FIELDS) assert.ok(ret.includes(f), `missing ${f}`);
+  assert.deepEqual(checkImplementer(IMPLEMENTER).filter((m) => /both modes/.test(m)), []);
+});
+
+test('negative: an implementer Return without watch.tier is flagged (REQ-012 S2)', () => {
+  const bad = IMPLEMENTER.replace(/watch\.tier/g, 'watch');
+  assert.ok(checkImplementer(bad).includes('Return Contract missing tdd_evidence field watch.tier'));
 });
 
 test('implementer has a Per-task loop card of at most 160 words with the three rules (REQ-009 S1)', () => {
@@ -59,9 +75,70 @@ test('negative: a copy without the failing-test rule fails the card check', () =
   assert.ok(checkImplementer(bad).some((m) => /failing-test-first/.test(m)));
 });
 
+test('implementer reads the task Test plan while working a task (REQ-002 S1)', () => {
+  assert.deepEqual(checkImplementer(IMPLEMENTER).filter((m) => /Test plan/.test(m)), []);
+});
+
+test('negative: a card copy without the update-first line is flagged (REQ-010 S2)', () => {
+  const bad = IMPLEMENTER.replace(/update\(REQ-x\)[^.\n]*expectation first/gi, 'For an updated test, edit it');
+  assert.ok(checkImplementer(bad).includes('card lacks the update-first rule'));
+});
+
+test('negative: a card copy without the regression watch is flagged (REQ-010 S1)', () => {
+  const card = section(IMPLEMENTER, 'Per-task loop');
+  const bad = IMPLEMENTER.replace(card, () => card.replace(/regression watch/gi, 'tests'));
+  assert.ok(checkImplementer(bad).includes('card lacks the watch-at-every-GREEN rule'));
+});
+
+test('negative: a card copy above 160 words is flagged (REQ-010 S3)', () => {
+  const padding = Array.from({ length: 60 }, () => 'word').join(' ');
+  const bad = IMPLEMENTER.replace(/^## Per-task loop\s*$/m, `## Per-task loop\n\n${padding}\n`);
+  assert.ok(checkImplementer(bad).some((m) => /Per-task loop card has \d+ words \(max 160\)/.test(m)));
+});
+
+test('negative: a card copy whose only way to set the implementation aside is git stash is flagged', () => {
+  const card = section(IMPLEMENTER, 'Per-task loop');
+  const gitOnly = card.replace(/ \(a temp(orary)? copy[^)]*\)/i, '');
+  assert.ok(gitOnly !== card, 'the card has no temp-copy parenthetical to remove');
+  const bad = IMPLEMENTER.replace(card, () => gitOnly);
+  assert.ok(checkImplementer(bad).includes('card lacks the temp-copy restore when git is unavailable'));
+});
+
 test('negative: a copy that escalates to the debugger itself is reported', () => {
   const bad = IMPLEMENTER + '\nIf stuck, launch the debugger.\n';
   assert.ok(checkImplementer(bad).some((m) => /debugger/.test(m)));
+});
+
+export function evidenceSaveProblems(text) {
+  const p = [];
+  const tracking = section(text, 'Progress Tracking');
+  if (!/flow\/\{change-name\}\/apply-evidence-\{task_id\}/.test(tracking)) p.push('implementer does not save tdd_evidence to apply-evidence-{task_id}');
+  if (!/JSON/.test(tracking) || !/verbatim/i.test(tracking)) p.push('apply-evidence is not the tdd_evidence JSON verbatim');
+  if (!/dispositions/.test(tracking)) p.push('apply-evidence does not keep the dispositions');
+  return p;
+}
+
+test('implementer saves its tdd_evidence JSON verbatim to apply-evidence-{task_id} (REQ-012 S1)', () => {
+  assert.deepEqual(evidenceSaveProblems(IMPLEMENTER), []);
+});
+
+test('negative: an implementer copy that saves a prose summary to apply-evidence is flagged (REQ-012 S1)', () => {
+  const prose = [
+    'After each task, update:',
+    '```',
+    'Topic key: flow/{change-name}/apply-progress',
+    'Content: Task {batch.number}: {status}, Batch {n}: {state}, Overall: {n}/{total} complete',
+    '```',
+    '',
+    'Also save a short summary to flow/{change-name}/apply-evidence-{task_id}.',
+    '',
+  ].join('\n');
+  const tracking = section(IMPLEMENTER, 'Progress Tracking');
+  const bad = IMPLEMENTER.replace(tracking, () => `\n\n${prose}\n`);
+  assert.deepEqual(evidenceSaveProblems(bad), [
+    'apply-evidence is not the tdd_evidence JSON verbatim',
+    'apply-evidence does not keep the dispositions',
+  ]);
 });
 
 // ---- Envelope v2 (REQ-017 S1, REQ-005 S1, REQ-004 S2; design D-10/D-11; plan R3) ----
@@ -224,6 +301,15 @@ test('negative: a specifier copy without the RFC 2119 guidance is flagged (REQ-0
 
 // Planner: per-task RED spec, no src mutation, envelope v2 (REQ-009, REQ-004 S2, REQ-011, REQ-017 S1).
 const PLANNER = fs.readFileSync(path.join(PLUGIN_ROOT, 'agents/planner.md'), 'utf8');
+const TEST_PLAN_FORMS = [/\bkeep\b/, /update\(REQ-x\)/, /remove\(REQ-x\)/, /create\(REQ-x\)/];
+
+/** Text from the start marker up to the end marker (or the end of the text). */
+const between = (text, start, end) => {
+  const from = text.indexOf(start);
+  if (from < 0) return '';
+  const to = text.indexOf(end, from + start.length);
+  return text.slice(from, to < 0 ? undefined : to);
+};
 
 export function checkPlanner(text) {
   const p = [];
@@ -233,6 +319,27 @@ export function checkPlanner(text) {
   if (!/needs_input/.test(text) || !/blocking/.test(text)) p.push('no needs_input return with blocking questions');
   if (!/each task (must |has to )?(name|state|carr)[^.\n]*test file[^.\n]*test command[^.\n]*expected (RED|failure)/i.test(text)) p.push('task format does not require test file, test command and expected RED message per task');
   if (/temporarily break|mutation check|break (the )?(src|production|code)/i.test(text)) p.push('mentions breaking src to prove a test (mutation by editing src)');
+  const proveRedRule = text.split('\n').find((l) => /invert the expectation or stash the implementation/i.test(l)) ?? '';
+  if (!TEMP_COPY_WITHOUT_GIT.test(proveRedRule)) p.push('planner prove-RED rule lacks the temp-copy fallback when git is unavailable');
+  if (!/Old-behaviour tests/.test(text)) p.push('planner does not take update/remove from the spec Old-behaviour tests lines');
+  if (!/cite[^.\n]*MODIFIED or REMOVED/i.test(text)) p.push('update/remove do not cite a MODIFIED or REMOVED requirement');
+  const reading = section(text, 'Reading Context');
+  if (!/flow\/\{change-name\}\/explore/.test(reading) || !/explor[\s\S]{0,200}OPTIONAL|OPTIONAL[\s\S]{0,200}explor/.test(reading)) {
+    p.push('planner does not read the exploration as optional');
+  }
+  const configuredCommand = text.split('\n').some((l) => l.includes('`relatedTestsCommand`') && l.includes('`.ai-flow.json`') && /\{files\}/.test(l));
+  if (!configuredCommand) p.push('planner does not take the tier-1 command from relatedTestsCommand');
+  const templates = {
+    Standard: between(text, '### Standard Task', '### Task With Tracer'),
+    Tracer: between(text, '### Task With Tracer', '## Test Seams'),
+  };
+  for (const [name, body] of Object.entries(templates)) {
+    const hasBlock = /\*\*Test plan:\*\*/.test(body) && TEST_PLAN_FORMS.every((form) => form.test(body));
+    if (!hasBlock) p.push(`${name} template lacks the Test plan block`);
+    const watch = body.match(/^\*\*Regression watch:\*\*.*$/m)?.[0] ?? '';
+    if (![/tier/, /command|files/, /Grep estimate/, /escalation/].every((re) => re.test(watch))) p.push(`${name} template lacks the Regression watch line`);
+  }
+  if (!/TDD n\/a[^\n]*Test plan|Test plan[^\n]*TDD n\/a/.test(text)) p.push('TDD n/a tasks do not carry a Test plan');
   for (const h of ['Connected Pairs Registry', 'How It Works', 'Registry Format', 'When a Task Has a Tracer Sub-Step']) {
     if (!new RegExp(`^#+ ${h}`, 'm').test(text)) p.push(`Connected Pairs heading missing: ${h}`);
   }
@@ -255,9 +362,40 @@ test('negative: a planner copy that says "temporarily break the src" is flagged 
   assert.ok(checkPlanner(`${PLANNER}\nTo prove the test, temporarily break the src.\n`).some((m) => /breaking src/.test(m)));
 });
 
+test('negative: a planner copy without the temp-copy fallback is flagged', () => {
+  const bad = PLANNER.replace(/ \(a temp(orary)? copy[^)]*\)/i, '');
+  assert.ok(bad !== PLANNER, 'the planner has no temp-copy parenthetical to remove');
+  assert.ok(checkPlanner(bad).includes('planner prove-RED rule lacks the temp-copy fallback when git is unavailable'));
+});
+
 test('negative: a planner copy without the per-task RED spec is flagged (REQ-009)', () => {
   const bad = PLANNER.replace(/test file[^.\n]*test command[^.\n]*expected (RED|failure)/gi, 'a test');
   assert.ok(checkPlanner(bad).some((m) => /per task/.test(m)));
+});
+
+test('negative: a planner copy that does not cite MODIFIED or REMOVED requirements for update/remove is flagged (REQ-007 S3)', () => {
+  const bad = PLANNER.replace(/[^.\n]*Old-behaviour tests[^.\n]*\.?/g, '').replace(/[^.\n]*cite[^.\n]*MODIFIED or REMOVED[^.\n]*\.?/gi, '');
+  const problems = checkPlanner(bad);
+  assert.ok(problems.includes('planner does not take update/remove from the spec Old-behaviour tests lines'));
+  assert.ok(problems.includes('update/remove do not cite a MODIFIED or REMOVED requirement'));
+});
+
+test('negative: a planner copy whose Standard template lacks the Test plan block is flagged (REQ-007 S2)', () => {
+  const start = PLANNER.indexOf('### Standard Task');
+  const end = PLANNER.indexOf('### Task With Tracer');
+  const standard = PLANNER.slice(start, end).replace(/\*\*Test plan:\*\*[\s\S]*?\n(?=\*\*TDD Steps)/, '');
+  const problems = checkPlanner(PLANNER.slice(0, start) + standard + PLANNER.slice(end));
+  assert.ok(problems.includes('Standard template lacks the Test plan block'));
+  assert.ok(!problems.includes('Tracer template lacks the Test plan block'));
+});
+
+test('negative: a planner copy without the Regression watch line is flagged (REQ-008 S1)', () => {
+  const start = PLANNER.indexOf('### Standard Task');
+  const end = PLANNER.indexOf('### Task With Tracer');
+  const standard = PLANNER.slice(start, end).replace(/^\*\*Regression watch:\*\*.*\n/m, '');
+  const problems = checkPlanner(PLANNER.slice(0, start) + standard + PLANNER.slice(end));
+  assert.ok(problems.includes('Standard template lacks the Regression watch line'));
+  assert.ok(!problems.includes('Tracer template lacks the Regression watch line'));
 });
 
 test('negative: a planner copy without the Connected Pairs headings is flagged', () => {
@@ -277,6 +415,16 @@ export function checkVerifier(text) {
   if (!/tasks? (that )?(is |are )?missing (its |their )?tdd_evidence|missing tdd_evidence/i.test(text)) p.push('does not report tasks missing tdd_evidence');
   if (!/commands/.test(ret) || !/exit/.test(ret) || !/tdd_evidence_checked/.test(ret)) p.push('Return section lacks evidence {commands[{cmd, exit}], tdd_evidence_checked}');
   if (!/evidence/.test(ret)) p.push('Return section lacks evidence');
+  if (!/dispositions[^\n]*apply-evidence-\{task_id\}|apply-evidence-\{task_id\}[^\n]*dispositions/.test(text)) p.push('test diff does not read dispositions from apply-evidence-{task_id}');
+  const testDiff = section(text, 'Test Diff Check');
+  if (!/^## Test Diff Check/m.test(text)) p.push('no Test Diff Check section');
+  if (!/keep test[^.\n]*(assertion|deleted)[^.\n]*CRITICAL/i.test(testDiff)) p.push('keep-test assertion change is not CRITICAL');
+  if (!/Old-behaviour tests/.test(testDiff)) p.push('MODIFIED/REMOVED requirements are not checked against their old-behaviour tests');
+  if (!/amend/i.test(testDiff)) p.push('amended dispositions are not used');
+  if (!/mem_get_observation/.test(testDiff) || !/preview/i.test(testDiff)) p.push('apply-evidence is not fetched in full');
+  if (!/git diff[^.\n]*yourself|yourself[^.\n]*git diff/i.test(testDiff)) p.push('verifier does not run git diff itself');
+  if (!/unavailable/.test(testDiff) || !/error|reason/i.test(testDiff) || !/fall(s|ing)? back[^.\n]*dispositions|dispositions[^.\n]*fall(s|ing)? back/i.test(testDiff)) p.push('no recorded fallback when git is unusable');
+  if (!/test_diff/.test(ret)) p.push('Return section lacks evidence.test_diff');
   return p;
 }
 
@@ -299,6 +447,21 @@ test('negative: a verifier copy that does not read tdd_evidence is flagged (REQ-
 
 test('negative: a verifier copy without tdd_evidence_checked in Return is flagged (REQ-009 S3)', () => {
   assert.ok(checkVerifier(VERIFIER.replace(/tdd_evidence_checked/g, 'checked')).some((m) => /tdd_evidence_checked/.test(m)));
+});
+
+test('negative: a verifier copy without the Test Diff Check is flagged (REQ-016 S5)', () => {
+  const problems = checkVerifier(VERIFIER.replace(/^## Test Diff Check\s*$[\s\S]*?(?=^## )/m, ''));
+  assert.ok(problems.includes('no Test Diff Check section'));
+  assert.ok(problems.includes('keep-test assertion change is not CRITICAL'));
+});
+
+test('negative: a verifier copy that reads apply-evidence from search previews and takes git state from other evidence is flagged (REQ-016 S1)', () => {
+  const testDiff = section(VERIFIER, 'Test Diff Check');
+  const withoutGitAndFetchRules = testDiff.replace(/[^.\n]*(mem_get_observation|yourself|unavailable)[^\n]*?\.(?=\s|$)/g, '');
+  const problems = checkVerifier(VERIFIER.replace(testDiff, withoutGitAndFetchRules));
+  for (const problem of ['apply-evidence is not fetched in full', 'verifier does not run git diff itself', 'no recorded fallback when git is unusable']) {
+    assert.ok(problems.includes(problem), `missing problem: ${problem}`);
+  }
 });
 
 // Archivist and initializer: envelope v2, no questions to the user (REQ-004 S2, REQ-010, REQ-011, REQ-017 S1).

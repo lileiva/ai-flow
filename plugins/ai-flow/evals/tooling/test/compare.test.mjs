@@ -166,6 +166,18 @@ test('case d tokens more than 1 sd worse, driven by one run: the markdown lists 
   assert.doesNotMatch(formatReport(compare(b, within, { allowEnvMismatch: true }), { markdown: true }), /Per-run detail/, 'seeded negative: within 1 sd, no block');
 });
 
+test('a candidate case missing from the baseline gets a "no baseline" row, never a regression (REQ-027 S2)', async () => {
+  const { formatReport } = await import('../compare.mjs');
+  const c = newFormat();
+  for (const cs of ['g', 'f']) c.cases[cs] = { ...structuredClone(c.cases.a), outcome_pass_rate: { mean: 0, stdev: 0 } };
+  const res = compare(V340(), c);
+  assert.deepEqual(res.rows.filter((r) => r.case === 'f' || r.case === 'g').map(({ case: cs, metric, status }) => ({ case: cs, metric, status })),
+    [{ case: 'f', metric: '*', status: 'no baseline' }, { case: 'g', metric: '*', status: 'no baseline' }]);
+  assert.equal(res.regressions, 0);
+  assert.equal(res.exitCode, 0);
+  assert.match(formatReport(res, { markdown: true }), /^\| g \| \* \| {2}\| {2}\| {2}\| no baseline \|$/m);
+});
+
 test('new-format vs new-format: self_delegation is compared like any lower-is-better metric', () => {
   const c = newFormat();
   c.cases.a.self_delegation = { mean: 2, stdev: 0, n_applicable: 3 };
@@ -209,4 +221,27 @@ test('B4 negative control: a blocking metric (self_delegation) with the same wor
   const b = b4Candidate({ self_delegation: { mean: 0, stdev: 0, n_applicable: 3 } });
   const c = b4Candidate({ self_delegation: { mean: 5, stdev: 0, n_applicable: 3 } });
   assert.equal(row(compare(b, c), 'a', 'self_delegation').status, 'regression');
+});
+
+// Built through summarize() so the summary keys, not names typed here, have to match the config metric names.
+const CHAIN_METRICS = ['chain_spec_line', 'chain_plan_update', 'chain_name_kept', 'chain_dispositions', 'chain_verifier_full_fetch', 'chain_complete'];
+async function caseGSummary({ complete, searchMisses }) {
+  const { summarize } = await import('../summarize.mjs');
+  const watchChain = { applicable: true, spec_old_behaviour: complete, plan_update: complete, dispositions: complete ? 1 : 0, dispositions_envelope: null, verifier_full_fetch: complete, name_kept: complete, complete };
+  const runs = [0, 1, 2].map((i) => ({ case: 'g-e2e-change-truncate-ellipsis', run_index: i, harness_error: false, tokens: { total: 100 }, cli: { costUsd: 1, durationSeconds: 60 }, outcome: { pass: true }, tdd: { applicable: true, pass: true, ratio: 1 },
+    watch_chain: watchChain, mock_audit: { search_misses: searchMisses, upsert_breaks: 0, misses: [], upsert_breaks_detail: [] } }));
+  return summarize(runs, { ...ALPHA2().meta, cases_run: ['g'] });
+}
+
+test('chain metrics and mock_search_misses appear as informational rows; a worse chain_complete is "info: worse", never a regression', async () => {
+  const { loadConfig } = await import('../lib/config.mjs');
+  const res = compare(await caseGSummary({ complete: true, searchMisses: 0 }), await caseGSummary({ complete: false, searchMisses: 2 }), { config: loadConfig() });
+  for (const m of [...CHAIN_METRICS, 'mock_search_misses']) {
+    const r = row(res, 'g', m);
+    assert.ok(r, `no row for ${m}`);
+    assert.equal(r.status, 'info: worse', m);
+  }
+  assert.deepEqual([row(res, 'g', 'chain_complete').baseline, row(res, 'g', 'chain_complete').candidate], ['1', '0']);
+  assert.equal(res.regressions, 0);
+  assert.equal(res.exitCode, 0);
 });

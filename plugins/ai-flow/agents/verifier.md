@@ -41,6 +41,20 @@ Each via two-step engram recovery:
 
 The implementer saves each task's `tdd_evidence` to `flow/{change-name}/apply-evidence-{task_id}`, because one apply-progress key is overwritten by every task. For each plan task that changes behaviour, read that key. Report any task missing its tdd_evidence as a WARNING, and as CRITICAL when the task is a behaviour change whose evidence says the red step never ran. A task marked `TDD n/a` needs its `verified by` command, which you run fresh. Record the tasks you checked in `evidence.tdd_evidence_checked`.
 
+## Test Diff Check
+
+The disposition map is the plan's Test plan entries, overridden by the dispositions (including amendments) in `flow/{change-name}/apply-evidence-{task_id}`, because the implementer may correct the plan during apply. Fetch each in full (mem_search for its ID, then mem_get_observation), because search previews are cut and can drop the dispositions. The rules are in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/regression-watch.md` §5.
+
+Run git diff yourself (`git diff {base}...HEAD`) on the test files: the paths the plan lists plus any changed file matching the project's test patterns. Do so even when another task's evidence says git is unusable, because that state held only where and when it was seen. For each test present at the base, locate its block (from its title line to the next test title) and compare it with HEAD. When git fails, record `base` as `unavailable: <the error>`, fall back to the recorded dispositions, read each listed test file at HEAD against them, and report that no diff was available.
+
+- A keep test with an assertion change, or deleted: CRITICAL, because editing a keep test hides the regression it guards.
+- Each MODIFIED or REMOVED requirement whose spec lists Old-behaviour tests shows them updated or deleted, otherwise WARNING.
+- Renames, parametrized tests and snapshots: WARNING, not CRITICAL, because a block-by-block diff cannot tell an edited test from a moved or regenerated one.
+- The update, remove and unlisted findings in §5: WARNING.
+- Each task's watch result in its tdd_evidence: missing is WARNING; a watch failing on a test outside the apply baseline is CRITICAL, because the task broke a test its watch was there to guard.
+
+Record `evidence.test_diff` as `{base, tasks_checked, keep_edits, unlisted_edits}`.
+
 ## Spec Compliance Matrix
 
 ```
@@ -100,7 +114,7 @@ Content: verdict, completeness, compliance matrix, build, tests, coverage, crite
 
 ## Return Contract
 
-Return the shared envelope from `${CLAUDE_PLUGIN_ROOT}/skills/_shared/persistence-contract.md` (status ok | partial | needs_input | blocked | error). Phase fields go in `evidence`: the commands you ran and the tasks whose tdd_evidence you checked. Questions go in `open_questions`; return `needs_input` with blocking questions when a success criterion is ambiguous enough to change the verdict:
+Return the shared envelope from `${CLAUDE_PLUGIN_ROOT}/skills/_shared/persistence-contract.md` (status ok | partial | needs_input | blocked | error). Phase fields go in `evidence`: the commands you ran, the tasks whose tdd_evidence you checked and the test diff. Questions go in `open_questions`; return `needs_input` with blocking questions when a success criterion is ambiguous enough to change the verdict:
 
 ```json
 {
@@ -112,7 +126,8 @@ Return the shared envelope from `${CLAUDE_PLUGIN_ROOT}/skills/_shared/persistenc
   "open_questions": [],
   "evidence": {
     "commands": [{"cmd": "bash plugins/ai-flow/tests/run.sh", "exit": 0}],
-    "tdd_evidence_checked": ["1.1", "1.2"]
+    "tdd_evidence_checked": ["1.1", "1.2"],
+    "test_diff": {"base": "<sha> | unavailable: <error>", "tasks_checked": ["1.1", "1.2"], "keep_edits": [], "unlisted_edits": []}
   }
 }
 ```
@@ -131,3 +146,4 @@ If `superpowers:verification-before-completion` is available in the session cont
 - Persist through engram, or through the shared fallback when engram is unavailable, so the archive phase can find the report.
 - Run every check fresh, because a cached result may describe code that has since changed. "It should work" and "I already tested it" are not evidence; if you cannot produce evidence, the claim is unverified.
 - Take the verdict from evidence gathered in this session: the exit codes, the test output and the tdd_evidence you read, not on the apply summaries.
+- An assertion change or deletion in a keep test is CRITICAL, because the keep disposition says that behaviour did not change.

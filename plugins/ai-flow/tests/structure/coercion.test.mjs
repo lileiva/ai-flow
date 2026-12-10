@@ -57,7 +57,7 @@ test('allowlist: an unused entry fails', () => {
 });
 
 // Rollout is scoped (R15). Each de-coercion task adds its files here; Task 4.1 replaces this with the full tree.
-const SHARED_DOCS = ['persistence-contract', 'engram-convention', 'engram-fallback', 'tdd-protocol'].map((n) => `skills/_shared/${n}.md`);
+const SHARED_DOCS = ['persistence-contract', 'engram-convention', 'engram-fallback', 'tdd-protocol', 'regression-watch'].map((n) => `skills/_shared/${n}.md`);
 const PHASE_SKILLS = ['apply', 'archive', 'debug', 'design', 'explore', 'init', 'plan', 'propose', 'spec', 'verify'].map((n) => `skills/flow-${n}/SKILL.md`);
 const COORDINATOR_SKILLS = ['using-ai-flow', 'coordinating-apply', 'coordinating-commands'].map((n) => `skills/${n}/SKILL.md`);
 const COMMANDS = ['new', 'ff', 'continue'].map((n) => `commands/flow-${n}.md`);
@@ -100,6 +100,11 @@ test('SCOPE files have 0 coercion hits', () => {
   assert.deepEqual(hits, []);
 });
 
+test('negative: "ALWAYS run the full suite" in regression-watch.md and CRITICAL in debugger.md are flagged (REQ-003 S2, S3)', () => {
+  assert.equal(lintCoercion('ALWAYS run the full suite\n', 'skills/_shared/regression-watch.md', ALLOWLIST).length, 1);
+  assert.equal(lintCoercion('A CRITICAL finding.\n', 'agents/debugger.md', ALLOWLIST).length, 1);
+});
+
 test('the project allowlist has no unused entries', () => {
   const targets = collectLintTargets().filter((t) => SCOPE.includes(t.file));
   assert.deepEqual(unusedAllowlistEntries(targets, ALLOWLIST), []);
@@ -113,16 +118,22 @@ const RULES = {
     'failing test before code, per task': /failing test before (writing )?(any )?(the )?(production )?code/i,
     'return blocked instead of guessing': /return (status )?blocked instead of guessing/i,
     'implement only the launched task': /only the (one )?task (in|named in) the launch prompt/i,
+    'a failing keep test means fix the code': /keep test[^.\n]*fix the code/i,
+  },
+  planner: {
+    'every task carries a Test plan and a Regression watch': /Test plan and a Regression watch/i,
   },
   debugger: {
     'root cause before fix': /root cause before (a |any )?fix/i,
     'reproduce with a failing test first': /reproduce[^.\n]*failing test first/i,
     'return blocked after three failed fixes': /return (status )?blocked[^.\n]*(3|three) (failed )?(fix )?attempts/i,
+    'keep-test assertions stay unchanged': /assertions of keep tests/i,
   },
   verifier: {
     'do not modify source files': /do not modify source files/i,
     'verdict from evidence': /verdict[^.\n]*from evidence/i,
     'fresh run for every check': /run every check fresh/i,
+    'keep-test assertion change is CRITICAL': /keep test[^.\n]*CRITICAL/i,
   },
   archivist: {
     'no archive with CRITICAL issues': /do not archive[^.\n]*critical[^\n]*return blocked/i,
@@ -163,4 +174,9 @@ for (const agent of RULES_SCOPE) {
 test('negative: an implementer copy without the failing-test rule fails the rules check', () => {
   const copy = agentText('implementer').split('\n').filter((l) => !/failing test before/i.test(l)).join('\n');
   assert.ok(missingRules(copy, 'implementer').includes('failing test before code, per task'));
+});
+
+test('negative: a verifier copy without the keep-test rule fails the rules check', () => {
+  const copy = agentText('verifier').split('\n').filter((l) => !/keep test[^.\n]*CRITICAL/i.test(l)).join('\n');
+  assert.ok(missingRules(copy, 'verifier').includes('keep-test assertion change is CRITICAL'));
 });

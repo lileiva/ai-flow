@@ -90,13 +90,15 @@ AI-Flow uses `.ai-flow.json` at the project root for per-project settings. Creat
 
 ```json
 {
-  "testRunner": "npm test"
+  "testRunner": "npm test",
+  "relatedTestsCommand": "npx vitest related --run {files}"
 }
 ```
 
 | Key | Type | Meaning |
 |-----|------|---------|
 | `testRunner` | string, optional | The command that runs the full test suite. The initializer writes the detected command and omits the key when it detects none. The TDD guide uses it when the plan names no test command. |
+| `relatedTestsCommand` | string, optional | Runs the tests related to the changed files, with `{files}` replaced by the space-separated changed paths. The planner uses it for tier 1 of the regression watch. The initializer writes it only for runners with a related-tests mode that takes a file list (vitest, jest) and omits it otherwise. |
 
 ## Commands
 
@@ -213,6 +215,7 @@ plugins/ai-flow/
       engram-convention.md   # Engram topic key naming convention
       engram-fallback.md     # What to do when engram is unavailable
       persistence-contract.md # Sub-agent context protocol
+      regression-watch.md    # Regression watch: dispositions, tiered selection, escalation
       tdd-protocol.md        # TDD guide (single TDD source)
   agents/
     orchestrator.md          # Deprecated stub (coordination runs on the main thread)
@@ -230,6 +233,14 @@ plugins/ai-flow/
     run.sh                   # Single test entrypoint (validate + structure + evals tooling)
     structure/               # node:test structural and behavioural checks
   evals/                     # Offline-graded eval suite (see Evals)
+    cases/
+      a-e2e-bugfix-slugify/            # Bug fix, full flow
+      b-e2e-feature-truncate-words/    # Small feature, full flow
+      c-e2e-feature-csv/               # Larger feature, full flow
+      d-phase-apply-seeded/            # Apply phase from a seeded plan
+      e-phase-propose-plan-seeded/     # Propose to plan from a seeded exploration
+      f-e2e-regression-trap-wordcount/ # Regression trap: a shared helper's keep test
+      g-e2e-change-truncate-ellipsis/  # Behaviour change: update the old test in place
 ```
 
 ### Tests
@@ -243,7 +254,7 @@ Run `prepare.mjs` first. Without `.eval-cache/`, about 47 evals tooling tests sk
 
 ## Evals
 
-AI-Flow ships an offline-graded eval suite under `plugins/ai-flow/evals/` (since 4.0.0-alpha.1). It runs 5 cases through `claude plugin eval`, grades every run from its trace and workspace, and compares the result with a recorded baseline. The suite measures outcomes (hidden acceptance tests), TDD adherence, phase order, artifact completeness, tokens per phase, cost and wall time. Full details are in [`plugins/ai-flow/evals/README.md`](plugins/ai-flow/evals/README.md).
+AI-Flow ships an offline-graded eval suite under `plugins/ai-flow/evals/` (since 4.0.0-alpha.1). It runs 7 cases through `claude plugin eval`, grades every run from its trace and workspace, and compares the result with a recorded baseline. The suite measures outcomes (hidden acceptance tests), TDD adherence, phase order, artifact completeness, tokens per phase, cost and wall time. Full details are in [`plugins/ai-flow/evals/README.md`](plugins/ai-flow/evals/README.md).
 
 ### Prerequisites
 
@@ -255,7 +266,7 @@ AI-Flow ships an offline-graded eval suite under `plugins/ai-flow/evals/` (since
 ### Running
 
 ```bash
-# Full suite: 5 cases x 3 runs on sonnet
+# Full suite: 7 cases x 3 runs on sonnet
 bash plugins/ai-flow/evals/run.sh
 
 # Subsets while iterating (1 run each by default)

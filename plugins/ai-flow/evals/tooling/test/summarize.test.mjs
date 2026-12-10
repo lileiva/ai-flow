@@ -150,9 +150,9 @@ test('na_capture counts capture-caused n/a per grader, apart from intrinsic n/a 
 });
 
 test('runs[] lists every run with its informational values and capture status (REQ-010 S1, TG2)', () => {
-  const s = summarize([newRun(0, 'complete'), newRun(1, 'complete', { retried: 1 }), newRun(2, 'partial', { run_error: { message: 'm', class: 'unexplained', details: null, reason: 'r' } })], META);
+  const s = summarize([newRun(0, 'complete'), newRun(1, 'complete', { retried: 1 }), newRun(2, 'partial', { failure_reason: 'run-error', run_error: { message: 'm', class: 'unexplained', details: null, reason: 'r' } })], META);
   assert.equal(s.cases.a.runs.length, 3);
-  assert.deepEqual(s.cases.a.runs[2], { run_index: 2, harness_error: false, tokens_total: 300, cost_usd: 2.5, wall_time_s: 62, per_agent_tokens: { 'ai-flow:planner': 10, main: 5 }, per_agent_tokens_transcript: { 'ai-flow:planner': 42, main: 5 }, max_depth: 2, agents_launched: 2, nested_capture: 'partial', run_error_class: 'unexplained', retried: 0 });
+  assert.deepEqual(s.cases.a.runs[2], { run_index: 2, harness_error: false, tokens_total: 300, cost_usd: 2.5, wall_time_s: 62, per_agent_tokens: { 'ai-flow:planner': 10, main: 5 }, per_agent_tokens_transcript: { 'ai-flow:planner': 42, main: 5 }, max_depth: 2, agents_launched: 2, nested_capture: 'partial', run_error_class: 'unexplained', failure_reason: 'run-error', retried: 0 });
   assert.equal(s.cases.a.runs[1].retried, 1);
   assert.deepEqual(s.cases.a.per_agent_tokens_transcript['ai-flow:planner'], { mean: 41, stdev: 1 });
 });
@@ -190,4 +190,55 @@ test('B4: runs without the new fields add no B4 keys; a harness-error run is exc
   for (const k of ['routing_coverage', 'orchestrator_delegation', 'main_phase_skill_loads', 'tdd_instance']) assert.ok(!(k in old.cases.a), k);
   const s = summarize([run(0, 100, true, { routing: routing(1) }), run(1, 100, false, { harness_error: true, routing: routing(0) })], META);
   assert.deepEqual(s.cases.a.routing_coverage, { mean: 1, stdev: 0, n_applicable: 1 });
+});
+
+// 4.6 (REQ-029 S1-S2, REQ-028 S3): advisory watch metrics per case, from the per-run watch_plan and watch_evidence.
+const watchEvidence = (coverage, rounds) => ({ coverage, measured: coverage === null ? 0 : 2, not_measurable: coverage === null ? 1 : 0, max_rounds_per_cause: rounds, violations: [] });
+
+test('summaries carry watch metrics only when runs have them', () => {
+  const s = summarize([
+    run(0, 100, true, { watch_plan: { applicable: true, pass: true }, watch_evidence: watchEvidence(1, 0) }),
+    run(1, 100, true, { watch_plan: { applicable: true, pass: false, reason: 'no keep line' }, watch_evidence: watchEvidence(0.5, 1) }),
+    run(2, 100, true, { watch_plan: { applicable: true, pass: true }, watch_evidence: watchEvidence(null, 0) }),
+  ], { ...META, runs_per_case: 3 });
+  assert.deepEqual(s.cases.a.watch_plan, { mean: 0.667, stdev: 0.577, n_applicable: 3 });
+  assert.deepEqual(s.cases.a.watch_evidence_coverage, { mean: 0.75, stdev: 0.354, n_applicable: 2 });
+  assert.deepEqual(s.cases.a.watch_max_rounds, { mean: 0.333, stdev: 0.577, n_applicable: 3 });
+  const notApplicable = summarize([run(0, 100, true, { watch_plan: { applicable: false, pass: null } })], META);
+  assert.equal(notApplicable.cases.a.watch_plan, 'n/a');
+  const old = summarize([run(0, 100, true)], META);
+  for (const k of ['watch_plan', 'watch_evidence_coverage', 'watch_max_rounds']) assert.ok(!(k in old.cases.a), k);
+});
+
+const G = 'g-e2e-change-truncate-ellipsis';
+const chain = (links) => ({ applicable: true, spec_old_behaviour: false, plan_update: false, dispositions: null, dispositions_envelope: null, verifier_full_fetch: null, name_kept: null, complete: false, ...links });
+const CHAIN_KEYS = ['chain_spec_line', 'chain_plan_update', 'chain_name_kept', 'chain_dispositions', 'chain_verifier_full_fetch', 'chain_complete'];
+
+test('summaries carry chain rates over applicable runs and mock_search_misses only when runs have them', () => {
+  const s = summarize([
+    run(0, 100, true, { case: G, watch_chain: chain({ spec_old_behaviour: true, plan_update: true, dispositions: 1, verifier_full_fetch: true, name_kept: true, complete: true }), mock_audit: { search_misses: 0, upsert_breaks: 0, misses: [], upsert_breaks_detail: [] } }),
+    run(1, 100, false, { case: G, watch_chain: chain({ spec_old_behaviour: true, dispositions: 0.5 }), mock_audit: { search_misses: 2, upsert_breaks: 1, misses: [], upsert_breaks_detail: [] } }),
+    run(2, 100, true, { case: G, watch_chain: { applicable: false } }),
+  ], { ...META, runs_per_case: 3 });
+  const g = s.cases.g;
+  assert.deepEqual(g.chain_complete, { mean: 0.5, stdev: 0.707, n_applicable: 2 });
+  assert.deepEqual(g.chain_spec_line, { mean: 1, stdev: 0, n_applicable: 2 });
+  assert.deepEqual(g.chain_plan_update, { mean: 0.5, stdev: 0.707, n_applicable: 2 });
+  assert.deepEqual(g.chain_dispositions, { mean: 0.75, stdev: 0.354, n_applicable: 2 });
+  assert.deepEqual(g.chain_name_kept, { mean: 1, stdev: 0, n_applicable: 1 });
+  assert.deepEqual(g.chain_verifier_full_fetch, { mean: 1, stdev: 0, n_applicable: 1 });
+  assert.deepEqual(g.mock_search_misses, { mean: 1.5, stdev: 2.121 });
+  const notApplicable = summarize([run(0, 100, true, { watch_chain: { applicable: false } })], META).cases.a;
+  for (const k of CHAIN_KEYS) assert.equal(notApplicable[k], 'n/a', k);
+  const old = summarize([run(0, 100, true)], META).cases.a;
+  for (const k of [...CHAIN_KEYS, 'mock_search_misses']) assert.ok(!(k in old), k);
+});
+
+test('the summary schema types the watch, chain and mock metrics', () => {
+  const s = summarize([run(0, 100, true)], META);
+  const typed = ['watch_plan', 'watch_evidence_coverage', 'watch_max_rounds', ...CHAIN_KEYS, 'mock_search_misses'];
+  for (const k of typed) {
+    const errs = validate(SUMMARY_SCHEMA, { ...s, cases: { a: { ...s.cases.a, [k]: 'yes' } } });
+    assert.deepEqual(errs.map((e) => e.path), [`$.cases.a.${k}`], k);
+  }
 });

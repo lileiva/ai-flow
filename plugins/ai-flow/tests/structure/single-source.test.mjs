@@ -588,11 +588,39 @@ test('TDD guide §11: failure-modes table with >= 10 rows incl. the key symptoms
   assert.deepEqual(missingMentions(s11, [/passes immediately/i, /fails for the wrong reason/i, /code written before its test[^\n]*set[^\n]*aside/i, /stuck after 3 attempts/i]), []);
 });
 
+/** The bold-led paragraph of `role` in guide §12, up to the next bold-led paragraph. */
+const roleParagraph = (s12, role) => new RegExp(`\\*\\*${role}[\\s\\S]*?(?=\\n\\*\\*|$)`).exec(s12)?.[0] ?? '';
+
 test('TDD guide §12: implementer, debugger, planner (per-task fields) and verifier', () => {
   const s12 = tddSection(guide(), 12);
   assert.deepEqual(missingMentions(s12, [/\*\*Implementer/, /\*\*Debugger/, /\*\*Planner/, /\*\*Verifier/]), []);
-  const planner = /\*\*Planner[\s\S]*?(?=\n\*\*|$)/.exec(s12)?.[0] ?? '';
-  assert.deepEqual(missingMentions(planner, [/spec reference/i, /test file/i, /test command/i, /expected RED/i, /GREEN hint/i, /refactor note/i, /TDD n\/a/]), []);
+  assert.deepEqual(missingMentions(roleParagraph(s12, 'Planner'), [/spec reference/i, /test file/i, /test command/i, /expected RED/i, /GREEN hint/i, /refactor note/i, /TDD n\/a/, /test plan/i, /regression watch/i]), []);
+  assert.deepEqual(missingMentions(roleParagraph(s12, 'Implementer'), [/regression watch/i]), []);
+  assert.deepEqual(missingMentions(roleParagraph(s12, 'Verifier'), [/keep test|test plan|regression watch/i]), []);
+});
+
+/** Places where the guide still runs a wide suite at GREEN or lets an expected value change outside an update(REQ-x) test. */
+function guideWatchProblems(text) {
+  const green = section(tddSection(text, 2), /^###\s+GREEN\b/);
+  const s11 = tddSection(text, 11);
+  const p = [];
+  if (!/regression watch/i.test(green)) p.push('§2 GREEN does not name the regression watch');
+  if (!/update\(REQ-x\)/.test(s11)) p.push('§11 does not name update(REQ-x)');
+  if (/only with a spec reason/i.test(s11)) p.push('§11 still says "only with a spec reason"');
+  return p;
+}
+
+test('TDD guide §2 GREEN and §11 name the regression watch and update(REQ-x) (REQ-019 S1)', () => {
+  assert.deepEqual(guideWatchProblems(guide()), []);
+});
+
+test('negative: a guide still saying "only with a spec reason" is flagged (REQ-019 S3)', () => {
+  const old = [
+    '## 2. The loop', '### GREEN: the smallest change that passes', 'Then run the whole relevant suite, not only the new test.',
+    '## 11. Failure modes', '| Symptom | Why it hurts | What to do |', '|---|---|---|',
+    '| Weakening an assertion or editing the expected value to get green | Hides a real defect | Only with a spec reason; otherwise report the conflict |',
+  ].join('\n');
+  assert.deepEqual(guideWatchProblems(old), ['§2 GREEN does not name the regression watch', '§11 does not name update(REQ-x)', '§11 still says "only with a spec reason"']);
 });
 
 test('TDD guide §13: plan -> .ai-flow.json testRunner -> stack detection, run once before the first RED (REQ-014 S6)', () => {
@@ -736,4 +764,117 @@ test('TDD guide puts test writes and test runs in separate tool calls (REQ-011 S
 test('negative: the pre-swap guide wording is flagged by the sentence-swap check (REQ-011 S2)', () => {
   const old = '## 2. The loop\n\nAdd the minimal scaffold (an empty function) first. To prove a test can fail, break the code temporarily and watch it go red.\n';
   assert.equal(tddSwapProblems(old).length, 4);
+});
+
+// ---- regression watch: one shared doc for dispositions (REQ-001..003) ----
+
+const WATCH_DOC = 'skills/_shared/regression-watch.md';
+const WATCH_DOC_MAX_WORDS = 600;
+const DISPOSITION_FORMS = [['keep', /\bkeep\b/], ['update(REQ-x)', /update\(REQ-x\)/], ['remove(REQ-x)', /remove\(REQ-x\)/], ['create(REQ-x)', /create\(REQ-x\)/]];
+const WATCH_HEADINGS = ['0. Who reads what', '1. Dispositions', '2. Test inventory', '3. Tiered selection', '4. Running the watch', '5. Checking the test diff'];
+const WATCH_TIERS = [['tier 1 (related tests)', /tier 1\b/i, /related[- ]tests/i], ['tier 2 (import graph)', /tier 2\b/i, /import graph/i], ['tier 3 (package or module)', /tier 3\b/i, /package|module/i], ['tier 4 (full suite)', /tier 4\b/i, /full suite/i]];
+const ESCALATION_TRIGGERS = [['config', /config/i], ['lockfile', /lockfile/i], ['fixtures', /fixtures/i], ['conftest', /conftest/i], ['snapshot', /snapshot/i], ['migration', /migration/i], ['generated code', /generated code/i], ['reflection or DI', /reflection|\bDI\b/], ['wide utilities', /wide utilit/i]];
+const PER_STACK_NOTES = [['jest --listTests --findRelatedTests', /--listTests --findRelatedTests/], ['vitest related --run', /vitest related --run/], ['go list -deps -test', /go list -deps -test/], ['pytest-picked is not related-test selection', /pytest-picked[^.\n]*not/i], ['testmon cold start', /testmon[^.\n]*cold/i]];
+
+/** Tiers of §3 that are missing, out of order, or do not name what they select. */
+function tierProblems(tiered) {
+  const starts = WATCH_TIERS.map(([, at]) => tiered.search(at));
+  return WATCH_TIERS.filter(([, , names], i) => {
+    const end = starts.slice(i + 1).find((s) => s > starts[i]) ?? tiered.length;
+    return starts[i] < 0 || (i > 0 && starts[i] < starts[i - 1]) || !names.test(tiered.slice(starts[i], end));
+  }).map(([name]) => `tiers missing or out of order: ${name}`);
+}
+
+/** Missing elements of the regression-watch doc, and its word count when over the ceiling. */
+function regressionWatchProblems(text) {
+  const p = [];
+  for (const h of WATCH_HEADINGS) {
+    if (!new RegExp(`^##\\s+${h.replace('.', '\\.')}`, 'm').test(text)) p.push(`no "## ${h}" heading`);
+  }
+  const dispositions = section(text, /^##\s+1\.\s+Dispositions/);
+  for (const [form, re] of DISPOSITION_FORMS) {
+    if (!re.test(dispositions)) p.push(`no disposition ${form} in §1`);
+  }
+  if (!/not listed[^.\n]*keep/i.test(text)) p.push('no "a test not listed is keep" rule');
+  if (!/path > test name/.test(text)) p.push('no test identity "path > test name"');
+  const tiered = section(text, /^##\s+3\.\s+Tiered selection/);
+  p.push(...tierProblems(tiered));
+  if (!/grep[^.\n]*seed|seed[^.\n]*grep/i.test(tiered)) p.push('grep is not limited to a seed');
+  for (const [name, re] of ESCALATION_TRIGGERS) {
+    if (!re.test(tiered)) p.push(`escalation trigger missing: ${name}`);
+  }
+  if (!/empty selection[^.\n]*unknown/i.test(text)) p.push('no empty-selection rule');
+  for (const [name, re] of PER_STACK_NOTES) {
+    if (!re.test(text)) p.push(`per-stack note missing: ${name}`);
+  }
+  const words = text.split(/\s+/).filter(Boolean).length;
+  if (words > WATCH_DOC_MAX_WORDS) p.push(`words ${words} > ${WATCH_DOC_MAX_WORDS}`);
+  return p;
+}
+
+const watchDoc = () => (fs.existsSync(path.join(PLUGIN_ROOT, WATCH_DOC)) ? read(WATCH_DOC) : '');
+
+test('regression-watch.md content and word ceiling (REQ-001 S1, S3)', () => {
+  assert.deepEqual(regressionWatchProblems(watchDoc()), []);
+});
+
+test('negative: a regression-watch doc missing an element or over the word ceiling is flagged (REQ-001 S2, S3)', () => {
+  const complete = [
+    '# Regression watch', '', '## 0. Who reads what', '', '## 1. Dispositions', '',
+    '- keep', '- update(REQ-x)', '- remove(REQ-x)', '- create(REQ-x)', '',
+    'A test not listed is keep. Test identity: `path > test name`.', '',
+    '## 2. Test inventory', '', '## 3. Tiered selection', '',
+    '- tier 1: the runner\'s related tests', '- tier 2: the import graph; grep is only its seed', '- tier 3: the package', '- tier 4: the full suite', '',
+    'Escalate on config, lockfile, fixtures, conftest, snapshots, migrations, generated code, reflection or DI, very wide utilities.',
+    'An empty selection is unknown, not safe.', '',
+    'Notes: jest --listTests --findRelatedTests; vitest related --run; go list -deps -test; pytest-picked is not related tests; testmon needs a cold run.', '',
+    '## 4. Running the watch', '', '## 5. Checking the test diff', '',
+  ].join('\n');
+  assert.deepEqual(regressionWatchProblems(complete), []);
+  assert.deepEqual(regressionWatchProblems(complete.replace('- update(REQ-x)\n', '')), ['no disposition update(REQ-x) in §1']);
+  assert.deepEqual(regressionWatchProblems(complete.replace('- tier 2: the import graph; grep is only its seed\n', '- grep is only a seed\n')), ['tiers missing or out of order: tier 2 (import graph)']);
+  assert.deepEqual(regressionWatchProblems(complete.replace('An empty selection is unknown, not safe.\n', '')), ['no empty-selection rule']);
+  assert.deepEqual(regressionWatchProblems(complete.replace(' conftest,', '')), ['escalation trigger missing: conftest']);
+  const padded = `${complete}${'word '.repeat(700)}`;
+  const words = padded.split(/\s+/).filter(Boolean).length;
+  assert.deepEqual(regressionWatchProblems(padded), [`words ${words} > ${WATCH_DOC_MAX_WORDS}`]);
+});
+
+const WATCH_REF = '${CLAUDE_PLUGIN_ROOT}/skills/_shared/regression-watch.md';
+const WATCH_READERS = ['agents/explorer.md', 'agents/specifier.md','agents/planner.md', 'agents/implementer.md', 'agents/verifier.md'];
+
+/** Files whose text does not point at regression-watch.md. */
+function missingWatchRef(files, readFile) {
+  return files.filter((f) => !readFile(f).includes(WATCH_REF));
+}
+
+test('agents that use the dispositions carry the regression-watch.md READ_REF (REQ-002 S1)', () => {
+  assert.deepEqual(missingWatchRef(WATCH_READERS, read), []);
+});
+
+test('negative: a verifier copy without the regression-watch.md READ_REF is flagged (REQ-002 S3)', () => {
+  assert.deepEqual(missingWatchRef(['agents/verifier.md'], () => '# Verifier\n'), ['agents/verifier.md']);
+});
+
+// "empty selection" and --findRelatedTests are not markers: planner and implementer must say the first, initializer.md carries the second.
+const WATCH_TIER_SEQUENCE = /tier 1\b[\s\S]{0,400}tier 2\b[\s\S]{0,400}tier 3\b[\s\S]{0,400}tier 4\b/i;
+const WATCH_MARKERS = [/conftest/i, /lockfile/i, /go list -deps/, /pytest-picked/, /testmon/i, /--listTests/, WATCH_TIER_SEQUENCE];
+
+/** Runtime md files (other than regression-watch.md) that repeat its tier list or escalation triggers. */
+function watchDuplicates(files, readFile) {
+  return files.filter((f) => f !== WATCH_DOC).flatMap((f) => {
+    const t = readFile(f);
+    return WATCH_MARKERS.filter((re) => re.test(t)).map((re) => `${f}: ${re}`);
+  });
+}
+
+test('tier definitions and escalation triggers live only in regression-watch.md (REQ-002 S1)', () => {
+  assert.deepEqual(watchDuplicates(listRuntimeMd(), read), []);
+});
+
+test('negative: a planner copy that inlines the four tiers or the escalation triggers is flagged (REQ-002 S2)', () => {
+  const pointer = `# Planner\nPick the watch tier per \`${WATCH_REF}\` §3.\n`;
+  const inlined = `${pointer}Use tier 1 related tests, tier 2 import graph, tier 3 package, tier 4 full suite; escalate on conftest.\n`;
+  assert.deepEqual(watchDuplicates(['agents/planner.md'], () => pointer), []);
+  assert.deepEqual(watchDuplicates(['agents/planner.md'], () => inlined), ['agents/planner.md: /conftest/i', `agents/planner.md: ${WATCH_TIER_SEQUENCE}`]);
 });
