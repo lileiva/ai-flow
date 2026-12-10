@@ -87,19 +87,23 @@ func TestWorkflowNames(workflows []Workflow) map[string]bool {
 	return names
 }
 
-// WaitsForCISuccess reports whether job only runs after a successful run of
-// one of the ciNames workflows, which triggered wf through `workflow_run`.
-func WaitsForCISuccess(wf Workflow, job Job, ciNames map[string]bool) bool {
+// RunsAfterCI reports whether only a completed run of one of the ciNames
+// workflows starts wf, through `workflow_run`, whatever that run concluded.
+func RunsAfterCI(wf Workflow, ciNames map[string]bool) bool {
 	if slices.Contains(wf.On.Events, "push") {
 		return false
 	}
 	if !slices.ContainsFunc(wf.On.WorkflowRun.Workflows, func(name string) bool { return ciNames[name] }) {
 		return false
 	}
-	if types := wf.On.WorkflowRun.Types; types != nil && !slices.Contains(types, "completed") {
-		return false
-	}
-	return slices.ContainsFunc(append([]Job{job}, Ancestors(wf, job)...), func(j Job) bool {
+	types := wf.On.WorkflowRun.Types
+	return types == nil || slices.Contains(types, "completed")
+}
+
+// WaitsForCISuccess reports whether job only runs after a successful run of
+// one of the ciNames workflows, which triggered wf through `workflow_run`.
+func WaitsForCISuccess(wf Workflow, job Job, ciNames map[string]bool) bool {
+	return RunsAfterCI(wf, ciNames) && slices.ContainsFunc(append([]Job{job}, Ancestors(wf, job)...), func(j Job) bool {
 		return ciSuccessRE.MatchString(j.If)
 	})
 }
