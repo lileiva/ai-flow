@@ -1,9 +1,13 @@
 package packs_test
 
 import (
+	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
+	"testing/fstest"
 
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/packs"
 )
@@ -50,4 +54,115 @@ func TestDetectGithubActions(t *testing.T) {
 			}
 		})
 	}
+}
+
+func packDetecting(t *testing.T, detect string) packs.Pack {
+	t.Helper()
+	var d packs.Detect
+	if err := json.Unmarshal([]byte(detect), &d); err != nil {
+		t.Fatalf("detect %s: %v", detect, err)
+	}
+	return packs.Pack{Name: "demo", Detect: d}
+}
+
+func assertDetected(t *testing.T, detect string, repo fstest.MapFS, want bool) {
+	t.Helper()
+	if got := packDetecting(t, detect).Detected(repo); got != want {
+		t.Errorf("detect %s on %v = %v, want %v", detect, slices.Sorted(maps.Keys(repo)), got, want)
+	}
+}
+
+func files(names ...string) fstest.MapFS {
+	repo := fstest.MapFS{}
+	for _, n := range names {
+		repo[n] = &fstest.MapFile{Data: []byte("x")}
+	}
+	return repo
+}
+
+func TestDetectAlways(t *testing.T) {
+	assertDetected(t, `{"always":true}`, files(), true)
+}
+
+func TestDetectAllRequiresEvery(t *testing.T) {
+	const detect = `{"all":[{"exists":"a.json"},{"exists":"b.json"}]}`
+	assertDetected(t, detect, files("a.json", "b.json"), true)
+	assertDetected(t, detect, files("a.json"), false)
+	assertDetected(t, detect, files("b.json"), false)
+}
+
+func TestDetectAnyRequiresOne(t *testing.T) {
+	const detect = `{"any":[{"exists":"a.json"},{"exists":"b.json"}]}`
+	assertDetected(t, detect, files("b.json"), true)
+	assertDetected(t, detect, files("a.json", "b.json"), true)
+	assertDetected(t, detect, files("c.json"), false)
+}
+
+const typescriptNodeDetect = `{
+	"all": [{"exists": "package.json"}],
+	"any": [
+		{"exists": "tsconfig.json"},
+		{"exists": "tsconfig.base.json"},
+		{"jsonHas": {"file": "package.json", "anyOf": ["dependencies.typescript", "devDependencies.typescript"]}}
+	]
+}`
+
+func withFile(repo fstest.MapFS, name, content string) fstest.MapFS {
+	repo[name] = &fstest.MapFile{Data: []byte(content)}
+	return repo
+}
+
+func TestDetectAllAndAnyCombined(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		repo fstest.MapFS
+		want bool
+	}{
+		{"package.json and tsconfig.json", files("package.json", "tsconfig.json"), true},
+		{"package.json and tsconfig.base.json", files("package.json", "tsconfig.base.json"), true},
+		{"package.json with typescript dependency", withFile(files(), "package.json", `{"dependencies":{"typescript":"^5"}}`), true},
+		{"tsconfig.json without package.json", files("tsconfig.json"), false},
+		{"package.json without any typescript marker", withFile(files(), "package.json", `{"dependencies":{"react":"^19"}}`), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assertDetected(t, typescriptNodeDetect, tc.repo, tc.want)
+		})
+	}
+}
+
+func TestDetectJSONHasDevDependency(t *testing.T) {
+	const detect = `{"any":[{"jsonHas":{"file":"package.json","anyOf":["dependencies.typescript","devDependencies.typescript"]}}]}`
+	assertDetected(t, detect, withFile(files(), "package.json", `{"devDependencies":{"typescript":"^5"}}`), true)
+}
+
+const typescriptDependencyDetect = `{"any":[{"jsonHas":{"file":"package.json","anyOf":["devDependencies.typescript"]}}]}`
+
+func TestDetectJSONHasMissingFileFalse(t *testing.T) {
+	assertDetected(t, typescriptDependencyDetect, files("tsconfig.json"), false)
+}
+
+func TestDetectJSONHasInvalidJSONFalse(t *testing.T) {
+	for _, content := range []string{`{"devDependencies":`, `devDependencies: {typescript: x}`, `{} {}`} {
+		assertDetected(t, typescriptDependencyDetect, withFile(files(), "package.json", content), false)
+	}
+}
+
+func TestDetectJSONHasKeyMissingFalse(t *testing.T) {
+	assertDetected(t, typescriptDependencyDetect, withFile(files(), "package.json", `{"devDependencies":{"jest":"^29"}}`), false)
+	assertDetected(t, typescriptDependencyDetect, withFile(files(), "package.json", `{"devDependencies":"typescript"}`), false)
+}
+
+func TestDetectEmptyWorkflowsDirNotDetected(t *testing.T) {
+	gha := embeddedPack(t, "github-actions")
+	repo := os.DirFS(repoWith(t, ".github/workflows/.keep"))
+	if gha.Detected(repo) {
+		t.Error("github-actions detected with only .github/workflows/.keep, want not detected")
+	}
+}
+
+func TestDetectGlobNoDoubleStar(t *testing.T) {
+	const detect = `{"any":[{"exists":"**/x.yml"}]}`
+	assertDetected(t, detect, files("a/b/x.yml"), false)
+	assertDetected(t, detect, files("x.yml"), false)
+	assertDetected(t, detect, files("a/x.yml"), true)
 }
