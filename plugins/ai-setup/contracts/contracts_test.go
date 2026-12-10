@@ -418,3 +418,14 @@ func TestConfigBaselineOutsideRepoInvalid(t *testing.T) {
 	mustRejectMutation(t, contracts.ConfigV1, validConfig,
 		[2]string{`".ai-setup/baseline.json"`, `"../baseline.json"`})
 }
+
+func TestCheckManifestTimeoutBounds(t *testing.T) {
+	base := readFile(t, tracerCheck)
+	withTimeout := func(seconds string) string {
+		return strings.Replace(base, `"weight": 1`, `"weight": 1, "timeoutSeconds": `+seconds, 1)
+	}
+	mustValid(t, contracts.CheckManifestV1, withTimeout("1"))
+	mustValid(t, contracts.CheckManifestV1, withTimeout("600"))
+	mustRejectMutation(t, contracts.CheckManifestV1, withTimeout("1"), [2]string{`"timeoutSeconds": 1`, `"timeoutSeconds": 0`})
+	mustRejectMutation(t, contracts.CheckManifestV1, withTimeout("600"), [2]string{`"timeoutSeconds": 600`, `"timeoutSeconds": 601`})
+}

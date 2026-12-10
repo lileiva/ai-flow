@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "slow/hang",
+  "title": "Hangs past its timeout",
+  "description": "Sleeps longer than timeoutSeconds allows.",
+  "layer": "ci",
+  "run": ["sh", "check.sh"],
+  "timeoutSeconds": 1
+}

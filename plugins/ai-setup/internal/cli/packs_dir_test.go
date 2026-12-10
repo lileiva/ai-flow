@@ -152,3 +152,14 @@ func TestAuditContinuesAfterBrokenCheck(t *testing.T) {
 	assertCheckStatus(t, report, "broken/garbage", "error")
 	assertCheckStatus(t, report, "broken/valid", "pass")
 }
+
+func TestAuditAppliesManifestTimeout(t *testing.T) {
+	report := auditToFile(t, t.TempDir(), "--packs-dir", absPath(t, "testdata/slow-packs"))
+
+	assertCheckStatus(t, report, "slow/hang", "error")
+	for _, c := range report.Checks {
+		if c.ID == "slow/hang" && !strings.Contains(c.Summary, "timeout after 1s") {
+			t.Errorf("summary = %q, want it to contain %q", c.Summary, "timeout after 1s")
+		}
+	}
+}

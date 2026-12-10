@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/model"
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/packs"
@@ -97,4 +98,26 @@ func TestLoadRejectsMissingCheckManifest(t *testing.T) {
 func TestLoadRejectsCheckIDNotMatchingDir(t *testing.T) {
 	otherID := strings.Replace(validCheck, `"id":"demo/c"`, `"id":"demo/other"`, 1)
 	assertLoadError(t, manifests(validPack, otherID), `"demo/other"`)
+}
+
+func TestLoadReadsCheckTimeout(t *testing.T) {
+	cases := []struct {
+		name  string
+		check string
+		want  time.Duration
+	}{
+		{"absent leaves the runner default", validCheck, 0},
+		{"timeoutSeconds", strings.Replace(validCheck, `"layer":"ci"`, `"layer":"ci","timeoutSeconds":90`, 1), 90 * time.Second},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := packs.Load(manifests(validPack, c.check))
+			if err != nil {
+				t.Fatalf("Load() error = %v", err)
+			}
+			if timeout := findPack(t, got, "demo").Checks[0].Timeout; timeout != c.want {
+				t.Errorf("Timeout = %v, want %v", timeout, c.want)
+			}
+		})
+	}
 }

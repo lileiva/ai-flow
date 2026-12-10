@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/model"
 )
@@ -25,8 +26,8 @@ const maxStdout = 1 << 20
 
 // Spec describes one check run. Repo is the absolute path of the audited
 // repository, Self the path of the ai-setup binary that replaces a leading
-// "ai-setup" in Argv, and Options the JSON object handed to the check
-// (empty means {}).
+// "ai-setup" in Argv, Options the JSON object handed to the check (empty
+// means {}) and Timeout how long the check may run (zero means 60s).
 type Spec struct {
 	CheckID string
 	Argv    []string
@@ -34,6 +35,7 @@ type Spec struct {
 	Self    string
 	Offline bool
 	Options json.RawMessage
+	Timeout time.Duration
 }
 
 // RunOne runs one check and returns its result. A check that cannot start,
@@ -64,8 +66,21 @@ func (s Spec) command() string {
 	return s.Argv[0]
 }
 
+// defaultTimeout bounds a check whose manifest sets no timeoutSeconds.
+const defaultTimeout = 60 * time.Second
+
+func (s Spec) timeout() time.Duration {
+	if s.Timeout == 0 {
+		return defaultTimeout
+	}
+	return s.Timeout
+}
+
 func execute(ctx context.Context, s Spec) ([]byte, *runFailure) {
+	ctx, cancel := context.WithTimeout(ctx, s.timeout())
+	defer cancel()
 	cmd := exec.CommandContext(ctx, s.command(), s.Argv[1:]...)
+	killGroupOnCancel(cmd)
 	cmd.Dir = s.Repo
 	cmd.Env = checkEnv(s)
 	stdout := &cappedBuffer{limit: maxStdout}
@@ -75,6 +90,8 @@ func execute(ctx context.Context, s Spec) ([]byte, *runFailure) {
 	err := cmd.Run()
 	var exit *exec.ExitError
 	switch {
+	case err != nil && ctx.Err() != nil:
+		return nil, &runFailure{summary: "timeout after " + s.timeout().String(), detail: stderr.String()}
 	case errors.As(err, &exit):
 		return nil, &runFailure{summary: "check failed: " + exit.Error(), detail: stderr.String()}
 	case err != nil:

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "name": "slow",
+  "version": "0.1.0",
+  "description": "Pack with a check that outlives its manifest timeout.",
+  "detect": { "always": true },
+  "checks": ["hang"],
+  "recipes": []
+}

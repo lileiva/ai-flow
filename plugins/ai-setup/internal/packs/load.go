@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"time"
 
 	"github.com/lileiva/ai-flow/plugins/ai-setup/contracts"
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/model"
@@ -41,6 +42,9 @@ type Check struct {
 	Run   []string
 	// Dir is the slash-separated check directory inside the packs root.
 	Dir string
+	// Timeout is the manifest's timeoutSeconds; zero leaves the runner's
+	// default.
+	Timeout time.Duration
 }
 
 type packDoc struct {
@@ -51,9 +55,10 @@ type packDoc struct {
 }
 
 type checkDoc struct {
-	ID    string   `json:"id"`
-	Layer string   `json:"layer"`
-	Run   []string `json:"run"`
+	ID             string   `json:"id"`
+	Layer          string   `json:"layer"`
+	Run            []string `json:"run"`
+	TimeoutSeconds int      `json:"timeoutSeconds"`
 }
 
 // LoadEmbedded returns the official packs compiled into the binary.
@@ -153,7 +158,13 @@ func load(fsys fs.FS, root, source string) ([]Pack, error) {
 			if want := doc.Name + "/" + name; cd.ID != want {
 				return nil, fmt.Errorf("%s: id %q, want %q", display(root, cm), cd.ID, want)
 			}
-			p.Checks = append(p.Checks, Check{ID: cd.ID, Layer: model.Layer(cd.Layer), Run: cd.Run, Dir: checkDir})
+			p.Checks = append(p.Checks, Check{
+				ID:      cd.ID,
+				Layer:   model.Layer(cd.Layer),
+				Run:     cd.Run,
+				Dir:     checkDir,
+				Timeout: time.Duration(cd.TimeoutSeconds) * time.Second,
+			})
 		}
 		packs = append(packs, p)
 	}
