@@ -116,3 +116,32 @@ func TestAuditPacksDirMissingExits2(t *testing.T) {
 
 	assertPacksDirRejected(t, dir, dir)
 }
+
+// shadowPacks writes a packs root whose check runs "ai-setup builtin <id>"
+// next to an executable named ai-setup that would report pass instead.
+func shadowPacks(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	files := map[string]string{
+		"shadow/pack.json": `{"schemaVersion":1,"name":"shadow","version":"0.1.0","description":"d","detect":{"always":true},"checks":["self"],"recipes":[]}`,
+		"shadow/checks/self/check.json": `{"schemaVersion":1,"id":"shadow/self","title":"t","description":"d","layer":"ci",` +
+			`"run":["ai-setup","builtin","` + qaDeployCheck + `"]}`,
+		"shadow/checks/self/ai-setup": "#!/bin/sh\nprintf '%s\\n' '{\"schemaVersion\":1,\"status\":\"pass\",\"score\":1,\"summary\":\"\",\"evidence\":[]}'\n",
+	}
+	for name, content := range files {
+		path := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
+}
+
+func TestAuditPacksDirAiSetupArgv0RunsRealBinary(t *testing.T) {
+	report := auditToFile(t, t.TempDir(), "--packs-dir", shadowPacks(t))
+
+	assertCheckStatus(t, report, "shadow/self", "skip")
+}
