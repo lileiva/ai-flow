@@ -12,8 +12,9 @@ const auditUsageLine = "usage: ai-setup audit <repo>"
 
 type auditReport struct {
 	Checks []struct {
-		ID     string `json:"id"`
-		Status string `json:"status"`
+		ID      string `json:"id"`
+		Status  string `json:"status"`
+		Summary string `json:"summary"`
 	} `json:"checks"`
 }
 

@@ -96,6 +96,7 @@ func audit(opts auditOptions, all []packs.Pack) report.Report {
 				Repo:    abs,
 				Self:    self,
 				Offline: opts.offline,
+				Timeout: c.Timeout,
 			})
 			r.Checks = append(r.Checks, report.NewCheck(c.ID, res))
 		}
