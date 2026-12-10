@@ -338,6 +338,13 @@ export function gradeTdd(events) {
   return { applicable: true, pass, ratio, reason: pass ? 'test-first with red before green' : reasons[0], impl_changes: changes, probes, comment_only: commentOnly, env_errors: envErrors };
 }
 
+/** Implementer instance ids (main thread excluded), unique, in order of first call. */
+export function implementerInstances(calls, isImplementer) {
+  const ids = [];
+  for (const c of calls) if (c.instance !== 'main' && isImplementer(c.agent) && !ids.includes(c.instance)) ids.push(c.instance);
+  return ids;
+}
+
 /**
  * tdd_instance (REQ-013 S1, REQ-009 S5): the TDD rule applied to each implementer instance's own event stream.
  * An instance is one implementer launch (calls sharing a parent_tool_use_id whose agent type is `implementer`),
@@ -346,10 +353,8 @@ export function gradeTdd(events) {
  * counts implementer instances and pass counts those that passed.
  */
 export function gradeInstances(calls, cwd, isImplementer) {
-  const ids = [];
-  for (const c of calls) if (c.instance !== 'main' && isImplementer(c.agent) && !ids.includes(c.instance)) ids.push(c.instance);
   const events = tddEvents(calls, cwd);
-  const by_index = ids.map((instance, k) => {
+  const by_index = implementerInstances(calls, isImplementer).map((instance, k) => {
     const g = gradeTdd(events.filter((e) => e.instance === instance));
     return { i: k + 1, instance, pass: g.applicable ? g.pass : null, reason: g.reason };
   });
