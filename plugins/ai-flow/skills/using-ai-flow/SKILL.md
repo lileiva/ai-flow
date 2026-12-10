@@ -97,7 +97,7 @@ Launch each phase agent with the Agent tool:
 2. **Model and effort** chosen per Routing (omit `model` to inherit the session model), and a short **description** such as "{phase}: {change-name}".
 3. **Project and change:** the engram `project` name and the change name.
 4. **Artifacts to read** (agent does two-step recovery): propose: explore; spec: proposal, explore (optional); design: proposal; plan: spec, design, explore (optional); apply: plan, spec, design; verify: all but archive-report; archive: all; debug: failure evidence, apply-progress.
-5. **Shared protocols:** `_shared/tdd-protocol.md` in the ai-flow plugin's skills directory, for apply and debug.
+5. **Shared protocols:** `_shared/tdd-protocol.md` in the ai-flow plugin's skills directory, for debug; the implementer opens it on demand from its TDD core card.
 6. **Save and return:** "Save your output to engram with topic key `flow/{change-name}/{artifact-type}`" and "Return the envelope from persistence-contract.md".
 
 After each launch, append `{phase, task?, model, effort, reason}` to state `routing_log`; model is "inherit" when omitted, and reason is "default" or the trigger.
