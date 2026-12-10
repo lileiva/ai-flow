@@ -3,40 +3,132 @@ package cli
 import (
 	"context"
 	"flag"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/jsonx"
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/packs"
+	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/repofs"
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/report"
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/runner"
 )
 
+const auditUsage = "usage: ai-setup audit <repo> [--offline] [--json <file|->] [--check <id>]..."
+
+type auditOptions struct {
+	repo    string
+	offline bool
+	jsonOut string
+	only    checkFilter
+}
+
 func runAudit(args []string, stdout, stderr io.Writer) int {
-	repo := args[0]
+	opts, ok := parseAudit(args, stderr)
+	if !ok {
+		return exitUsage
+	}
+	r := audit(opts)
+	if err := writeOutput(opts.jsonOut, jsonx.Marshal(r), stdout); err != nil {
+		fmt.Fprintf(stderr, "ai-setup: writing report: %v\n", err)
+		return exitUsage
+	}
+	return 0
+}
+
+// parseAudit reads `<repo> [flags]`; on a usage error it reports to stderr
+// and returns false.
+func parseAudit(args []string, stderr io.Writer) (auditOptions, bool) {
+	opts := auditOptions{only: checkFilter{}}
 	fs := flag.NewFlagSet("audit", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	offline := fs.Bool("offline", false, "run only checks that need no network")
-	jsonOut := fs.String("json", "-", "write the JSON report to `file` (- for stdout)")
-	_ = fs.Parse(args[1:])
+	fs.Usage = func() {
+		fmt.Fprintln(stderr, auditUsage)
+		fs.PrintDefaults()
+	}
+	fs.BoolVar(&opts.offline, "offline", false, "run only checks that need no network")
+	fs.StringVar(&opts.jsonOut, "json", stdoutPath, "write the JSON report to `file` (- for stdout)")
+	fs.Var(opts.only, "check", "run only the check with this `id` (repeatable)")
+	if len(args) == 0 {
+		fs.Usage()
+		return opts, false
+	}
+	opts.repo = args[0]
+	if err := fs.Parse(args[1:]); err != nil {
+		return opts, false
+	}
+	if fs.NArg() > 0 {
+		fmt.Fprintf(stderr, "ai-setup: unexpected argument %q\n", fs.Arg(0))
+		fs.Usage()
+		return opts, false
+	}
+	return opts, true
+}
 
-	abs, _ := filepath.Abs(repo)
+func audit(opts auditOptions) report.Report {
+	// Abs fails only when the working directory has been removed, which
+	// leaves nothing to audit.
+	abs, _ := filepath.Abs(opts.repo)
+	// Without a resolvable own path, checks that run "ai-setup" fail to
+	// start and are reported as errors.
 	self, _ := os.Executable()
+	// The embedded manifests are fixed at build time and validated by the
+	// packs tests, so loading them cannot fail at run time.
 	all, _ := packs.LoadEmbedded()
+	repoFS := repofs.Open(abs)
 	r := report.New()
 	for _, p := range all {
+		if !p.Detected(repoFS) {
+			continue
+		}
 		for _, c := range p.Checks {
+			if !opts.only.allows(c.ID) {
+				continue
+			}
 			res := runner.RunOne(context.Background(), runner.Spec{
 				CheckID: c.ID,
 				Argv:    c.Run,
 				Repo:    abs,
 				Self:    self,
-				Offline: *offline,
+				Offline: opts.offline,
 			})
 			r.Checks = append(r.Checks, report.NewCheck(c.ID, res))
 		}
 	}
-	_ = os.WriteFile(*jsonOut, jsonx.Marshal(r), 0o644)
-	return 0
+	return r
+}
+
+// stdoutPath as an output path means standard output.
+const stdoutPath = "-"
+
+func writeOutput(path string, data []byte, stdout io.Writer) error {
+	if path == stdoutPath {
+		// A failed write to stdout has nowhere better to be reported.
+		_, _ = stdout.Write(data)
+		return nil
+	}
+	tmp := filepath.Join(filepath.Dir(path), fmt.Sprintf(".%s.%d.tmp", filepath.Base(path), os.Getpid()))
+	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return nil
+}
+
+// checkFilter is the set of --check ids; empty means every check runs.
+type checkFilter map[string]bool
+
+func (f checkFilter) String() string { return "" }
+
+func (f checkFilter) Set(id string) error {
+	f[id] = true
+	return nil
+}
+
+func (f checkFilter) allows(id string) bool {
+	return len(f) == 0 || f[id]
 }

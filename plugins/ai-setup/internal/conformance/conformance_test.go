@@ -43,7 +43,6 @@ type evidence struct {
 }
 
 func TestConformance(t *testing.T) {
-	t.Skip("tracer en progreso: quitar en 0.16")
 	cases, err := conformance.Cases(officialPacks)
 	if err != nil {
 		t.Fatalf("Cases(%s) error = %v, want nil", officialPacks, err)
