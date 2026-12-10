@@ -71,3 +71,32 @@ func runsTests(job Job) bool {
 		return testRE.MatchString(step.Run)
 	})
 }
+
+// TestWorkflowNames returns the `name` of the workflows that have a job
+// running tests, the names a `workflow_run` trigger refers to.
+func TestWorkflowNames(workflows []Workflow) map[string]bool {
+	names := map[string]bool{}
+	for _, wf := range workflows {
+		if slices.ContainsFunc(wf.Jobs, runsTests) {
+			names[wf.Name] = true
+		}
+	}
+	return names
+}
+
+// WaitsForCISuccess reports whether job only runs after a successful run of
+// one of the ciNames workflows, which triggered wf through `workflow_run`.
+func WaitsForCISuccess(wf Workflow, job Job, ciNames map[string]bool) bool {
+	if slices.Contains(wf.On.Events, "push") {
+		return false
+	}
+	if !slices.ContainsFunc(wf.On.WorkflowRun.Workflows, func(name string) bool { return ciNames[name] }) {
+		return false
+	}
+	if types := wf.On.WorkflowRun.Types; types != nil && !slices.Contains(types, "completed") {
+		return false
+	}
+	return slices.ContainsFunc(append([]Job{job}, Ancestors(wf, job)...), func(j Job) bool {
+		return ciSuccessRE.MatchString(j.If)
+	})
+}

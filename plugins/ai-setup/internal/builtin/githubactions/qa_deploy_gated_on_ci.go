@@ -18,10 +18,10 @@ func QADeployGatedOnCI(fsys fs.FS, _ model.Options) model.Result {
 	if err != nil {
 		return model.Error(err.Error())
 	}
-	testWorkflows := gha.TestWorkflows(workflows)
+	ci := ciWorkflows{paths: gha.TestWorkflows(workflows), names: gha.TestWorkflowNames(workflows)}
 	var ungated []model.Evidence
 	for _, wf := range workflows {
-		if gha.IsDeploy(wf) && gha.IsQA(wf) && !gatedOnCI(wf, testWorkflows) {
+		if gha.IsDeploy(wf) && gha.IsQA(wf) && !gatedOnCI(wf, ci) {
 			ungated = append(ungated, model.Evidence{
 				Path:    wf.Path,
 				Line:    wf.OnLine,
@@ -39,10 +39,18 @@ func QADeployGatedOnCI(fsys fs.FS, _ model.Options) model.Result {
 	return result
 }
 
-// gatedOnCI reports whether every deploy job of wf waits for a CI job.
-func gatedOnCI(wf gha.Workflow, testWorkflows map[string]bool) bool {
+// ciWorkflows identifies the workflows that run tests, by path for local
+// `uses` callees and by name for `workflow_run` triggers.
+type ciWorkflows struct {
+	paths map[string]bool
+	names map[string]bool
+}
+
+// gatedOnCI reports whether every deploy job of wf waits for a CI job or for
+// a successful CI run.
+func gatedOnCI(wf gha.Workflow, ci ciWorkflows) bool {
 	for _, job := range gha.DeployJobs(wf) {
-		if !gha.NeedsCI(wf, job, testWorkflows) {
+		if !gha.NeedsCI(wf, job, ci.paths) && !gha.WaitsForCISuccess(wf, job, ci.names) {
 			return false
 		}
 	}
