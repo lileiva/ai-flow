@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "bad-check/x",
+  "title": "Fixture check",
+  "description": "Conformance tree fixture.",
+  "layer": "foo",
+  "run": ["sh", "check.sh"]
+}
