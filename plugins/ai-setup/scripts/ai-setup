@@ -1,4 +1,11 @@
 #!/bin/sh
+# Runs the ai-setup binary. AI_SETUP_BIN, when set, names the binary to run
+# directly, with no download and no checksum lookup.
 set -eu
 
-exec "$AI_SETUP_BIN" "$@"
+if [ -n "${AI_SETUP_BIN:-}" ]; then
+	exec "$AI_SETUP_BIN" "$@"
+fi
+
+echo "ai-setup: no release yet; set AI_SETUP_BIN to an ai-setup binary" >&2
+exit 1
