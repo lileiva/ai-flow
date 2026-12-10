@@ -507,3 +507,24 @@ test('guideReads ignores a debugger instance that reads the guide (REQ-008 S3)',
   ];
   assert.equal(guideReads(calls, isImplementerAgent), 0);
 });
+
+const readsGuideThenRuns = [
+  call('ag', 'r1', 'Read', { file_path: '/tmp/cache/ai-flow/skills/_shared/tdd-protocol.md' }, 'x'),
+  call('ag', 'b1', 'Bash', { command: 'npx vitest run' }, RED),
+];
+const analyzeImpl = (lines) => analyzeTrace(impl(lines).map((l) => JSON.stringify(l)).join('\n') + '\n');
+
+test('analyzeTrace reports guide_reads 1 for an implementer that Reads the TDD guide (REQ-008 S2)', () => {
+  assert.equal(analyzeImpl(readsGuideThenRuns).guide_reads, 1);
+});
+
+test('applyCapture drops guide_reads when capture failed or a writing agent is missing (REQ-008 S4)', async () => {
+  const { applyCapture } = await import('../analyze.mjs');
+  const analysis = { ...analyzeImpl(readsGuideThenRuns), guide_reads: 1 };
+  const failed = applyCapture(analysis, { status: 'failed', reason: 'x', missing: [] });
+  assert.ok(!('guide_reads' in failed), 'failed capture drops guide_reads');
+  const noImplementer = applyCapture(analysis, { status: 'partial', reason: 'x', missing: [{ agent: 'ai-flow:implementer' }] });
+  assert.ok(!('guide_reads' in noImplementer), 'missing implementer drops guide_reads');
+  const noArchivist = applyCapture(analysis, { status: 'partial', reason: 'x', missing: [{ agent: 'ai-flow:archivist' }] });
+  assert.equal(noArchivist.guide_reads, 1);
+});

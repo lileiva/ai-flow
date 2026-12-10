@@ -250,3 +250,13 @@ test('run metrics validate with and without guide_reads; -1 and "2" are rejected
     assert.ok(paths(validate(RUN_SCHEMA, { ...realRunMetrics(), guide_reads: bad })).includes('$.guide_reads'), `schema types $.guide_reads (${JSON.stringify(bad)})`);
   }
 });
+
+test('assembleRunMetrics carries guide_reads from the analysis and omits it when absent (REQ-008 S4)', () => {
+  const caseName = 'a-e2e-bugfix-slugify';
+  const { guide_reads: _absent, ...analysis } = analyzeTrace(REAL, { caseName });
+  const m = assembleRunMetrics({ caseName, index: 0, run: CLI_RUN, analysis: { ...analysis, guide_reads: 2 }, outcome: OUTCOME });
+  assert.equal(m.guide_reads, 2);
+  assert.deepEqual(validate(RUN_SCHEMA, m), []);
+  const without = assembleRunMetrics({ caseName, index: 0, run: CLI_RUN, analysis, outcome: OUTCOME });
+  assert.ok(!('guide_reads' in without), 'no guide_reads key when the analysis has none');
+});

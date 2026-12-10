@@ -4,7 +4,8 @@
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { agentTranscriptTokens, attributionIndex, parseTrace, perPhase, runTokens, toolCalls, traceUnreliable } from './lib/trace.mjs';
-import { gradeInstances, gradeTdd, tddEvents } from './lib/tdd.mjs';import { gradePhases, phaseMode } from './lib/phases.mjs';
+import { gradeInstances, gradeTdd, guideReads, tddEvents } from './lib/tdd.mjs';
+import { gradePhases, phaseMode } from './lib/phases.mjs';
 import { gradeArtifacts } from './lib/artifacts.mjs';
 import { gradeToolUse } from './lib/tooluse.mjs';
 import { gradeRouting } from './lib/routing.mjs';
@@ -30,6 +31,7 @@ const ARTIFACT_OWNERS = new Set(['proposer', 'specifier', 'designer', 'planner']
  * graded only if every missing agent is a no-write agent, artifacts only if no artifact owner is missing (a computed
  * grade carries capture_note); tool_use is n/a "capture partial: missing <agents>". An intrinsically n/a artifacts
  * grade (a case that expects none) keeps its own reason. Every n/a grade gets na_cause 'capture' | 'intrinsic'.
+ * guide_reads is dropped whenever TDD is not graded: without the implementer transcripts it would undercount.
  */
 export function applyCapture(a, capture, config = loadConfig()) {
   const r = roles(config);
@@ -44,8 +46,9 @@ export function applyCapture(a, capture, config = loadConfig()) {
   const failed = capture.status === 'failed';
   const tddOk = !failed && missing.every((m) => r.isNoWrite(m));
   const artifactsOk = !failed && !missing.some((m) => ARTIFACT_OWNERS.has(m));
+  const { guide_reads: _unseen, ...withoutGuideReads } = out;
   return {
-    ...out,
+    ...(tddOk ? out : withoutGuideReads),
     tdd: tddOk ? (out.tdd.applicable ? note(out.tdd) : out.tdd) : naTdd,
     artifacts: out.artifacts.na_cause === 'intrinsic' ? out.artifacts : artifactsOk ? note(out.artifacts) : naArtifacts,
     tool_use: { ...a.tool_use, applicable: false, reason, na_cause: 'capture', ...('self_delegation' in a.tool_use ? { self_delegation: 'n/a' } : {}) },
@@ -66,7 +69,9 @@ export function analyzeTrace(text, { caseName, config = loadConfig(), sentinels 
   const calls = toolCalls(lines, idx);
   const unreliable = traceUnreliable(lines.length, parseErrors);
   const tokens = runTokens(lines, { unreliable });
-  return applyCapture({ tokens, ...perPhase(lines, idx, tokens.total, { unreliable }), tdd: gradeTdd(tddEvents(calls, cwd)), tdd_instance: gradeInstances(calls, cwd, (a) => roles().shortName(a) === 'implementer'),
+  const isImplementer = (a) => roles().shortName(a) === 'implementer';
+  return applyCapture({ tokens, ...perPhase(lines, idx, tokens.total, { unreliable }), tdd: gradeTdd(tddEvents(calls, cwd)), tdd_instance: gradeInstances(calls, cwd, isImplementer),
+    guide_reads: guideReads(calls, isImplementer),
     phases: gradePhases(lines, config, { cwd, mode: phaseMode(caseName) }), artifacts: gradeArtifacts(calls, caseName),
     tool_use: gradeToolUse(calls, config, { cwd, tree: merged.tree }), routing: gradeRouting(lines),
     session_start: sessionStart(lines), env: runEnv(lines, [text, ...(bundle?.agents ?? []).map((ag) => stringsOf(ag.lines))].join('\n'), calls, { sentinels }), parse_errors: parseErrors,
