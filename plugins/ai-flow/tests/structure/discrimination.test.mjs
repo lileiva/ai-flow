@@ -1,4 +1,4 @@
-// Discrimination audit (REQ-008 S1): every B2, B2b and 4.6 regression-watch check has a negative test that runs it on a seeded violation.
+// Discrimination audit (REQ-008 S1): every B2, B2b, 4.6 regression-watch and 4.7 TDD core card check has a negative test that runs it on a seeded violation.
 // Also: main is untouched by B2 (REQ-022 S2).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -145,6 +145,33 @@ test('every 4.6 regression-watch check has a declared negative test (REQ-021 S3)
   const reqs = new Set(Object.keys(WATCH_CHECKS).flatMap((id) => id.match(/REQ-\d{3}/g) ?? []));
   assert.deepEqual(WATCH_NEGATIVE_REQS.filter((r) => !reqs.has(r)), [], 'requirements with no entry in WATCH_CHECKS');
   assert.deepEqual(missingNegatives(WATCH_CHECKS, readPluginFile), []);
+});
+
+// ---- 4.7 TDD core card checks: check id -> [test file relative to the plugin root, negative test title] ----
+const CARD_47_CHECKS = {
+  '0.1 REQ-001 card heading': ['tests/structure/return-contract.test.mjs', 'negative: an implementer copy without the TDD core card heading is flagged (REQ-001 S6)'],
+  '0.1 REQ-001 card wrong-reason rule': ['tests/structure/return-contract.test.mjs', 'negative: a card copy without the wrong-reason rule is flagged (REQ-001 S5)'],
+  '0.1 REQ-001 card word limit 240': ['tests/structure/return-contract.test.mjs', 'negative: a card copy above 240 words is flagged (REQ-010 S3)'],
+  '0.1 REQ-001 card failing-test rule': ['tests/structure/return-contract.test.mjs', 'negative: a copy without the failing-test rule fails the card check'],
+  '0.1 REQ-002 card evidence format': ['tests/structure/return-contract.test.mjs', 'negative: a card copy without the evidence format line is flagged (REQ-002 S2)'],
+  '0.1 REQ-002 card guide trigger §11': ['tests/structure/return-contract.test.mjs', 'negative: a card copy whose guide pointer drops §11 is flagged (REQ-002 S4)'],
+  '0.1 REQ-003 restored up-front guide read': ['tests/structure/practices.test.mjs', 'negative: an implementer copy that restores the up-front TDD guide read is flagged (REQ-003 S2)'],
+  '0.1 REQ-004 guide §0 up-front line': ['tests/structure/practices.test.mjs', 'negative: a guide copy whose §0 restores the up-front read is flagged (REQ-004 S2)'],
+  '1.1 REQ-006 subsection below the card': ['tests/structure/practices.test.mjs', 'negative: a Confirm the plan step moved below the TDD core card is flagged (REQ-006 S2)'],
+  '1.1 REQ-006 missing card heading throws': ['tests/structure/practices.test.mjs', 'negative: implementerSubsection throws when the TDD core card heading is missing (REQ-006 S3)'],
+  '1.2 REQ-005 launch item 5 hands the guide to apply': ['tests/structure/single-source.test.mjs', 'negative: a launch template that hands the TDD guide to apply is flagged (REQ-005 S1)'],
+  '2.2 REQ-008 guide_reads ignores the debugger': ['evals/tooling/test/tdd.test.mjs', 'guideReads ignores a debugger instance that reads the guide (REQ-008 S3)'],
+  '2.3 REQ-008 guide_reads schema rejects -1 and "2"': ['evals/tooling/test/schema.test.mjs', 'run metrics validate with and without guide_reads; -1 and "2" are rejected (REQ-008 S4)'],
+  '4.2 REQ-007 4.7.0 entry cost figure and n=1 statement': ['tests/structure/changelog.test.mjs', 'negative: a 4.7.0 entry with a cost figure and no n=1 statement is flagged (REQ-007 S3)'],
+};
+
+// Requirements of tdd-core-card whose spec scenarios include a negative.
+const CARD_47_NEGATIVE_REQS = ['REQ-001', 'REQ-002', 'REQ-003', 'REQ-004', 'REQ-005', 'REQ-006', 'REQ-007', 'REQ-008'];
+
+test('every 4.7 TDD core card check has a declared negative test', () => {
+  const reqs = new Set(Object.keys(CARD_47_CHECKS).flatMap((id) => id.match(/REQ-\d{3}/g) ?? []));
+  assert.deepEqual(CARD_47_NEGATIVE_REQS.filter((r) => !reqs.has(r)), [], 'requirements with no entry in CARD_47_CHECKS');
+  assert.deepEqual(missingNegatives(CARD_47_CHECKS, readPluginFile), []);
 });
 
 // ---- main untouched (REQ-022 S2) ----
