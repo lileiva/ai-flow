@@ -19,9 +19,13 @@ func QADeployGatedOnCI(fsys fs.FS, _ model.Options) model.Result {
 		return model.Error(err.Error())
 	}
 	ci := ciWorkflows{paths: gha.TestWorkflows(workflows), names: gha.TestWorkflowNames(workflows)}
+	qaDeploys := qaDeployWorkflows(workflows)
+	if len(qaDeploys) == 0 {
+		return model.Skip("no QA/staging deploy workflow")
+	}
 	var ungated []model.Evidence
-	for _, wf := range workflows {
-		if gha.IsDeploy(wf) && gha.IsQA(wf) && !gatedOnCI(wf, ci) {
+	for _, wf := range qaDeploys {
+		if !gatedOnCI(wf, ci) {
 			ungated = append(ungated, model.Evidence{
 				Path:    wf.Path,
 				Line:    wf.OnLine,
@@ -55,4 +59,14 @@ func gatedOnCI(wf gha.Workflow, ci ciWorkflows) bool {
 		}
 	}
 	return true
+}
+
+func qaDeployWorkflows(workflows []gha.Workflow) []gha.Workflow {
+	var qaDeploys []gha.Workflow
+	for _, wf := range workflows {
+		if gha.IsDeploy(wf) && gha.IsQA(wf) {
+			qaDeploys = append(qaDeploys, wf)
+		}
+	}
+	return qaDeploys
 }

@@ -449,3 +449,26 @@ func TestQADeployGated_FailWorkflowRunWithoutSuccessCondition(t *testing.T) {
 
 	assertFail(t, githubactions.QADeployGatedOnCI(fsys, model.Options{}))
 }
+
+func assertSkip(t *testing.T, got model.Result) {
+	t.Helper()
+	if got.Status != model.StatusSkip {
+		t.Fatalf("status = %q, want %q", got.Status, model.StatusSkip)
+	}
+	if got.Score != nil {
+		t.Errorf("score = %v, want nil", *got.Score)
+	}
+	if got.Summary == "" {
+		t.Errorf("summary is empty, want the skip reason")
+	}
+}
+
+func TestQADeployGated_SkipNoQADeploy(t *testing.T) {
+	fsys := repo(map[string]string{".github/workflows/ci.yml": ciWorkflow})
+
+	assertSkip(t, githubactions.QADeployGatedOnCI(fsys, model.Options{}))
+}
+
+func TestQADeployGated_SkipNoWorkflows(t *testing.T) {
+	assertSkip(t, githubactions.QADeployGatedOnCI(fstest.MapFS{}, model.Options{}))
+}
