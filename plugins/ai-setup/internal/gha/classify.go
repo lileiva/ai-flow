@@ -11,6 +11,7 @@ var (
 	deployNameRE    = regexp.MustCompile(`(?i)deploy|release|rollout|publish`)
 	deployCommandRE = regexp.MustCompile(`(?i)kubectl\s+(apply|set\s+image|rollout)|helm\s+(upgrade|install)|terraform\s+apply|serverless\s+deploy|sam\s+deploy|cdk\s+deploy|fly\s+deploy|vercel\b.*--prod|gcloud\b.*\bdeploy|aws\s+ecs\s+update-service|docker\s+push`)
 	testRE          = regexp.MustCompile(`(?i)\b(test|tests|jest|vitest|mocha|pytest|go test|cargo test|rspec|phpunit|lint|typecheck|tsc)\b`)
+	buildRE         = regexp.MustCompile(`(?i)\bbuild\b`)
 	ciSuccessRE     = regexp.MustCompile(`workflow_run\.conclusion\s*==\s*'success'`)
 	prodRE          = regexp.MustCompile(`(?i)(^|[^a-z])(prod|production|prd|live)([^a-z]|$)`)
 	qaRE            = regexp.MustCompile(`(?i)stag|(^|[^a-z])qa([^a-z]|$)|(^|[^a-z])dev([^a-z]|$)|develop|preview|uat|sandbox|test`)
@@ -56,6 +57,21 @@ func IsCIWorkflow(wf Workflow, testWorkflows map[string]bool, o Overrides) bool 
 	triggered := slices.Contains(wf.On.Events, "pull_request") || slices.Contains(wf.On.Events, "push")
 	return triggered && !IsDeploy(wf) && slices.ContainsFunc(wf.Jobs, func(job Job) bool {
 		return isCIJob(job, testWorkflows)
+	})
+}
+
+// ChecksPullRequests reports whether a pull_request trigger starts wf and a
+// job of it runs tests, lint, a type check or a build, or calls one of
+// testWorkflows.
+func ChecksPullRequests(wf Workflow, testWorkflows map[string]bool) bool {
+	return slices.Contains(wf.On.Events, "pull_request") && slices.ContainsFunc(wf.Jobs, func(job Job) bool {
+		return isCIJob(job, testWorkflows) || runsBuild(job)
+	})
+}
+
+func runsBuild(job Job) bool {
+	return slices.ContainsFunc(job.Steps, func(step Step) bool {
+		return buildRE.MatchString(step.Run)
 	})
 }
 

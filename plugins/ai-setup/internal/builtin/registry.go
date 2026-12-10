@@ -13,6 +13,7 @@ import (
 type Func func(fs.FS, model.Options) model.Result
 
 var checks = map[string]Func{
+	"github-actions/ci-on-pull-request":    githubactions.CIOnPullRequest,
 	"github-actions/qa-deploy-gated-on-ci": githubactions.QADeployGatedOnCI,
 }
 

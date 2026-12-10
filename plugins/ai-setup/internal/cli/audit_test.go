@@ -27,6 +27,19 @@ func decodeReport(t *testing.T, b []byte) auditReport {
 	return report
 }
 
+// statusOf returns the status of the check id in report, failing the test when
+// the report has no entry for it.
+func statusOf(t *testing.T, report auditReport, id string) string {
+	t.Helper()
+	for _, c := range report.Checks {
+		if c.ID == id {
+			return c.Status
+		}
+	}
+	t.Fatalf("checks = %+v, want an entry for %s", report.Checks, id)
+	return ""
+}
+
 // auditToFile runs audit on repo with --json into a temporary file and
 // returns the decoded report.
 func auditToFile(t *testing.T, repo string, args ...string) auditReport {
@@ -65,10 +78,7 @@ func TestAuditWritesJSON(t *testing.T) {
 func TestAuditFailFixtureReportsFail(t *testing.T) {
 	report := auditToFile(t, copyFixture(t, failFixtureRepo))
 
-	if len(report.Checks) != 1 || report.Checks[0].ID != qaDeployCheck {
-		t.Fatalf("checks = %+v, want exactly %s", report.Checks, qaDeployCheck)
-	}
-	if got := report.Checks[0].Status; got != "fail" {
+	if got := statusOf(t, report, qaDeployCheck); got != "fail" {
 		t.Errorf("status = %q, want %q", got, "fail")
 	}
 }
@@ -90,8 +100,8 @@ func TestAuditJSONDashToStdout(t *testing.T) {
 		t.Fatalf("exit = %d, want 0\nstderr: %s", got.exit, got.stderr)
 	}
 	report := decodeReport(t, []byte(got.stdout))
-	if len(report.Checks) != 1 || report.Checks[0].Status != "fail" {
-		t.Errorf("checks = %+v, want one failing check on stdout", report.Checks)
+	if got := statusOf(t, report, qaDeployCheck); got != "fail" {
+		t.Errorf("%s status = %q, want %q on stdout", qaDeployCheck, got, "fail")
 	}
 	if _, err := os.Stat(filepath.Join(cwd, "-")); err == nil {
 		t.Errorf("audit created a file named \"-\", want the report on stdout only")
