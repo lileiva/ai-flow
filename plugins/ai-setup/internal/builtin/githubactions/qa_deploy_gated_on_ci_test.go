@@ -145,11 +145,7 @@ func TestQADeployGated_FailScriptDeployWithoutNeeds(t *testing.T) {
 		".github/workflows/deploy-staging.yml": stagingDeployScriptNoNeeds,
 	})
 
-	got := githubactions.QADeployGatedOnCI(fsys, model.Options{})
-
-	if got.Status != model.StatusFail {
-		t.Fatalf("status = %q, want %q", got.Status, model.StatusFail)
-	}
+	assertFail(t, githubactions.QADeployGatedOnCI(fsys, model.Options{}))
 }
 
 const stagingDeployNeedsTestJob = `name: Deploy staging
@@ -243,11 +239,7 @@ func TestQADeployGated_FailNeedsLocalWorkflowWithoutTests(t *testing.T) {
 		".github/workflows/deploy-staging.yml": stagingDeployNeedsBuildWorkflow,
 	})
 
-	got := githubactions.QADeployGatedOnCI(fsys, model.Options{})
-
-	if got.Status != model.StatusFail {
-		t.Fatalf("status = %q, want %q", got.Status, model.StatusFail)
-	}
+	assertFail(t, githubactions.QADeployGatedOnCI(fsys, model.Options{}))
 }
 
 func TestQADeployGated_ErrorOnUnparseableWorkflow(t *testing.T) {
@@ -271,4 +263,189 @@ func TestQADeployGated_ErrorOnUnreadableWorkflow(t *testing.T) {
 	if got.Status != model.StatusError {
 		t.Fatalf("status = %q, want %q", got.Status, model.StatusError)
 	}
+}
+
+const stagingDeployOnCISuccess = `name: Deploy staging
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [development]
+
+jobs:
+  deploy:
+    if: github.event.workflow_run.conclusion == 'success'
+    uses: example-org/reusable-workflows/.github/workflows/deploy.yml@main
+    secrets: inherit
+`
+
+func TestQADeployGated_PassWorkflowRunSuccess(t *testing.T) {
+	fsys := repo(map[string]string{
+		".github/workflows/ci.yml":             ciWorkflow,
+		".github/workflows/deploy-staging.yml": stagingDeployOnCISuccess,
+	})
+
+	assertPass(t, githubactions.QADeployGatedOnCI(fsys, model.Options{}))
+}
+
+const stagingDeploySuccessIfOnAncestor = `name: Deploy staging
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+jobs:
+  gate:
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "CI passed"
+
+  deploy:
+    needs: gate
+    uses: example-org/reusable-workflows/.github/workflows/deploy.yml@main
+`
+
+func TestQADeployGated_PassWorkflowRunSuccessIfOnAncestor(t *testing.T) {
+	fsys := repo(map[string]string{
+		".github/workflows/ci.yml":             ciWorkflow,
+		".github/workflows/deploy-staging.yml": stagingDeploySuccessIfOnAncestor,
+	})
+
+	assertPass(t, githubactions.QADeployGatedOnCI(fsys, model.Options{}))
+}
+
+const stagingDeployAlsoOnPush = `name: Deploy staging
+
+on:
+  push:
+    branches: [development]
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+jobs:
+  deploy:
+    if: github.event.workflow_run.conclusion == 'success'
+    uses: example-org/reusable-workflows/.github/workflows/deploy.yml@main
+`
+
+func assertFail(t *testing.T, got model.Result) {
+	t.Helper()
+	if got.Status != model.StatusFail {
+		t.Fatalf("status = %q, want %q", got.Status, model.StatusFail)
+	}
+}
+
+func TestQADeployGated_FailWorkflowRunAlsoOnPush(t *testing.T) {
+	fsys := repo(map[string]string{
+		".github/workflows/ci.yml":             ciWorkflow,
+		".github/workflows/deploy-staging.yml": stagingDeployAlsoOnPush,
+	})
+
+	assertFail(t, githubactions.QADeployGatedOnCI(fsys, model.Options{}))
+}
+
+const buildImageOnPush = `name: Build image
+
+on:
+  push:
+    branches: [development]
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - run: docker build -t app .
+`
+
+const stagingDeployOnBuildSuccess = `name: Deploy staging
+
+on:
+  workflow_run:
+    workflows: [Build image]
+    types: [completed]
+
+jobs:
+  deploy:
+    if: github.event.workflow_run.conclusion == 'success'
+    uses: example-org/reusable-workflows/.github/workflows/deploy.yml@main
+`
+
+func TestQADeployGated_FailWorkflowRunOnNonCIWorkflow(t *testing.T) {
+	fsys := repo(map[string]string{
+		".github/workflows/ci.yml":             ciWorkflow,
+		".github/workflows/build-image.yml":    buildImageOnPush,
+		".github/workflows/deploy-staging.yml": stagingDeployOnBuildSuccess,
+	})
+
+	assertFail(t, githubactions.QADeployGatedOnCI(fsys, model.Options{}))
+}
+
+const stagingDeployOnCIRequested = `name: Deploy staging
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [requested]
+
+jobs:
+  deploy:
+    if: github.event.workflow_run.conclusion == 'success'
+    uses: example-org/reusable-workflows/.github/workflows/deploy.yml@main
+`
+
+func TestQADeployGated_FailWorkflowRunNotOnCompleted(t *testing.T) {
+	fsys := repo(map[string]string{
+		".github/workflows/ci.yml":             ciWorkflow,
+		".github/workflows/deploy-staging.yml": stagingDeployOnCIRequested,
+	})
+
+	assertFail(t, githubactions.QADeployGatedOnCI(fsys, model.Options{}))
+}
+
+// GitHub runs a workflow_run trigger without `types` on every activity type,
+// completed included.
+const stagingDeployOnCIAnyType = `name: Deploy staging
+
+on:
+  workflow_run:
+    workflows: [CI]
+
+jobs:
+  deploy:
+    if: github.event.workflow_run.conclusion == 'success'
+    uses: example-org/reusable-workflows/.github/workflows/deploy.yml@main
+`
+
+func TestQADeployGated_PassWorkflowRunWithoutTypes(t *testing.T) {
+	fsys := repo(map[string]string{
+		".github/workflows/ci.yml":             ciWorkflow,
+		".github/workflows/deploy-staging.yml": stagingDeployOnCIAnyType,
+	})
+
+	assertPass(t, githubactions.QADeployGatedOnCI(fsys, model.Options{}))
+}
+
+const stagingDeployOnAnyCIConclusion = `name: Deploy staging
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+jobs:
+  deploy:
+    uses: example-org/reusable-workflows/.github/workflows/deploy.yml@main
+`
+
+func TestQADeployGated_FailWorkflowRunWithoutSuccessCondition(t *testing.T) {
+	fsys := repo(map[string]string{
+		".github/workflows/ci.yml":             ciWorkflow,
+		".github/workflows/deploy-staging.yml": stagingDeployOnAnyCIConclusion,
+	})
+
+	assertFail(t, githubactions.QADeployGatedOnCI(fsys, model.Options{}))
 }
