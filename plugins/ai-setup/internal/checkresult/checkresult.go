@@ -6,14 +6,15 @@ import "github.com/lileiva/ai-flow/plugins/ai-setup/internal/model"
 
 // Doc is the check-result.v1 wire shape: score and summary are always
 // present (score null when the check did not score), evidence is always an
-// array, and an empty recipe or zero line is omitted.
+// array, and empty metrics, an empty recipe or a zero line are omitted.
 type Doc struct {
-	SchemaVersion int          `json:"schemaVersion"`
-	Status        model.Status `json:"status"`
-	Score         *float64     `json:"score"`
-	Summary       string       `json:"summary"`
-	Evidence      []Evidence   `json:"evidence"`
-	Recipe        string       `json:"recipe,omitempty"`
+	SchemaVersion int               `json:"schemaVersion"`
+	Status        model.Status      `json:"status"`
+	Score         *float64          `json:"score"`
+	Summary       string            `json:"summary"`
+	Evidence      []Evidence        `json:"evidence"`
+	Metrics       map[string]Metric `json:"metrics,omitempty"`
+	Recipe        string            `json:"recipe,omitempty"`
 }
 
 type Evidence struct {
@@ -22,10 +23,19 @@ type Evidence struct {
 	Message string `json:"message"`
 }
 
+type Metric struct {
+	Value  int64        `json:"value"`
+	Better model.Better `json:"better"`
+}
+
 func New(r model.Result) Doc {
 	evidence := make([]Evidence, 0, len(r.Evidence))
 	for _, e := range r.Evidence {
 		evidence = append(evidence, Evidence{Path: e.Path, Line: e.Line, Message: e.Message})
+	}
+	metrics := make(map[string]Metric, len(r.Metrics))
+	for name, m := range r.Metrics {
+		metrics[name] = Metric{Value: m.Value, Better: m.Better}
 	}
 	return Doc{
 		SchemaVersion: 1,
@@ -33,6 +43,7 @@ func New(r model.Result) Doc {
 		Score:         r.Score,
 		Summary:       r.Summary,
 		Evidence:      evidence,
+		Metrics:       metrics,
 		Recipe:        r.Recipe,
 	}
 }
@@ -43,11 +54,16 @@ func (d Doc) Result() model.Result {
 	for _, e := range d.Evidence {
 		evidence = append(evidence, model.Evidence{Path: e.Path, Line: e.Line, Message: e.Message})
 	}
+	metrics := make(map[string]model.Metric, len(d.Metrics))
+	for name, m := range d.Metrics {
+		metrics[name] = model.Metric{Value: m.Value, Better: m.Better}
+	}
 	return model.Result{
 		Status:   d.Status,
 		Score:    d.Score,
 		Summary:  d.Summary,
 		Evidence: evidence,
+		Metrics:  metrics,
 		Recipe:   d.Recipe,
 	}
 }
