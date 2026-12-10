@@ -1,0 +1,11 @@
+name: Reusable deploy
+
+on: workflow_call
+
+jobs:
+  rollout:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - run: helm upgrade --install api ./chart --namespace app

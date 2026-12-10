@@ -13,10 +13,11 @@ import (
 type Func func(fs.FS, model.Options) model.Result
 
 var checks = map[string]Func{
-	"github-actions/ci-on-pull-request":    githubactions.CIOnPullRequest,
-	"github-actions/post-deploy-smoke":     githubactions.PostDeploySmoke,
-	"github-actions/qa-deploy-gated-on-ci": githubactions.QADeployGatedOnCI,
-	"github-actions/secret-scanning-in-ci": githubactions.SecretScanningInCI,
+	"github-actions/ci-on-pull-request":           githubactions.CIOnPullRequest,
+	"github-actions/post-deploy-smoke":            githubactions.PostDeploySmoke,
+	"github-actions/prod-deploy-uses-environment": githubactions.ProdDeployUsesEnvironment,
+	"github-actions/qa-deploy-gated-on-ci":        githubactions.QADeployGatedOnCI,
+	"github-actions/secret-scanning-in-ci":        githubactions.SecretScanningInCI,
 }
 
 // Lookup returns the builtin check registered under id.

@@ -9,6 +9,6 @@
       { "exists": ".github/workflows/*.yaml" }
     ]
   },
-  "checks": ["ci-on-pull-request", "post-deploy-smoke", "qa-deploy-gated-on-ci", "secret-scanning-in-ci"],
+  "checks": ["ci-on-pull-request", "post-deploy-smoke", "prod-deploy-uses-environment", "qa-deploy-gated-on-ci", "secret-scanning-in-ci"],
   "recipes": []
 }
