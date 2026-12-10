@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "name": "checks-file",
+  "version": "0.1.0",
+  "description": "Conformance tree fixture.",
+  "detect": { "always": true },
+  "checks": [],
+  "recipes": []
+}
