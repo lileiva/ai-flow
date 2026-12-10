@@ -15,13 +15,14 @@ import (
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/runner"
 )
 
-const auditUsage = "usage: ai-setup audit <repo> [--offline] [--json <file|->] [--check <id>]..."
+const auditUsage = "usage: ai-setup audit <repo> [--offline] [--json <file|->] [--check <id>]... [--packs-dir <dir>]..."
 
 type auditOptions struct {
-	repo    string
-	offline bool
-	jsonOut string
-	only    checkFilter
+	repo     string
+	offline  bool
+	jsonOut  string
+	only     checkFilter
+	packDirs stringList
 }
 
 func runAudit(args []string, stdout, stderr io.Writer) int {
@@ -50,6 +51,7 @@ func parseAudit(args []string, stderr io.Writer) (auditOptions, bool) {
 	fs.BoolVar(&opts.offline, "offline", false, "run only checks that need no network")
 	fs.StringVar(&opts.jsonOut, "json", stdoutPath, "write the JSON report to `file` (- for stdout)")
 	fs.Var(opts.only, "check", "run only the check with this `id` (repeatable)")
+	fs.Var(&opts.packDirs, "packs-dir", "also load third-party packs from `dir` (repeatable)")
 	if len(args) == 0 {
 		fs.Usage()
 		return opts, false
@@ -76,6 +78,10 @@ func audit(opts auditOptions) report.Report {
 	// The embedded manifests are fixed at build time and validated by the
 	// packs tests, so loading them cannot fail at run time.
 	all, _ := packs.LoadEmbedded()
+	for _, dir := range opts.packDirs {
+		extra, _ := packs.LoadDir(dir)
+		all = append(all, extra...)
+	}
 	repoFS := repofs.Open(abs)
 	r := report.New()
 	for _, p := range all {
@@ -131,4 +137,14 @@ func (f checkFilter) Set(id string) error {
 
 func (f checkFilter) allows(id string) bool {
 	return len(f) == 0 || f[id]
+}
+
+// stringList collects the values of a repeatable flag in order.
+type stringList []string
+
+func (l *stringList) String() string { return "" }
+
+func (l *stringList) Set(v string) error {
+	*l = append(*l, v)
+	return nil
 }

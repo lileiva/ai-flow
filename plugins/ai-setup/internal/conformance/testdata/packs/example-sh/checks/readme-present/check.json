@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "example-sh/readme-present",
+  "title": "README is present",
+  "description": "Passes when the repository root has a non-empty README.md.",
+  "layer": "agent-context",
+  "run": ["sh", "check.sh"]
+}

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "name": "example-sh",
+  "version": "0.1.0",
+  "description": "Example third-party pack whose check is a POSIX sh script.",
+  "detect": { "always": true },
+  "checks": ["readme-present"],
+  "recipes": []
+}
