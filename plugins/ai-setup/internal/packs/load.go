@@ -4,6 +4,7 @@ package packs
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -20,8 +21,10 @@ type Pack struct {
 	Name    string
 	Version string
 	Source  string
-	Detect  Detect
-	Checks  []Check
+	// Manifest names the pack.json, under its packs dir for third-party packs.
+	Manifest string
+	Detect   Detect
+	Checks   []Check
 }
 
 // Where a pack was loaded from.
@@ -54,17 +57,51 @@ type checkDoc struct {
 
 // LoadEmbedded returns the official packs compiled into the binary.
 func LoadEmbedded() ([]Pack, error) {
-	return loadFrom(official.Official, SourceEmbedded)
+	return load(official.Official, "", SourceEmbedded)
 }
 
-// LoadDir loads the third-party packs under dir.
-// Run arguments naming a file in the check directory are made absolute,
-// because checks run with the audited repository as working directory.
+// LoadAll returns the embedded packs followed by the packs of each dir, and
+// rejects a pack whose name is already taken.
+func LoadAll(dirs []string) ([]Pack, error) {
+	// The embedded manifests are fixed at build time and validated by the
+	// packs tests, so loading them cannot fail at run time.
+	all, _ := LoadEmbedded()
+	byName := map[string]Pack{}
+	for _, p := range all {
+		byName[p.Name] = p
+	}
+	for _, dir := range dirs {
+		extra, err := LoadDir(dir)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range extra {
+			if prev, taken := byName[p.Name]; taken {
+				return nil, fmt.Errorf("%s: pack %q is already defined by %s (%s)", p.Manifest, p.Name, prev.Manifest, prev.Source)
+			}
+			byName[p.Name] = p
+		}
+		all = append(all, extra...)
+	}
+	return all, nil
+}
+
+// LoadDir loads the third-party packs under dir. Errors name manifests by
+// their path under dir. Run arguments naming a file in the check directory
+// are made absolute, because checks run with the audited repository as
+// working directory.
 func LoadDir(dir string) ([]Pack, error) {
 	// Abs fails only when the working directory has been removed, which
 	// leaves no packs dir to read.
 	abs, _ := filepath.Abs(dir)
-	all, err := loadFrom(os.DirFS(abs), SourcePacksDir)
+	info, err := os.Stat(abs)
+	if err != nil {
+		return nil, err
+	}
+	if !info.IsDir() {
+		return nil, fmt.Errorf("%s: not a directory", abs)
+	}
+	all, err := load(os.DirFS(abs), abs, SourcePacksDir)
 	for _, p := range all {
 		for _, c := range p.Checks {
 			resolveRun(c.Run, filepath.Join(abs, filepath.FromSlash(c.Dir)))
@@ -82,36 +119,34 @@ func resolveRun(run []string, checkDir string) {
 	}
 }
 
-func loadFrom(fsys fs.FS, source string) ([]Pack, error) {
-	all, err := Load(fsys)
-	for i := range all {
-		all[i].Source = source
-	}
-	return all, err
-}
-
 // Load reads every <pack>/pack.json in fsys and the check.json of each check
 // it lists, in lexicographic pack order.
 func Load(fsys fs.FS) ([]Pack, error) {
+	return load(fsys, "", "")
+}
+
+// load is Load with manifests named as paths under root in errors and in
+// Pack.Manifest, and every pack marked with source.
+func load(fsys fs.FS, root, source string) ([]Pack, error) {
 	// fs.Glob fails only on a malformed pattern, and this one is constant.
 	manifests, _ := fs.Glob(fsys, "*/pack.json")
 	packs := make([]Pack, 0, len(manifests))
 	for _, m := range manifests {
 		dir := path.Dir(m)
 		var doc packDoc
-		if err := decode(fsys, m, contracts.PackManifestV1, &doc); err != nil {
+		if err := decode(fsys, m, root, contracts.PackManifestV1, &doc); err != nil {
 			return nil, err
 		}
-		p := Pack{Name: doc.Name, Version: doc.Version, Detect: doc.Detect}
+		p := Pack{Name: doc.Name, Version: doc.Version, Source: source, Manifest: display(root, m), Detect: doc.Detect}
 		for _, name := range doc.Checks {
 			checkDir := path.Join(dir, "checks", name)
 			cm := path.Join(checkDir, "check.json")
 			var cd checkDoc
-			if err := decode(fsys, cm, contracts.CheckManifestV1, &cd); err != nil {
+			if err := decode(fsys, cm, root, contracts.CheckManifestV1, &cd); err != nil {
 				return nil, err
 			}
 			if want := doc.Name + "/" + name; cd.ID != want {
-				return nil, fmt.Errorf("%s: id %q, want %q", cm, cd.ID, want)
+				return nil, fmt.Errorf("%s: id %q, want %q", display(root, cm), cd.ID, want)
 			}
 			p.Checks = append(p.Checks, Check{ID: cd.ID, Layer: model.Layer(cd.Layer), Run: cd.Run, Dir: checkDir})
 		}
@@ -120,16 +155,25 @@ func Load(fsys fs.FS) ([]Pack, error) {
 	return packs, nil
 }
 
+// display names the manifest at slash path name inside root.
+func display(root, name string) string {
+	return filepath.Join(root, filepath.FromSlash(name))
+}
+
 // decode reads a manifest and validates it against its schema before
 // unmarshalling it, so the unmarshal cannot fail on a document the schema
 // accepted.
-func decode(fsys fs.FS, name, schema string, v any) error {
+func decode(fsys fs.FS, name, root, schema string, v any) error {
 	b, err := fs.ReadFile(fsys, name)
 	if err != nil {
+		var pathErr *fs.PathError
+		if errors.As(err, &pathErr) {
+			pathErr.Path = display(root, name)
+		}
 		return err
 	}
 	if err := contracts.Validate(schema, b); err != nil {
-		return fmt.Errorf("%s: %w", name, err)
+		return fmt.Errorf("%s: %w", display(root, name), err)
 	}
 	return json.Unmarshal(b, v)
 }

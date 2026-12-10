@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "name": "github-actions",
+  "version": "9.9.9",
+  "description": "Third-party pack reusing the name of an official pack.",
+  "detect": { "always": true },
+  "checks": [],
+  "recipes": []
+}

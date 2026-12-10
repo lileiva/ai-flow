@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "name": "demo",
+  "version": "0.1.0",
+  "description": "Pack whose check declares an unknown layer.",
+  "detect": { "always": true },
+  "checks": ["x"],
+  "recipes": []
+}

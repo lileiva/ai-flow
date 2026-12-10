@@ -42,29 +42,42 @@ type evidence struct {
 	Message string `json:"message"`
 }
 
+// examplePacks holds third-party packs, run through --packs-dir exactly as
+// a user's packs would be.
+const examplePacks = "testdata/packs"
+
 func TestConformance(t *testing.T) {
-	cases, err := conformance.Cases(officialPacks)
+	runConformance(t, officialPacks)
+}
+
+func TestConformanceThirdPartyPacks(t *testing.T) {
+	runConformance(t, examplePacks, "--packs-dir", examplePacks)
+}
+
+func runConformance(t *testing.T, packsRoot string, auditArgs ...string) {
+	t.Helper()
+	cases, err := conformance.Cases(packsRoot)
 	if err != nil {
-		t.Fatalf("Cases(%s) error = %v, want nil", officialPacks, err)
+		t.Fatalf("Cases(%s) error = %v, want nil", packsRoot, err)
 	}
 	if len(cases) == 0 {
-		t.Fatalf("len(cases) = 0, want at least one conformance case")
+		t.Fatalf("len(cases) = 0, want at least one conformance case in %s", packsRoot)
 	}
 	for _, c := range cases {
 		t.Run(c.CheckID+"/"+c.Status+"/"+c.Name, func(t *testing.T) {
-			verifyCase(t, c)
+			verifyCase(t, c, auditArgs...)
 		})
 	}
 }
 
-func verifyCase(t *testing.T, c conformance.Case) {
+func verifyCase(t *testing.T, c conformance.Case, auditArgs ...string) {
 	t.Helper()
 	repo := t.TempDir()
 	if err := os.CopyFS(repo, os.DirFS(c.Dir)); err != nil {
 		t.Fatalf("copying fixture %s: %v", c.Dir, err)
 	}
 
-	stdout, stderr, exit := runAudit(t, repo, c.CheckID)
+	stdout, stderr, exit := runAudit(t, repo, c.CheckID, auditArgs...)
 	if exit != 0 {
 		t.Fatalf("%s/%s/%s: audit exit = %d, want 0\nstderr: %s", c.CheckID, c.Status, c.Name, exit, stderr)
 	}
@@ -91,10 +104,11 @@ func verifyCase(t *testing.T, c conformance.Case) {
 	}
 }
 
-func runAudit(t *testing.T, repo, checkID string) (stdout []byte, stderr string, exit int) {
+func runAudit(t *testing.T, repo, checkID string, extraArgs ...string) (stdout []byte, stderr string, exit int) {
 	t.Helper()
 	var out, errOut bytes.Buffer
-	cmd := exec.Command(bin, "audit", repo, "--offline", "--check", checkID, "--json", "-")
+	args := append([]string{"audit", repo, "--offline", "--check", checkID, "--json", "-"}, extraArgs...)
+	cmd := exec.Command(bin, args...)
 	cmd.Stdout = &out
 	cmd.Stderr = &errOut
 	err := cmd.Run()
