@@ -4,8 +4,43 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+const auditUsageLine = "usage: ai-setup audit <repo>"
+
+type auditReport struct {
+	Checks []struct {
+		ID     string `json:"id"`
+		Status string `json:"status"`
+	} `json:"checks"`
+}
+
+func decodeReport(t *testing.T, b []byte) auditReport {
+	t.Helper()
+	var report auditReport
+	if err := json.Unmarshal(b, &report); err != nil {
+		t.Fatalf("report = %q, want a JSON report: %v", b, err)
+	}
+	return report
+}
+
+// auditToFile runs audit on repo with --json into a temporary file and
+// returns the decoded report.
+func auditToFile(t *testing.T, repo string, args ...string) auditReport {
+	t.Helper()
+	out := filepath.Join(t.TempDir(), "r.json")
+	got := runIn(t, t.TempDir(), nil, append([]string{"audit", repo, "--offline", "--json", out}, args...)...)
+	if got.exit != 0 {
+		t.Fatalf("exit = %d, want 0\nstderr: %s", got.exit, got.stderr)
+	}
+	b, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatalf("reading report: %v", err)
+	}
+	return decodeReport(t, b)
+}
 
 func TestAuditWritesJSON(t *testing.T) {
 	repo := copyFixture(t, failFixtureRepo)
@@ -23,5 +58,123 @@ func TestAuditWritesJSON(t *testing.T) {
 	var report map[string]any
 	if err := json.Unmarshal(b, &report); err != nil {
 		t.Errorf("report = %q, want a JSON object: %v", b, err)
+	}
+}
+
+func TestAuditFailFixtureReportsFail(t *testing.T) {
+	report := auditToFile(t, copyFixture(t, failFixtureRepo))
+
+	if len(report.Checks) != 1 || report.Checks[0].ID != qaDeployCheck {
+		t.Fatalf("checks = %+v, want exactly %s", report.Checks, qaDeployCheck)
+	}
+	if got := report.Checks[0].Status; got != "fail" {
+		t.Errorf("status = %q, want %q", got, "fail")
+	}
+}
+
+func TestAuditCheckFilterUnknownIDYieldsNoChecks(t *testing.T) {
+	report := auditToFile(t, copyFixture(t, failFixtureRepo), "--check", "nope/x")
+
+	if len(report.Checks) != 0 {
+		t.Errorf("len(checks) = %d, want 0 (checks: %+v)", len(report.Checks), report.Checks)
+	}
+}
+
+func TestAuditJSONDashToStdout(t *testing.T) {
+	cwd := t.TempDir()
+
+	got := runIn(t, cwd, nil, "audit", copyFixture(t, failFixtureRepo), "--offline", "--json", "-")
+
+	if got.exit != 0 {
+		t.Fatalf("exit = %d, want 0\nstderr: %s", got.exit, got.stderr)
+	}
+	report := decodeReport(t, []byte(got.stdout))
+	if len(report.Checks) != 1 || report.Checks[0].Status != "fail" {
+		t.Errorf("checks = %+v, want one failing check on stdout", report.Checks)
+	}
+	if _, err := os.Stat(filepath.Join(cwd, "-")); err == nil {
+		t.Errorf("audit created a file named \"-\", want the report on stdout only")
+	}
+}
+
+func TestAuditRunsOnlyDetectedPacks(t *testing.T) {
+	report := auditToFile(t, t.TempDir())
+
+	if len(report.Checks) != 0 {
+		t.Errorf("len(checks) = %d, want 0 for a repo without workflows (checks: %+v)", len(report.Checks), report.Checks)
+	}
+}
+
+func TestAuditWithoutRepoExits2WithUsage(t *testing.T) {
+	got := runIn(t, t.TempDir(), nil, "audit")
+
+	if got.exit != 2 {
+		t.Errorf("exit = %d, want 2", got.exit)
+	}
+	if !strings.Contains(got.stderr, auditUsageLine) || strings.Contains(got.stderr, "panic") {
+		t.Errorf("stderr = %q, want audit usage without a panic", got.stderr)
+	}
+}
+
+func TestAuditUnknownFlagExits2(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "r.json")
+
+	got := runIn(t, t.TempDir(), nil, "audit", copyFixture(t, failFixtureRepo), "--bogus", "--json", out)
+
+	if got.exit != 2 {
+		t.Errorf("exit = %d, want 2", got.exit)
+	}
+	if !strings.Contains(got.stderr, "bogus") || !strings.Contains(got.stderr, auditUsageLine) {
+		t.Errorf("stderr = %q, want the unknown flag and audit usage", got.stderr)
+	}
+	if _, err := os.Stat(out); err == nil {
+		t.Errorf("audit wrote %s, want no report after a usage error", out)
+	}
+}
+
+func TestAuditExtraArgumentExits2(t *testing.T) {
+	repo := copyFixture(t, failFixtureRepo)
+
+	got := runIn(t, t.TempDir(), nil, "audit", repo, "--offline", "other")
+
+	if got.exit != 2 {
+		t.Errorf("exit = %d, want 2", got.exit)
+	}
+	if !strings.Contains(got.stderr, auditUsageLine) || strings.Contains(got.stdout, "{") {
+		t.Errorf("stderr = %q, stdout = %q, want audit usage and no report", got.stderr, got.stdout)
+	}
+}
+
+func TestAuditJSONIntoMissingDirExits2(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "missing", "r.json")
+
+	got := runIn(t, t.TempDir(), nil, "audit", copyFixture(t, failFixtureRepo), "--offline", "--json", out)
+
+	if got.exit != 2 {
+		t.Errorf("exit = %d, want 2", got.exit)
+	}
+	if !strings.Contains(got.stderr, out) {
+		t.Errorf("stderr = %q, want it to name %s", got.stderr, out)
+	}
+}
+
+func TestAuditJSONOverDirectoryExits2LeavingNoTempFile(t *testing.T) {
+	parent := t.TempDir()
+	out := filepath.Join(parent, "r.json")
+	if err := os.MkdirAll(filepath.Join(out, "occupied"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	got := runIn(t, t.TempDir(), nil, "audit", copyFixture(t, failFixtureRepo), "--offline", "--json", out)
+
+	if got.exit != 2 {
+		t.Errorf("exit = %d, want 2", got.exit)
+	}
+	entries, err := os.ReadDir(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Errorf("entries in %s = %v, want only r.json (no temporary file left behind)", parent, entries)
 	}
 }
