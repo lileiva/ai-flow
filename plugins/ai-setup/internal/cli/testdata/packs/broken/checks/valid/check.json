@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "broken/valid",
+  "title": "Always passes",
+  "description": "Keeps the check-result contract.",
+  "layer": "ci",
+  "run": ["sh", "check.sh"]
+}
