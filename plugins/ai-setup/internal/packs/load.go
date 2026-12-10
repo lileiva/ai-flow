@@ -13,6 +13,7 @@ import (
 
 	"github.com/lileiva/ai-flow/plugins/ai-setup/contracts"
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/model"
+	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/runner"
 	official "github.com/lileiva/ai-flow/plugins/ai-setup/packs"
 )
 
@@ -89,7 +90,8 @@ func LoadAll(dirs []string) ([]Pack, error) {
 // LoadDir loads the third-party packs under dir. Errors name manifests by
 // their path under dir. Run arguments naming a file in the check directory
 // are made absolute, because checks run with the audited repository as
-// working directory.
+// working directory; a leading "ai-setup" always stays the ai-setup binary,
+// so a pack cannot shadow it with a file of that name.
 func LoadDir(dir string) ([]Pack, error) {
 	// Abs fails only when the working directory has been removed, which
 	// leaves no packs dir to read.
@@ -112,6 +114,9 @@ func LoadDir(dir string) ([]Pack, error) {
 
 func resolveRun(run []string, checkDir string) {
 	for i, arg := range run {
+		if i == 0 && arg == runner.SelfArg0 {
+			continue
+		}
 		candidate := filepath.Join(checkDir, arg)
 		if info, err := os.Stat(candidate); err == nil && info.Mode().IsRegular() {
 			run[i] = candidate
