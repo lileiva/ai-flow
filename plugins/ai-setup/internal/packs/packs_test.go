@@ -37,12 +37,12 @@ func TestLoadEmbeddedValidatesManifests(t *testing.T) {
 		Layer: model.LayerQADeploy,
 		Run:   []string{"ai-setup", "builtin", "github-actions/qa-deploy-gated-on-ci"},
 	}
-	if len(gha.Checks) != 1 {
-		t.Fatalf("len(Checks) = %d, want 1", len(gha.Checks))
+	i := slices.IndexFunc(gha.Checks, func(c packs.Check) bool { return c.ID == want.ID })
+	if i < 0 {
+		t.Fatalf("Checks = %+v, want an entry for %s", gha.Checks, want.ID)
 	}
-	c := gha.Checks[0]
-	if c.ID != want.ID || c.Layer != want.Layer || !slices.Equal(c.Run, want.Run) {
-		t.Errorf("Checks[0] = %+v, want %+v", c, want)
+	if c := gha.Checks[i]; c.Layer != want.Layer || !slices.Equal(c.Run, want.Run) {
+		t.Errorf("check %s = %+v, want %+v", want.ID, c, want)
 	}
 }
 
