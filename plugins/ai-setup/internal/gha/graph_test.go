@@ -95,3 +95,45 @@ func TestAncestorsFollowsNeedsTransitively(t *testing.T) {
 		t.Errorf("Ancestors(deploy) = %q, want [build test]", got)
 	}
 }
+
+func descendantIDs(wf gha.Workflow, jobID string) []string {
+	var ids []string
+	for _, job := range wf.Jobs {
+		if job.ID == jobID {
+			for _, dep := range gha.Descendants(wf, job) {
+				ids = append(ids, dep.ID)
+			}
+		}
+	}
+	return ids
+}
+
+func TestDescendantsFollowsNeedsTransitively(t *testing.T) {
+	wf := gha.Workflow{Jobs: []gha.Job{
+		{ID: "build"},
+		{ID: "deploy", Needs: []string{"build"}},
+		{ID: "smoke", Needs: []string{"deploy"}},
+		{ID: "notify", Needs: []string{"smoke", "deploy"}},
+		{ID: "lint"},
+	}}
+
+	got := descendantIDs(wf, "deploy")
+
+	if !slices.Equal(got, []string{"smoke", "notify"}) {
+		t.Errorf("Descendants(deploy) = %q, want [smoke notify]", got)
+	}
+}
+
+func TestDescendantsListsEachJobOnceEvenOnCycles(t *testing.T) {
+	wf := gha.Workflow{Jobs: []gha.Job{
+		{ID: "deploy"},
+		{ID: "a", Needs: []string{"deploy", "b"}},
+		{ID: "b", Needs: []string{"a"}},
+	}}
+
+	got := descendantIDs(wf, "deploy")
+
+	if !slices.Equal(got, []string{"a", "b"}) {
+		t.Errorf("Descendants(deploy) = %q, want [a b]", got)
+	}
+}
