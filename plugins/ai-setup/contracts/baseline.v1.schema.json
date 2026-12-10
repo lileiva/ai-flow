@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/lileiva/ai-flow/plugins/ai-setup/contracts/baseline.v1.schema.json",
+  "title": "ai-setup baseline v1",
+  "description": ".ai-setup/baseline.json: the offline scores the ratchet compares against. No timestamp, so equal inputs give equal bytes.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "generator", "packs", "mode", "total", "layers", "checks"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "generator": { "$ref": "report.v1.schema.json#/$defs/generator" },
+    "packs": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z0-9-]+$" },
+      "additionalProperties": { "$ref": "report.v1.schema.json#/$defs/semver" }
+    },
+    "mode": { "const": "offline" },
+    "total": { "$ref": "report.v1.schema.json#/$defs/total" },
+    "layers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ci", "coverage", "escapes", "secrets", "qa-deploy", "prod-protection", "post-deploy-verify", "agent-context"],
+      "properties": {
+        "ci": { "$ref": "#/$defs/unitScore" },
+        "coverage": { "$ref": "#/$defs/unitScore" },
+        "escapes": { "$ref": "#/$defs/unitScore" },
+        "secrets": { "$ref": "#/$defs/unitScore" },
+        "qa-deploy": { "$ref": "#/$defs/unitScore" },
+        "prod-protection": { "$ref": "#/$defs/unitScore" },
+        "post-deploy-verify": { "$ref": "#/$defs/unitScore" },
+        "agent-context": { "$ref": "#/$defs/unitScore" }
+      }
+    },
+    "checks": {
+      "type": "object",
+      "propertyNames": { "$ref": "check-result.v1.schema.json#/$defs/checkId" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["status", "score"],
+        "properties": {
+          "status": { "$ref": "report.v1.schema.json#/$defs/status" },
+          "score": { "$ref": "#/$defs/unitScore" },
+          "metrics": { "$ref": "check-result.v1.schema.json#/$defs/metrics" }
+        },
+        "$ref": "report.v1.schema.json#/$defs/scoreMatchesStatus"
+      }
+    }
+  },
+  "$defs": {
+    "unitScore": { "type": ["number", "null"], "minimum": 0, "maximum": 1 }
+  }
+}

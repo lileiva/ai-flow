@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/lileiva/ai-flow/plugins/ai-setup/contracts/recipe-manifest.v1.schema.json",
+  "title": "ai-setup recipe manifest v1",
+  "description": "recipes/<name>/recipe.json: which checks a recipe fixes, in which modes, and what each mode must reach.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "id", "title", "scope", "fixes", "modes", "expect", "instructions"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "id": { "$ref": "check-result.v1.schema.json#/$defs/checkId" },
+    "title": { "type": "string", "minLength": 1 },
+    "scope": { "enum": ["in-repo", "out-of-repo"] },
+    "fixes": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "check-result.v1.schema.json#/$defs/checkId" }
+    },
+    "modes": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/mode" }
+    },
+    "expect": {
+      "description": "Per mode, the status each fixed check must report once the recipe is applied.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/mode" },
+      "additionalProperties": {
+        "type": "object",
+        "minProperties": 1,
+        "propertyNames": { "$ref": "check-result.v1.schema.json#/$defs/checkId" },
+        "additionalProperties": { "enum": ["pass", "warn"] }
+      }
+    },
+    "branch": { "type": "string", "pattern": "^ai-setup/[a-z0-9-]+$" },
+    "instructions": { "const": "RECIPE.md" },
+    "templates": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["source", "target"],
+        "properties": {
+          "source": { "$ref": "check-result.v1.schema.json#/$defs/repoRelativePath" },
+          "target": { "$ref": "check-result.v1.schema.json#/$defs/repoRelativePath" },
+          "mode": { "$ref": "#/$defs/mode" }
+        }
+      }
+    }
+  },
+  "if": { "properties": { "scope": { "const": "out-of-repo" } } },
+  "then": {
+    "description": "A human applies out-of-repo recipes from the instructions: nothing to template and no branch to open.",
+    "properties": { "modes": { "const": ["enforce"] } },
+    "not": { "anyOf": [{ "required": ["templates"] }, { "required": ["branch"] }] }
+  },
+  "else": { "required": ["branch"] },
+  "$defs": {
+    "mode": { "enum": ["advisory", "enforce"] }
+  }
+}

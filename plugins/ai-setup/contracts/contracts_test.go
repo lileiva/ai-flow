@@ -157,3 +157,264 @@ func TestPackManifestDetectShapes(t *testing.T) {
 	mustInvalid(t, contracts.PackManifestV1,
 		`{"schemaVersion":1,"name":"p","version":"latest","description":"d","detect":{"always":true},"checks":[],"recipes":[]}`)
 }
+
+// mustRejectMutation proves doc is valid and that applying swap makes it
+// invalid, so a rejection can only come from the swapped fragment.
+func mustRejectMutation(t *testing.T, name, doc string, swap [2]string) {
+	t.Helper()
+	mustValid(t, name, doc)
+	mutated := strings.Replace(doc, swap[0], swap[1], 1)
+	if mutated == doc {
+		t.Fatalf("swap %q did not apply", swap[0])
+	}
+	mustInvalid(t, name, mutated)
+}
+
+const validConfig = `{
+	"schemaVersion": 1,
+	"weights": {"layers": {"ci": 3, "secrets": 1}, "checks": {"github-actions/ci-on-pull-request": 2}},
+	"threshold": 5,
+	"disable": [{"check": "github-actions/secret-scanning-in-ci", "justification": "Doppler"}],
+	"baseline": ".ai-setup/baseline.json"
+}`
+
+func TestConfigMinimalValid(t *testing.T) {
+	mustValid(t, contracts.ConfigV1, `{"schemaVersion":1}`)
+}
+
+func TestConfigNegativeWeightInvalid(t *testing.T) {
+	mustRejectMutation(t, contracts.ConfigV1, validConfig, [2]string{`"ci": 3`, `"ci": -1`})
+}
+
+func TestConfigUnknownLayerInvalid(t *testing.T) {
+	mustRejectMutation(t, contracts.ConfigV1, validConfig, [2]string{`"ci": 3`, `"foo": 3`})
+}
+
+func TestConfigDisableWithoutJustificationInvalid(t *testing.T) {
+	mustRejectMutation(t, contracts.ConfigV1, validConfig, [2]string{`, "justification": "Doppler"`, ``})
+}
+
+func TestConfigDisableBlankJustificationInvalid(t *testing.T) {
+	mustRejectMutation(t, contracts.ConfigV1, validConfig, [2]string{`"Doppler"`, `"  "`})
+}
+
+func TestConfigThresholdOutOfRangeInvalid(t *testing.T) {
+	mustRejectMutation(t, contracts.ConfigV1, validConfig, [2]string{`"threshold": 5`, `"threshold": 11`})
+}
+
+func TestConfigOptionsAccepted(t *testing.T) {
+	mustValid(t, contracts.ConfigV1, `{
+		"schemaVersion": 1,
+		"options": {
+			"github-actions": {"qaDeployWorkflows": [".github/workflows/deploy-staging.yml"]},
+			"typescript-node/escape-hatch-count": {"halfScoreAt": 100, "exclude": ["generated/**"]}
+		}
+	}`)
+	for _, options := range []string{
+		`{"GitHub Actions": {}}`,
+		`{"github-actions": []}`,
+	} {
+		mustInvalid(t, contracts.ConfigV1, `{"schemaVersion":1,"options":`+options+`}`)
+	}
+}
+
+const validBaseline = `{
+	"schemaVersion": 1,
+	"generator": {"name": "ai-setup", "version": "0.1.0"},
+	"packs": {"core": "0.1.0", "github-actions": "0.1.0"},
+	"mode": "offline",
+	"total": 3.91,
+	"layers": {
+		"ci": 0.5, "coverage": 1, "escapes": 0.38, "secrets": 0, "qa-deploy": 0,
+		"prod-protection": 0.25, "post-deploy-verify": 0, "agent-context": null
+	},
+	"checks": {
+		"github-actions/qa-deploy-gated-on-ci": {"status": "fail", "score": 0},
+		"typescript-node/escape-hatch-count": {
+			"status": "warn", "score": 0.37593984962406013,
+			"metrics": {"count": {"value": 83, "better": "lower"}}
+		},
+		"core/qa-verify-map-present": {"status": "skip", "score": null}
+	}
+}`
+
+func TestBaselineSampleValid(t *testing.T) {
+	mustValid(t, contracts.BaselineV1, validBaseline)
+}
+
+func TestBaselineRejectsBadModeLayerAndTotal(t *testing.T) {
+	for _, swap := range [][2]string{
+		{`"mode": "offline"`, `"mode": "extended"`},
+		{`"agent-context": null`, `"foo": null`},
+		{`"total": 3.91`, `"total": 10.5`},
+	} {
+		mustRejectMutation(t, contracts.BaselineV1, validBaseline, swap)
+	}
+}
+
+const validReport = `{
+	"schemaVersion": 1,
+	"generator": {"name": "ai-setup", "version": "0.1.0"},
+	"generatedAt": "1970-01-01T00:00:00Z",
+	"repo": {},
+	"mode": "offline",
+	"packs": [{"name": "github-actions", "version": "0.1.0", "detected": true, "source": "embedded"}],
+	"layers": [{
+		"id": "secrets", "weight": 1,
+		"offline": {"score": null, "covered": false},
+		"extended": null,
+		"checks": ["github-actions/secret-scanning-in-ci"]
+	}],
+	"checks": [{
+		"id": "github-actions/secret-scanning-in-ci", "pack": "github-actions", "layer": "secrets",
+		"weight": 1, "offline": true, "status": "disabled", "score": null,
+		"summary": "", "evidence": [], "justification": "Doppler"
+	}, {
+		"id": "github-actions/qa-deploy-gated-on-ci", "pack": "github-actions", "layer": "qa-deploy",
+		"weight": 1, "offline": true, "status": "fail", "score": 0, "summary": "ungated",
+		"evidence": [{"path": ".github/workflows/deploy-staging.yml", "line": 3, "message": "push without CI gate"}],
+		"recipe": "github-actions/gate-qa-deploy-on-ci"
+	}],
+	"score": {"offline": {"total": null, "coverage": {"covered": 0, "of": 8}}, "extended": null},
+	"warnings": []
+}`
+
+func TestReportDisabledStatusValid(t *testing.T) {
+	mustValid(t, contracts.ReportV1, validReport)
+}
+
+func TestReportDisabledRequiresJustification(t *testing.T) {
+	mustRejectMutation(t, contracts.ReportV1, validReport, [2]string{`, "justification": "Doppler"`, ``})
+}
+
+func TestReportAbsoluteEvidenceInvalid(t *testing.T) {
+	mustRejectMutation(t, contracts.ReportV1, validReport,
+		[2]string{`"path": ".github/workflows/deploy-staging.yml"`, `"path": "/tmp/repo/.github/workflows/deploy-staging.yml"`})
+}
+
+func TestReportScoreMatchesStatus(t *testing.T) {
+	mustRejectMutation(t, contracts.ReportV1, validReport, [2]string{`"status": "fail", "score": 0`, `"status": "fail", "score": 1`})
+}
+
+const validChecksums = `{
+  "schemaVersion": 1,
+  "version": "0.1.0",
+  "tag": "ai-setup--v0.1.0",
+  "assets": {
+    "ai-setup_0.1.0_darwin_amd64": "0000000000000000000000000000000000000000000000000000000000000000",
+    "ai-setup_0.1.0_darwin_arm64": "1111111111111111111111111111111111111111111111111111111111111111",
+    "ai-setup_0.1.0_linux_amd64": "2222222222222222222222222222222222222222222222222222222222222222",
+    "ai-setup_0.1.0_linux_arm64": "3333333333333333333333333333333333333333333333333333333333333333",
+    "ai-setup_0.1.0_windows_amd64.exe": "abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd"
+  }
+}`
+
+func TestReleaseChecksumsFiveAssetsValid(t *testing.T) {
+	mustValid(t, contracts.ReleaseChecksumsV1, validChecksums)
+}
+
+func TestReleaseChecksumsFourAssetsInvalid(t *testing.T) {
+	mustRejectMutation(t, contracts.ReleaseChecksumsV1, validChecksums, [2]string{
+		`"ai-setup_0.1.0_linux_arm64": "3333333333333333333333333333333333333333333333333333333333333333",`, ``,
+	})
+}
+
+func TestReleaseChecksumsBadHexInvalid(t *testing.T) {
+	for _, hash := range []string{
+		strings.Repeat("3", 63),
+		strings.Repeat("A", 64),
+		strings.Repeat("g", 64),
+	} {
+		mustRejectMutation(t, contracts.ReleaseChecksumsV1, validChecksums,
+			[2]string{strings.Repeat("3", 64), hash})
+	}
+}
+
+func TestReleaseChecksumsUnknownTargetInvalid(t *testing.T) {
+	mustRejectMutation(t, contracts.ReleaseChecksumsV1, validChecksums,
+		[2]string{`ai-setup_0.1.0_linux_arm64"`, `ai-setup_0.1.0_freebsd_amd64"`})
+}
+
+const validInRepoRecipe = `{
+	"schemaVersion": 1,
+	"id": "github-actions/secret-scanning",
+	"title": "Scan for secrets in CI",
+	"scope": "in-repo",
+	"fixes": ["github-actions/secret-scanning-in-ci"],
+	"modes": ["advisory", "enforce"],
+	"expect": {
+		"advisory": {"github-actions/secret-scanning-in-ci": "warn"},
+		"enforce": {"github-actions/secret-scanning-in-ci": "pass"}
+	},
+	"branch": "ai-setup/secret-scanning",
+	"instructions": "RECIPE.md",
+	"templates": [{"source": "templates/secret-scan.yml", "target": ".github/workflows/secret-scan.yml", "mode": "advisory"}]
+}`
+
+const validOutOfRepoRecipe = `{
+	"schemaVersion": 1,
+	"id": "github-actions/prod-environment-reviewers",
+	"title": "Require reviewers on the production environment",
+	"scope": "out-of-repo",
+	"fixes": ["github-actions/prod-environment-reviewers", "github-actions/prod-deploy-uses-environment"],
+	"modes": ["enforce"],
+	"expect": {"enforce": {"github-actions/prod-environment-reviewers": "pass"}},
+	"instructions": "RECIPE.md"
+}`
+
+func TestRecipeSamplesValid(t *testing.T) {
+	mustValid(t, contracts.RecipeManifestV1, validInRepoRecipe)
+	mustValid(t, contracts.RecipeManifestV1, validOutOfRepoRecipe)
+}
+
+func TestRecipeOutOfRepoWithTemplatesInvalid(t *testing.T) {
+	mustRejectMutation(t, contracts.RecipeManifestV1, validOutOfRepoRecipe, [2]string{
+		`"instructions": "RECIPE.md"`,
+		`"instructions": "RECIPE.md", "templates": [{"source": "templates/x.yml", "target": "x.yml"}]`,
+	})
+}
+
+func TestRecipeOutOfRepoAdvisoryInvalid(t *testing.T) {
+	mustRejectMutation(t, contracts.RecipeManifestV1, validOutOfRepoRecipe,
+		[2]string{`"modes": ["enforce"]`, `"modes": ["advisory", "enforce"]`})
+}
+
+func TestRecipeRejectsBadFields(t *testing.T) {
+	for _, swap := range [][2]string{
+		{`"fixes": ["github-actions/secret-scanning-in-ci"]`, `"fixes": []`},
+		{`"branch": "ai-setup/secret-scanning"`, `"branch": "feature/secret-scanning"`},
+		{`"branch": "ai-setup/secret-scanning",`, ``},
+		{`"scope": "in-repo"`, `"scope": "elsewhere"`},
+		{`"target": ".github/workflows/secret-scan.yml"`, `"target": "../secret-scan.yml"`},
+		{`"enforce": {"github-actions/secret-scanning-in-ci": "pass"}`, `"enforce": {"github-actions/secret-scanning-in-ci": "disabled"}`},
+	} {
+		mustRejectMutation(t, contracts.RecipeManifestV1, validInRepoRecipe, swap)
+	}
+}
+
+func TestReportJustificationOnlyWhenDisabled(t *testing.T) {
+	mustRejectMutation(t, contracts.ReportV1, validReport,
+		[2]string{`"summary": "ungated",`, `"summary": "ungated", "justification": "why",`})
+}
+
+func TestReportDisabledScoreIsNull(t *testing.T) {
+	mustRejectMutation(t, contracts.ReportV1, validReport,
+		[2]string{`"status": "disabled", "score": null`, `"status": "disabled", "score": 0`})
+}
+
+func TestBaselineScoreMatchesStatus(t *testing.T) {
+	mustRejectMutation(t, contracts.BaselineV1, validBaseline,
+		[2]string{`"status": "fail", "score": 0`, `"status": "fail", "score": 1`})
+}
+
+func TestRecipeOutOfRepoWithBranchInvalid(t *testing.T) {
+	mustRejectMutation(t, contracts.RecipeManifestV1, validOutOfRepoRecipe, [2]string{
+		`"instructions": "RECIPE.md"`,
+		`"instructions": "RECIPE.md", "branch": "ai-setup/prod-environment-reviewers"`,
+	})
+}
+
+func TestConfigBaselineOutsideRepoInvalid(t *testing.T) {
+	mustRejectMutation(t, contracts.ConfigV1, validConfig,
+		[2]string{`".ai-setup/baseline.json"`, `"../baseline.json"`})
+}
