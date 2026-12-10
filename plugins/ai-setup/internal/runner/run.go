@@ -27,7 +27,8 @@ const maxStdout = 1 << 20
 // Spec describes one check run. Repo is the absolute path of the audited
 // repository, Self the path of the ai-setup binary that replaces a leading
 // "ai-setup" in Argv, Options the JSON object handed to the check (empty
-// means {}) and Timeout how long the check may run (zero means 60s).
+// means {}), Timeout how long the check may run (zero means 60s) and
+// Requires what must be available for the check to run at all.
 type Spec struct {
 	CheckID  string
 	Argv     []string
@@ -43,10 +44,8 @@ type Spec struct {
 // exits non-zero or breaks the contract yields an error result, never a Go
 // error, so the audit goes on with the other checks.
 func RunOne(ctx context.Context, s Spec) model.Result {
-	for _, r := range s.Requires {
-		if _, err := exec.LookPath(r); err != nil {
-			return model.Unavailable("missing requirement: " + r)
-		}
+	if r, missing := s.missingRequirement(); missing {
+		return model.Unavailable("missing requirement: " + r)
 	}
 	stdout, failure := execute(ctx, s)
 	if failure == nil {

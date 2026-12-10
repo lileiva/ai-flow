@@ -121,3 +121,16 @@ func TestLoadReadsCheckTimeout(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadReadsCheckRequires(t *testing.T) {
+	check := strings.Replace(validCheck, `"layer":"ci"`, `"layer":"ci","requires":["gh","network"]`, 1)
+
+	got, err := packs.Load(manifests(validPack, check))
+
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if requires := findPack(t, got, "demo").Checks[0].Requires; !slices.Equal(requires, []string{"gh", "network"}) {
+		t.Errorf("Requires = %q, want %q", requires, []string{"gh", "network"})
+	}
+}

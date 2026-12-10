@@ -44,7 +44,8 @@ type Check struct {
 	Dir string
 	// Timeout is the manifest's timeoutSeconds; zero leaves the runner's
 	// default.
-	Timeout time.Duration
+	Timeout  time.Duration
+	Requires []string
 }
 
 type packDoc struct {
@@ -59,6 +60,7 @@ type checkDoc struct {
 	Layer          string   `json:"layer"`
 	Run            []string `json:"run"`
 	TimeoutSeconds int      `json:"timeoutSeconds"`
+	Requires       []string `json:"requires"`
 }
 
 // LoadEmbedded returns the official packs compiled into the binary.
@@ -159,11 +161,12 @@ func load(fsys fs.FS, root, source string) ([]Pack, error) {
 				return nil, fmt.Errorf("%s: id %q, want %q", display(root, cm), cd.ID, want)
 			}
 			p.Checks = append(p.Checks, Check{
-				ID:      cd.ID,
-				Layer:   model.Layer(cd.Layer),
-				Run:     cd.Run,
-				Dir:     checkDir,
-				Timeout: time.Duration(cd.TimeoutSeconds) * time.Second,
+				ID:       cd.ID,
+				Layer:    model.Layer(cd.Layer),
+				Run:      cd.Run,
+				Dir:      checkDir,
+				Timeout:  time.Duration(cd.TimeoutSeconds) * time.Second,
+				Requires: cd.Requires,
 			})
 		}
 		packs = append(packs, p)
