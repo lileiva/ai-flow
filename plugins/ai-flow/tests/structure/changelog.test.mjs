@@ -152,6 +152,33 @@ test('negative: a 4.6.0 entry with a placeholder measurement and a cost figure i
   assert.deepEqual(entry460Problems(body), ['no structural suite', 'no case g tracer runs 0.8, 0.9 and 4.9b', 'no n=1 caveat', 'not marked as no baseline comparison', 'cost figure', 'placeholder', 'no 4.7.0 follow-up']);
 });
 
+// ---- 4.7.0 entry: TDD core card, guide on demand, guide_reads; measured by case d, n=1 per ref (REQ-007 S2-S3, REQ-011 S1) ----
+
+/** What a 4.7.0 entry lacks: what changed and how it was measured; no cost figures or placeholders anywhere in the entry. */
+function entry470Problems(body) {
+  const measured = subsection(body, 'Measurement');
+  return [
+    ['no TDD core card', () => /TDD core card/.test(body)],
+    ['no guide on demand', () => /on demand/i.test(body)],
+    ['no Measurement subsection', () => measured.length > 0],
+    ['no guide_reads measurement', () => /guide_reads/.test(measured)],
+    ['no case d', () => /case d\b/i.test(measured)],
+    ['no n=1 per ref statement', () => /n=1 per ref/.test(measured)],
+    ['not marked as no baseline comparison', () => /not a baseline comparison/i.test(measured)],
+    ['cost figure', () => !/\$\s*\d|cost[^.\n]*\d/i.test(body)],
+    ['placeholder', () => !/TBD|to be (measured|filled)|placeholder/i.test(body)],
+  ].filter(([, ok]) => !ok()).map(([n]) => n);
+}
+
+test('4.7.0 entry states the TDD core card, guide on demand and guide_reads, measured as case d n=1 per ref with no cost figures (REQ-007 S2-S3)', () => {
+  assert.deepEqual(entry470Problems(entry(log(), '4.7.0')), []);
+});
+
+test('negative: a 4.7.0 entry with a cost figure and no n=1 statement is flagged (REQ-007 S3)', () => {
+  const body = '## [4.7.0] - x\n- TDD core card; the guide opens on demand.\n### Measurement\nguide_reads 2 -> 0 on case d; cost $3 per run.\n';
+  assert.deepEqual(entry470Problems(body), ['no n=1 per ref statement', 'not marked as no baseline comparison', 'cost figure']);
+});
+
 test('negative: the placeholder Eval comparison is flagged', () => {
   assert.deepEqual(missingEvalSummary('To be filled after the alpha.2 gate.'), ['not a placeholder', 'outcome', 'TDD', 'SessionStart', 'gate SHA']);
 });
