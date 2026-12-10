@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "github-actions/secret-scanning-in-ci",
+  "title": "CI scans for leaked secrets",
+  "description": "Passes when a workflow started by pull_request or push runs a secret scanner (gitleaks, trufflehog, ggshield or detect-secrets) that fails the run; warns when the scanner is only advisory (continue-on-error or || true).",
+  "layer": "secrets",
+  "weight": 1,
+  "run": ["ai-setup", "builtin", "github-actions/secret-scanning-in-ci"],
+  "requires": [],
+  "recipe": "github-actions/secret-scanning"
+}
