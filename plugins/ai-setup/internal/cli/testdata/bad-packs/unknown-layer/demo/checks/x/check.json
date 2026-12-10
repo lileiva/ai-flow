@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "demo/x",
+  "title": "Unknown layer",
+  "description": "Declares a layer outside the eight fixed layers.",
+  "layer": "foo",
+  "run": ["sh", "-c", "exit 0"]
+}

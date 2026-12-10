@@ -30,7 +30,12 @@ func runAudit(args []string, stdout, stderr io.Writer) int {
 	if !ok {
 		return exitUsage
 	}
-	r := audit(opts)
+	all, err := packs.LoadAll(opts.packDirs)
+	if err != nil {
+		fmt.Fprintf(stderr, "ai-setup: loading packs: %v\n", err)
+		return exitUsage
+	}
+	r := audit(opts, all)
 	if err := writeOutput(opts.jsonOut, jsonx.Marshal(r), stdout); err != nil {
 		fmt.Fprintf(stderr, "ai-setup: writing report: %v\n", err)
 		return exitUsage
@@ -68,20 +73,13 @@ func parseAudit(args []string, stderr io.Writer) (auditOptions, bool) {
 	return opts, true
 }
 
-func audit(opts auditOptions) report.Report {
+func audit(opts auditOptions, all []packs.Pack) report.Report {
 	// Abs fails only when the working directory has been removed, which
 	// leaves nothing to audit.
 	abs, _ := filepath.Abs(opts.repo)
 	// Without a resolvable own path, checks that run "ai-setup" fail to
 	// start and are reported as errors.
 	self, _ := os.Executable()
-	// The embedded manifests are fixed at build time and validated by the
-	// packs tests, so loading them cannot fail at run time.
-	all, _ := packs.LoadEmbedded()
-	for _, dir := range opts.packDirs {
-		extra, _ := packs.LoadDir(dir)
-		all = append(all, extra...)
-	}
 	repoFS := repofs.Open(abs)
 	r := report.New()
 	for _, p := range all {

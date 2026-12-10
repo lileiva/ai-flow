@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "name": "demo",
+  "description": "Pack manifest without a version.",
+  "detect": { "always": true },
+  "checks": [],
+  "recipes": []
+}

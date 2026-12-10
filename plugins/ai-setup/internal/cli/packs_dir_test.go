@@ -3,6 +3,7 @@ package cli_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -67,4 +68,51 @@ func TestAuditRelativePacksDirResolvesAgainstCwd(t *testing.T) {
 		t.Fatalf("exit = %d, want 0\nstderr: %s", got.exit, got.stderr)
 	}
 	assertCheckStatus(t, readReport(t, out), readmeCheck, "pass")
+}
+
+const badPacks = "testdata/bad-packs"
+
+// assertPacksDirRejected runs audit with --packs-dir dir and expects exit 2,
+// no report, and a stderr containing every want.
+func assertPacksDirRejected(t *testing.T, dir string, want ...string) {
+	t.Helper()
+	out := filepath.Join(t.TempDir(), "r.json")
+
+	got := runIn(t, t.TempDir(), nil, "audit", t.TempDir(), "--offline", "--json", out, "--packs-dir", dir)
+
+	if got.exit != 2 {
+		t.Errorf("exit = %d, want 2\nstderr: %s", got.exit, got.stderr)
+	}
+	for _, w := range want {
+		if !strings.Contains(got.stderr, w) {
+			t.Errorf("stderr = %q, want it to contain %q", got.stderr, w)
+		}
+	}
+	if _, err := os.Stat(out); err == nil {
+		t.Errorf("audit wrote %s, want no report when packs fail to load", out)
+	}
+}
+
+func TestAuditPacksDirInvalidManifestExits2(t *testing.T) {
+	dir := absPath(t, filepath.Join(badPacks, "invalid-manifest"))
+
+	assertPacksDirRejected(t, dir, filepath.Join(dir, "demo", "pack.json"), "pack-manifest.v1", "version")
+}
+
+func TestAuditUnknownLayerExits2(t *testing.T) {
+	dir := absPath(t, filepath.Join(badPacks, "unknown-layer"))
+
+	assertPacksDirRejected(t, dir, filepath.Join(dir, "demo", "checks", "x", "check.json"), "check-manifest.v1", "layer")
+}
+
+func TestAuditPackNameCollisionExits2(t *testing.T) {
+	dir := absPath(t, filepath.Join(badPacks, "collision"))
+
+	assertPacksDirRejected(t, dir, `"github-actions"`, filepath.Join(dir, "github-actions", "pack.json"), "embedded")
+}
+
+func TestAuditPacksDirMissingExits2(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "missing")
+
+	assertPacksDirRejected(t, dir, dir)
 }
