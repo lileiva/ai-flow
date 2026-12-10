@@ -242,23 +242,43 @@ export const WATCH_46 = {
   },
 };
 
-/** Stage 2 (the 4.7.0 TDD card) is not shipped in 4.6.0: the up-front TDD guide read stays. */
+const GUIDE_REF = '${CLAUDE_PLUGIN_ROOT}/skills/_shared/tdd-protocol.md';
+
+/** Stage 2 (the 4.7.0 TDD core card) is shipped: the implementer opens the TDD guide on demand from the card. */
 function stage2Problems(implementer, guide) {
   const p = [];
-  if (!/Read `\$\{CLAUDE_PLUGIN_ROOT\}\/skills\/_shared\/tdd-protocol\.md` before your first task/.test(h2(implementer, 'Tool Access'))) {
-    p.push('implementer no longer reads the TDD guide before its first task');
+  if (/before your first task/i.test(implementer)) p.push('implementer reads the TDD guide before its first task');
+  const toolAccess = h2(implementer, 'Tool Access');
+  const outsideToolAccess = toolAccess ? implementer.replace(toolAccess, '') : implementer;
+  if (!outsideToolAccess.split('\n').some((l) => l.includes(GUIDE_REF) && /does not settle/.test(l))) {
+    p.push('implementer has no on-demand guide pointer');
   }
-  if (!/Read §1-§4 before your first task/.test(h2(guide, '0. Purpose and how to read it'))) p.push('guide §0 lost its up-front line');
+  if (!/TDD core card/.test(h2(implementer, 'What You Do')) || !/TDD core card/.test(h2(implementer, 'Working a Task'))) {
+    p.push('implementer does not point to the TDD core card');
+  }
+  if (/before your first task/.test(h2(guide, '0. Purpose and how to read it'))) p.push('guide §0 keeps the up-front line');
   return p;
 }
 
-test('4.6 stage 2 not shipped: the implementer still reads the TDD guide before its first task and §0 keeps the up-front line (REQ-022 S1)', () => {
+test('4.7 stage 2 shipped: the implementer opens the TDD guide on demand and §0 has no up-front line (REQ-003 S1, REQ-004 S1)', () => {
   assert.deepEqual(stage2Problems(read('agents/implementer.md'), read('skills/_shared/tdd-protocol.md')), []);
 });
 
-test('negative: an implementer copy that defers the TDD guide read is flagged (REQ-022 S1)', () => {
-  const copy = read('agents/implementer.md').replace(/before your first task/g, 'when needed');
-  assert.deepEqual(stage2Problems(copy, read('skills/_shared/tdd-protocol.md')), ['implementer no longer reads the TDD guide before its first task']);
+test('negative: an implementer copy that restores the up-front TDD guide read is flagged (REQ-003 S2)', () => {
+  const implementer = read('agents/implementer.md');
+  const toolAccess = h2(implementer, 'Tool Access');
+  const onDemandLine = toolAccess.split('\n').find((l) => /TDD guide|tdd-protocol\.md/.test(l));
+  assert.ok(onDemandLine, 'Tool Access names the TDD guide');
+  const copy = implementer.replace(onDemandLine, `- Read \`${GUIDE_REF}\` before your first task.`);
+  assert.deepEqual(stage2Problems(copy, read('skills/_shared/tdd-protocol.md')), ['implementer reads the TDD guide before its first task']);
+});
+
+test('negative: a guide copy whose §0 restores the up-front read is flagged (REQ-004 S2)', () => {
+  const guide = read('skills/_shared/tdd-protocol.md').replace(
+    'The implementer opens a section on demand, as its TDD core card says.',
+    'Read §1-§4 before your first task and the rest when you need it.',
+  );
+  assert.deepEqual(stage2Problems(read('agents/implementer.md'), guide), ['guide §0 keeps the up-front line']);
 });
 
 test('4.6 initializer: relatedTestsCommand with {files} for runners with a related-tests mode, omitted otherwise (REQ-018 S1)', () => {

@@ -20,15 +20,18 @@ const section = (text, heading) => {
 
 const TEMP_COPY_WITHOUT_GIT = /temp(orary)? copy[^.\n]*git|git[^.\n]*temp(orary)? copy/i;
 
+const CARD = 'TDD core card';
+const CARD_MAX_WORDS = 240;
+
 export function checkImplementer(text) {
   const p = [];
   const ret = section(text, 'Return Contract');
   for (const f of EVIDENCE_FIELDS) if (!ret.includes(f)) p.push(`Return Contract missing tdd_evidence field ${f}`);
   if (!/both modes/i.test(ret)) p.push('watch fields are not required in both modes');
-  const card = section(text, 'Per-task loop');
+  const card = section(text, CARD);
   const words = card.trim().split(/\s+/).filter(Boolean).length;
-  if (!card.trim()) p.push('no Per-task loop card');
-  if (words > 160) p.push(`Per-task loop card has ${words} words (max 160)`);
+  if (!card.trim()) p.push(`no ${CARD}`);
+  if (words > CARD_MAX_WORDS) p.push(`${CARD} has ${words} words (max ${CARD_MAX_WORDS})`);
   if (!/before creating any production file, stub or export/i.test(card)) p.push('card lacks the failing-test-first rule');
   if (!/own Bash call/i.test(card)) p.push('card lacks the separate Bash call rule');
   if (!/invert the expectation or stash the implementation/i.test(card)) p.push('card lacks the passing-test proof rule');
@@ -37,6 +40,9 @@ export function checkImplementer(text) {
   if (!/keep test[^.\n]*fix the code/i.test(card)) p.push('card lacks the keep-means-fix-code rule');
   if (!/remove\(REQ-x\)/.test(card)) p.push('card lacks the remove-deletes rule');
   if (!/regression watch/i.test(card)) p.push('card lacks the watch-at-every-GREEN rule');
+  if (!/import, syntax or setup error is not red/i.test(card)) p.push('card lacks the wrong-reason rule');
+  if (!/RED: <command> -> "<failing assertion line>"; GREEN: <n>\/<n> pass/.test(card)) p.push('card lacks the evidence format');
+  if (!/tdd-protocol\.md`[^\n]*§11/.test(card)) p.push('card lacks the guide trigger for §11');
   if (!/Test plan/.test(section(text, 'Working a Task'))) p.push('implementer does not read the task Test plan');
   if (/Batch Scoping/i.test(text)) p.push('multi-task Batch Scoping section present');
   if (!/the one task in the launch prompt/i.test(text)) p.push('scope is not "the one task in the launch prompt"');
@@ -57,9 +63,39 @@ test('negative: an implementer Return without watch.tier is flagged (REQ-012 S2)
   assert.ok(checkImplementer(bad).includes('Return Contract missing tdd_evidence field watch.tier'));
 });
 
-test('implementer has a Per-task loop card of at most 160 words with the three rules (REQ-009 S1)', () => {
-  const problems = checkImplementer(IMPLEMENTER).filter((m) => /card|Per-task/.test(m));
+test('implementer has a TDD core card of at most 240 words with its rules (REQ-001 S1)', () => {
+  const problems = checkImplementer(IMPLEMENTER).filter((m) => /card/.test(m));
   assert.deepEqual(problems, []);
+});
+
+test('implementer has no Per-task loop heading (REQ-001 S2)', () => {
+  assert.doesNotMatch(IMPLEMENTER, /^## Per-task loop/m);
+});
+
+test('negative: an implementer copy without the TDD core card heading is flagged (REQ-001 S6)', () => {
+  const bad = IMPLEMENTER.replace(/^## TDD core card\s*$/m, '## Loop');
+  assert.ok(checkImplementer(bad).includes('no TDD core card'));
+});
+
+/** The implementer with only its card body passed through `edit`. */
+const withCard = (edit) => {
+  const card = section(IMPLEMENTER, CARD);
+  return IMPLEMENTER.replace(card, () => edit(card));
+};
+
+test('negative: a card copy without the wrong-reason rule is flagged (REQ-001 S5)', () => {
+  const bad = withCard((card) => card.replace(/An import, syntax or setup error is not red yet/i, 'Any failure counts'));
+  assert.ok(checkImplementer(bad).includes('card lacks the wrong-reason rule'));
+});
+
+test('negative: a card copy without the evidence format line is flagged (REQ-002 S2)', () => {
+  const bad = withCard((card) => card.replace(/`RED: [^`]*`/, 'the RED and GREEN output'));
+  assert.ok(checkImplementer(bad).includes('card lacks the evidence format'));
+});
+
+test('negative: a card copy whose guide pointer drops §11 is flagged (REQ-002 S4)', () => {
+  const bad = withCard((card) => card.replace(/ \(§11\)/g, ''));
+  assert.ok(checkImplementer(bad).includes('card lacks the guide trigger for §11'));
 });
 
 test('implementer scope is the one task in the launch prompt (REQ-005 S2)', () => {
@@ -85,19 +121,18 @@ test('negative: a card copy without the update-first line is flagged (REQ-010 S2
 });
 
 test('negative: a card copy without the regression watch is flagged (REQ-010 S1)', () => {
-  const card = section(IMPLEMENTER, 'Per-task loop');
-  const bad = IMPLEMENTER.replace(card, () => card.replace(/regression watch/gi, 'tests'));
+  const bad = withCard((card) => card.replace(/regression watch/gi, 'tests'));
   assert.ok(checkImplementer(bad).includes('card lacks the watch-at-every-GREEN rule'));
 });
 
-test('negative: a card copy above 160 words is flagged (REQ-010 S3)', () => {
+test('negative: a card copy above 240 words is flagged (REQ-010 S3)', () => {
   const padding = Array.from({ length: 60 }, () => 'word').join(' ');
-  const bad = IMPLEMENTER.replace(/^## Per-task loop\s*$/m, `## Per-task loop\n\n${padding}\n`);
-  assert.ok(checkImplementer(bad).some((m) => /Per-task loop card has \d+ words \(max 160\)/.test(m)));
+  const bad = IMPLEMENTER.replace(/^## TDD core card\s*$/m, `## TDD core card\n\n${padding}\n`);
+  assert.ok(checkImplementer(bad).some((m) => /TDD core card has \d+ words \(max 240\)/.test(m)));
 });
 
 test('negative: a card copy whose only way to set the implementation aside is git stash is flagged', () => {
-  const card = section(IMPLEMENTER, 'Per-task loop');
+  const card = section(IMPLEMENTER, CARD);
   const gitOnly = card.replace(/ \(a temp(orary)? copy[^)]*\)/i, '');
   assert.ok(gitOnly !== card, 'the card has no temp-copy parenthetical to remove');
   const bad = IMPLEMENTER.replace(card, () => gitOnly);

@@ -2,7 +2,7 @@
 
 ## 0. Purpose and how to read it
 
-ai-flow's single guide to test-driven development. The implementer uses all of it; the debugger mostly §1-§2, §9 and §11; the planner §3, §4, §7, §10 and §12. Read §1-§4 before your first task and the rest when you need it. Each practice comes with its reason, so you can use judgment when a case does not fit.
+ai-flow's single guide to test-driven development. The implementer uses all of it; the debugger mostly §1-§2, §9 and §11; the planner §3, §4, §7, §10 and §12. The implementer opens a section on demand, as its TDD core card says. Each practice comes with its reason, so you can use judgment when a case does not fit.
 
 The short version: for every behaviour change, write the test before the code, run it and watch it fail for the expected reason, make it pass with the smallest change, then clean up while green.
 
