@@ -75,6 +75,181 @@ func TestQADeployGated_FailPushReusableNoGate(t *testing.T) {
 	}
 }
 
+const ciWorkflowCallable = `name: CI
+
+on: [pull_request, workflow_call]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci
+      - run: npm test
+`
+
+const stagingDeployNeedsCIWorkflow = `name: Deploy staging
+
+on:
+  push:
+    branches: [development]
+  workflow_dispatch:
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: ci
+    uses: example-org/reusable-workflows/.github/workflows/deploy.yml@main
+    with:
+      environment: staging
+    secrets: inherit
+`
+
+func assertPass(t *testing.T, got model.Result) {
+	t.Helper()
+	if got.Status != model.StatusPass {
+		t.Fatalf("status = %q, want %q (evidence %v)", got.Status, model.StatusPass, got.Evidence)
+	}
+	if got.Score == nil || *got.Score != 1 {
+		t.Errorf("score = %v, want 1", got.Score)
+	}
+}
+
+func TestQADeployGated_PassNeedsCIWorkflowCall(t *testing.T) {
+	fsys := repo(map[string]string{
+		".github/workflows/ci.yml":             ciWorkflowCallable,
+		".github/workflows/deploy-staging.yml": stagingDeployNeedsCIWorkflow,
+	})
+
+	assertPass(t, githubactions.QADeployGatedOnCI(fsys, model.Options{}))
+}
+
+const stagingDeployScriptNoNeeds = `name: Deploy staging
+
+on:
+  push:
+    branches: [development]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - run: ./scripts/release.sh staging
+`
+
+func TestQADeployGated_FailScriptDeployWithoutNeeds(t *testing.T) {
+	fsys := repo(map[string]string{
+		".github/workflows/ci.yml":             ciWorkflow,
+		".github/workflows/deploy-staging.yml": stagingDeployScriptNoNeeds,
+	})
+
+	got := githubactions.QADeployGatedOnCI(fsys, model.Options{})
+
+	if got.Status != model.StatusFail {
+		t.Fatalf("status = %q, want %q", got.Status, model.StatusFail)
+	}
+}
+
+const stagingDeployNeedsTestJob = `name: Deploy staging
+
+on:
+  push:
+    branches: [development]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci
+      - run: npm test
+
+  deploy:
+    needs: [test]
+    uses: example-org/reusable-workflows/.github/workflows/deploy.yml@main
+    secrets: inherit
+`
+
+func TestQADeployGated_PassNeedsTestJob(t *testing.T) {
+	fsys := repo(map[string]string{
+		".github/workflows/deploy-staging.yml": stagingDeployNeedsTestJob,
+	})
+
+	assertPass(t, githubactions.QADeployGatedOnCI(fsys, model.Options{}))
+}
+
+const stagingDeployNeedsTestTransitively = `name: Deploy staging
+
+on:
+  push:
+    branches: [development]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: npm test
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - run: docker build .
+
+  deploy:
+    needs: build
+    uses: example-org/reusable-workflows/.github/workflows/deploy.yml@main
+`
+
+func TestQADeployGated_PassNeedsTestJobTransitively(t *testing.T) {
+	fsys := repo(map[string]string{
+		".github/workflows/deploy-staging.yml": stagingDeployNeedsTestTransitively,
+	})
+
+	assertPass(t, githubactions.QADeployGatedOnCI(fsys, model.Options{}))
+}
+
+const buildImageWorkflow = `name: Build image
+
+on: workflow_call
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - run: docker build -t app .
+`
+
+const stagingDeployNeedsBuildWorkflow = `name: Deploy staging
+
+on:
+  push:
+    branches: [development]
+
+jobs:
+  build:
+    uses: ./.github/workflows/build-image.yml
+
+  deploy:
+    needs: build
+    uses: example-org/reusable-workflows/.github/workflows/deploy.yml@main
+`
+
+func TestQADeployGated_FailNeedsLocalWorkflowWithoutTests(t *testing.T) {
+	fsys := repo(map[string]string{
+		".github/workflows/build-image.yml":    buildImageWorkflow,
+		".github/workflows/deploy-staging.yml": stagingDeployNeedsBuildWorkflow,
+	})
+
+	got := githubactions.QADeployGatedOnCI(fsys, model.Options{})
+
+	if got.Status != model.StatusFail {
+		t.Fatalf("status = %q, want %q", got.Status, model.StatusFail)
+	}
+}
+
 func TestQADeployGated_ErrorOnUnparseableWorkflow(t *testing.T) {
 	fsys := repo(map[string]string{".github/workflows/broken.yml": "on: [push\n"})
 

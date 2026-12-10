@@ -18,9 +18,10 @@ func QADeployGatedOnCI(fsys fs.FS, _ model.Options) model.Result {
 	if err != nil {
 		return model.Error(err.Error())
 	}
+	testWorkflows := gha.TestWorkflows(workflows)
 	var ungated []model.Evidence
 	for _, wf := range workflows {
-		if gha.IsDeploy(wf) && gha.IsQA(wf) {
+		if gha.IsDeploy(wf) && gha.IsQA(wf) && !gatedOnCI(wf, testWorkflows) {
 			ungated = append(ungated, model.Evidence{
 				Path:    wf.Path,
 				Line:    wf.OnLine,
@@ -28,9 +29,22 @@ func QADeployGatedOnCI(fsys fs.FS, _ model.Options) model.Result {
 			})
 		}
 	}
+	if len(ungated) == 0 {
+		return model.Pass()
+	}
 	result := model.Fail()
 	result.Summary = fmt.Sprintf("%d QA deploy workflow(s) not gated on CI", len(ungated))
 	result.Evidence = ungated
 	result.Recipe = gateQADeployRecipe
 	return result
+}
+
+// gatedOnCI reports whether every deploy job of wf waits for a CI job.
+func gatedOnCI(wf gha.Workflow, testWorkflows map[string]bool) bool {
+	for _, job := range gha.DeployJobs(wf) {
+		if !gha.NeedsCI(wf, job, testWorkflows) {
+			return false
+		}
+	}
+	return true
 }
