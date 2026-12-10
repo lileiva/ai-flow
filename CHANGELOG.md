@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.7.0] - 2026-12-10
+
+Stage 2 of the TDD work: the implementer works from a short TDD core card and opens the TDD guide only when the card does not settle a case.
+
+### Changed
+- **TDD core card** replaces the implementer's Per-task loop: nine rules in 229 words (limit 240), including the wrong-reason rule (an import, syntax or setup error is not red), the RED/GREEN evidence line for apply-progress, and a pointer to the TDD guide with the cases that call for it (§5, §9, §10, §11, §13).
+- **TDD guide on demand:** the implementer no longer reads the guide before its first task; it opens a section when the card points there. The launch template names the guide for debug and says the implementer opens it on demand.
+- **TDD guide §0** says the implementer opens sections on demand, instead of asking for §1-§4 up front. The rest of the guide is unchanged.
+
+### Eval tooling
+- Run metrics carry `guide_reads`: the number of implementer instances that Read the TDD guide. It is optional, and absent when the capture cannot see the implementers. The schema validator supports `minimum`.
+
 ## [4.6.0] - 2026-12-09
 
 Stage 1 of the TDD regression watch: existing tests are protected on purpose, not by luck. Every phase that touches tests now says which old tests a change keeps, updates or removes, and the implementer proves it at every GREEN.
