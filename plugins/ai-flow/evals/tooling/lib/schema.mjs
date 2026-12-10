@@ -1,5 +1,5 @@
 // Zero-dependency validator for the JSON-Schema subset used by evals/tooling/schema/*.json:
-// type (string or list), required, properties, additionalProperties, items, enum, oneOf, allOf, if/then,
+// type (string or list), required, properties, additionalProperties, items, enum, minimum, oneOf, allOf, if/then,
 // local $ref (#/definitions/x) and sibling-file $ref ("summary.schema.json", resolved in schema/).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -62,6 +62,9 @@ export function validate(schema, value, at = '$', root = schema) {
   }
   if (schema.enum && !schema.enum.some((e) => JSON.stringify(e) === JSON.stringify(value))) {
     errors.push({ path: at, message: `must be one of ${JSON.stringify(schema.enum)}` });
+  }
+  if (typeof schema.minimum === 'number' && typeof value === 'number' && value < schema.minimum) {
+    errors.push({ path: at, message: `must be >= ${schema.minimum}` });
   }
   if (typeOf(value) === 'object') {
     for (const k of schema.required ?? []) if (!(k in value)) errors.push({ path: `${at}.${k}`, message: 'is required' });

@@ -242,3 +242,11 @@ test('run metrics validate with and without watch_plan, watch_evidence and watch
     assert.ok(paths(validate(RUN_SCHEMA, m)).includes(at), `schema types ${at}`);
   }
 });
+
+test('run metrics validate with and without guide_reads; -1 and "2" are rejected (REQ-008 S4)', () => {
+  assert.deepEqual(validate(RUN_SCHEMA, { ...realRunMetrics(), guide_reads: 2 }), []);
+  assert.deepEqual(validate(RUN_SCHEMA, realRunMetrics()), []);
+  for (const bad of [-1, '2']) {
+    assert.ok(paths(validate(RUN_SCHEMA, { ...realRunMetrics(), guide_reads: bad })).includes('$.guide_reads'), `schema types $.guide_reads (${JSON.stringify(bad)})`);
+  }
+});
