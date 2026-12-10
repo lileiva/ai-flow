@@ -24,6 +24,8 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer, env []string)
 		return runAudit(args[1:], stdout, stderr)
 	case "builtin":
 		return runBuiltin(args[1:], stdout, stderr, env)
+	case "yaml2json":
+		return runYAML2JSON(args[1:], stdin, stdout, stderr)
 	case "--version", "version":
 		return printVersion(stdout)
 	}
