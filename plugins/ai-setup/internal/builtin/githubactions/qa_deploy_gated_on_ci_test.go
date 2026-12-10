@@ -1,6 +1,7 @@
 package githubactions_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -485,13 +486,34 @@ jobs:
     uses: example-org/reusable-workflows/.github/workflows/deploy.yml@main
 `
 
-func TestQADeployGated_FailWorkflowRunWithoutSuccessCondition(t *testing.T) {
+func TestQADeployGated_WarnWorkflowRunWithoutIf(t *testing.T) {
 	fsys := repo(map[string]string{
 		".github/workflows/ci.yml":             ciWorkflow,
 		".github/workflows/deploy-staging.yml": stagingDeployOnAnyCIConclusion,
 	})
 
-	assertFail(t, githubactions.QADeployGatedOnCI(fsys, model.Options{}))
+	got := githubactions.QADeployGatedOnCI(fsys, model.Options{})
+
+	assertWarn(t, got, 0.5)
+	if len(got.Evidence) != 1 || got.Evidence[0].Path != ".github/workflows/deploy-staging.yml" {
+		t.Fatalf("evidence = %v, want one entry for .github/workflows/deploy-staging.yml", got.Evidence)
+	}
+	if !strings.Contains(got.Evidence[0].Message, "conclusion") {
+		t.Errorf("evidence[0].Message = %q, want it to mention the run conclusion", got.Evidence[0].Message)
+	}
+	if got.Recipe != "github-actions/gate-qa-deploy-on-ci" {
+		t.Errorf("recipe = %q, want %q", got.Recipe, "github-actions/gate-qa-deploy-on-ci")
+	}
+}
+
+func assertWarn(t *testing.T, got model.Result, score float64) {
+	t.Helper()
+	if got.Status != model.StatusWarn {
+		t.Fatalf("status = %q, want %q (evidence %v)", got.Status, model.StatusWarn, got.Evidence)
+	}
+	if got.Score == nil || *got.Score != score {
+		t.Errorf("score = %v, want %v", got.Score, score)
+	}
 }
 
 func assertSkip(t *testing.T, got model.Result) {
@@ -515,4 +537,248 @@ func TestQADeployGated_SkipNoQADeploy(t *testing.T) {
 
 func TestQADeployGated_SkipNoWorkflows(t *testing.T) {
 	assertSkip(t, githubactions.QADeployGatedOnCI(fstest.MapFS{}, model.Options{}))
+}
+
+const stagingDeployOnPushAndAnyCIConclusion = `name: Deploy staging
+
+on:
+  push:
+    branches: [development]
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+jobs:
+  deploy:
+    uses: example-org/reusable-workflows/.github/workflows/deploy.yml@main
+`
+
+func TestQADeployGated_FailPushPlusWorkflowRun(t *testing.T) {
+	fsys := repo(map[string]string{
+		".github/workflows/ci.yml":             ciWorkflow,
+		".github/workflows/deploy-staging.yml": stagingDeployOnPushAndAnyCIConclusion,
+	})
+
+	assertFail(t, githubactions.QADeployGatedOnCI(fsys, model.Options{}))
+}
+
+const qaDeployNeedsTestJob = `name: Deploy QA
+
+on:
+  push:
+    branches: [qa]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: npm test
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - run: helm upgrade --install api ./chart
+`
+
+func TestQADeployGated_GradedAcrossWorkflows(t *testing.T) {
+	fsys := repo(map[string]string{
+		".github/workflows/ci.yml":             ciWorkflow,
+		".github/workflows/deploy-qa.yml":      qaDeployNeedsTestJob,
+		".github/workflows/deploy-staging.yml": ungatedStagingDeploy,
+	})
+
+	got := githubactions.QADeployGatedOnCI(fsys, model.Options{})
+
+	assertWarn(t, got, 0.5)
+	if len(got.Evidence) != 1 || got.Evidence[0].Path != ".github/workflows/deploy-staging.yml" {
+		t.Errorf("evidence = %v, want only .github/workflows/deploy-staging.yml", got.Evidence)
+	}
+}
+
+func TestQADeployGated_GradedPartialCountsHalf(t *testing.T) {
+	fsys := repo(map[string]string{
+		".github/workflows/ci.yml":             ciWorkflow,
+		".github/workflows/deploy-qa.yml":      qaDeployNeedsTestJob,
+		".github/workflows/deploy-staging.yml": stagingDeployOnAnyCIConclusion,
+	})
+
+	assertWarn(t, githubactions.QADeployGatedOnCI(fsys, model.Options{}), 0.75)
+}
+
+func TestQADeployGated_TwoEvidencesForTwoWorkflows(t *testing.T) {
+	fsys := repo(map[string]string{
+		".github/workflows/ci.yml":             ciWorkflow,
+		".github/workflows/deploy-staging.yml": ungatedStagingDeploy,
+		".github/workflows/deploy-qa.yml":      stagingDeployOnAnyCIConclusion,
+	})
+
+	got := githubactions.QADeployGatedOnCI(fsys, model.Options{})
+
+	assertWarn(t, got, 0.25)
+	var paths []string
+	for _, ev := range got.Evidence {
+		paths = append(paths, ev.Path)
+	}
+	want := []string{".github/workflows/deploy-qa.yml", ".github/workflows/deploy-staging.yml"}
+	if !slices.Equal(paths, want) {
+		t.Errorf("evidence paths = %v, want %v", paths, want)
+	}
+	if !strings.HasPrefix(got.Summary, "2 of 2") {
+		t.Errorf("summary = %q, want it to count 2 of 2 workflows", got.Summary)
+	}
+}
+
+// shipOnPush deploys through a script the heuristics do not recognize, on a
+// push without a branch filter, so only an override makes it a QA deploy.
+const shipOnPush = `name: Ship
+
+on: push
+
+jobs:
+  ship:
+    runs-on: ubuntu-latest
+    steps:
+      - run: ./scripts/ship.sh
+`
+
+func TestQADeployGated_OverrideQADeployWorkflows(t *testing.T) {
+	fsys := repo(map[string]string{
+		".github/workflows/ci.yml":   ciWorkflow,
+		".github/workflows/ship.yml": shipOnPush,
+	})
+	assertSkip(t, githubactions.QADeployGatedOnCI(fsys, model.Options{}))
+
+	got := githubactions.QADeployGatedOnCI(fsys, model.Options{"qaDeployWorkflows": []any{".github/workflows/ship.yml"}})
+
+	assertFail(t, got)
+	if len(got.Evidence) != 1 || got.Evidence[0].Path != ".github/workflows/ship.yml" {
+		t.Errorf("evidence = %v, want one entry for .github/workflows/ship.yml", got.Evidence)
+	}
+}
+
+func TestQADeployGated_OverrideProdDeployWorkflows(t *testing.T) {
+	fsys := repo(map[string]string{
+		".github/workflows/ci.yml":             ciWorkflow,
+		".github/workflows/deploy-staging.yml": ungatedStagingDeploy,
+	})
+
+	got := githubactions.QADeployGatedOnCI(fsys, model.Options{"prodDeployWorkflows": []any{".github/workflows/deploy-staging.yml"}})
+
+	assertSkip(t, got)
+}
+
+func TestQADeployGated_OverrideEmptyQAListLeavesItUnclassified(t *testing.T) {
+	fsys := repo(map[string]string{
+		".github/workflows/ci.yml":             ciWorkflow,
+		".github/workflows/deploy-staging.yml": ungatedStagingDeploy,
+	})
+
+	got := githubactions.QADeployGatedOnCI(fsys, model.Options{"qaDeployWorkflows": []any{}})
+
+	assertSkip(t, got)
+	assertUnclassifiedEvidence(t, got, ".github/workflows/deploy-staging.yml")
+}
+
+const checksBuildOnly = `name: Checks
+
+on: pull_request
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: npm run build
+`
+
+const stagingDeployOnChecksSuccess = `name: Deploy staging
+
+on:
+  workflow_run:
+    workflows: [Checks]
+    types: [completed]
+
+jobs:
+  deploy:
+    if: github.event.workflow_run.conclusion == 'success'
+    uses: example-org/reusable-workflows/.github/workflows/deploy.yml@main
+`
+
+func TestQADeployGated_OverrideCIWorkflows(t *testing.T) {
+	fsys := repo(map[string]string{
+		".github/workflows/checks.yml":         checksBuildOnly,
+		".github/workflows/deploy-staging.yml": stagingDeployOnChecksSuccess,
+	})
+	assertFail(t, githubactions.QADeployGatedOnCI(fsys, model.Options{}))
+
+	got := githubactions.QADeployGatedOnCI(fsys, model.Options{"ciWorkflows": []any{".github/workflows/checks.yml"}})
+
+	assertPass(t, got)
+}
+
+func TestQADeployGated_OverrideCIWorkflowsReplacesDetection(t *testing.T) {
+	fsys := repo(map[string]string{
+		".github/workflows/ci.yml":             ciWorkflow,
+		".github/workflows/deploy-staging.yml": stagingDeployOnCISuccess,
+	})
+
+	got := githubactions.QADeployGatedOnCI(fsys, model.Options{"ciWorkflows": []any{}})
+
+	assertFail(t, got)
+}
+
+func TestQADeployGated_ErrorOnMalformedOverride(t *testing.T) {
+	fsys := repo(map[string]string{".github/workflows/ci.yml": ciWorkflow})
+
+	got := githubactions.QADeployGatedOnCI(fsys, model.Options{"qaDeployWorkflows": ".github/workflows/ship.yml"})
+
+	if got.Status != model.StatusError {
+		t.Fatalf("status = %q, want %q", got.Status, model.StatusError)
+	}
+	if !strings.Contains(got.Summary, "qaDeployWorkflows") {
+		t.Errorf("summary = %q, want it to name the option", got.Summary)
+	}
+}
+
+// deployOnAnyPush deploys on every push, with nothing naming its target.
+const deployOnAnyPush = `name: Deploy
+
+on: push
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - run: helm upgrade --install api ./chart
+`
+
+func assertUnclassifiedEvidence(t *testing.T, got model.Result, path string) {
+	t.Helper()
+	for _, ev := range got.Evidence {
+		if ev.Path == path && strings.Contains(ev.Message, "unclassified deploy workflow") {
+			return
+		}
+	}
+	t.Errorf("evidence = %v, want an unclassified deploy workflow entry for %s", got.Evidence, path)
+}
+
+func TestQADeployGated_UnclassifiedNotScored(t *testing.T) {
+	fsys := repo(map[string]string{
+		".github/workflows/deploy.yml":    deployOnAnyPush,
+		".github/workflows/deploy-qa.yml": qaDeployNeedsTestJob,
+	})
+
+	got := githubactions.QADeployGatedOnCI(fsys, model.Options{})
+
+	assertPass(t, got)
+	assertUnclassifiedEvidence(t, got, ".github/workflows/deploy.yml")
+}
+
+func TestQADeployGated_SkipOnlyUnclassifiedDeploys(t *testing.T) {
+	fsys := repo(map[string]string{".github/workflows/deploy.yml": deployOnAnyPush})
+
+	got := githubactions.QADeployGatedOnCI(fsys, model.Options{})
+
+	assertSkip(t, got)
+	assertUnclassifiedEvidence(t, got, ".github/workflows/deploy.yml")
 }
