@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "name": "broken",
+  "version": "0.1.0",
+  "description": "Pack with one check that breaks the contract and one that keeps it.",
+  "detect": { "always": true },
+  "checks": ["garbage", "valid"],
+  "recipes": []
+}

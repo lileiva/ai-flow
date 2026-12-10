@@ -145,3 +145,10 @@ func TestAuditPacksDirAiSetupArgv0RunsRealBinary(t *testing.T) {
 
 	assertCheckStatus(t, report, "shadow/self", "skip")
 }
+
+func TestAuditContinuesAfterBrokenCheck(t *testing.T) {
+	report := auditToFile(t, t.TempDir(), "--packs-dir", absPath(t, "testdata/packs"))
+
+	assertCheckStatus(t, report, "broken/garbage", "error")
+	assertCheckStatus(t, report, "broken/valid", "pass")
+}

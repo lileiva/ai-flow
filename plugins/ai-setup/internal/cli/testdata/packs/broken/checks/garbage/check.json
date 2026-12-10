@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "broken/garbage",
+  "title": "Prints text instead of JSON",
+  "description": "Breaks the check-result contract.",
+  "layer": "ci",
+  "run": ["sh", "check.sh"]
+}
