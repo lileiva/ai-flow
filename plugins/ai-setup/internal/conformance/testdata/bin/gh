@@ -1,0 +1,21 @@
+#!/bin/sh
+# Test stand-in for the GitHub CLI. It appends its arguments to
+# $PWD/.gh-calls.log and answers from $PWD/.gh-stub.json, which holds one
+# entry per line keyed by the space-joined arguments, with "exit" and
+# "stderr" before "stdout", a raw JSON value that runs to the entry's end:
+#   "repo view --json nameWithOwner": {"exit": 0, "stderr": "", "stdout": {"nameWithOwner": "o/r"}},
+# A call without an entry exits 1.
+set -u
+args="$*"
+printf '%s\n' "$args" >> .gh-calls.log
+entry=$(grep -F "\"$args\": " .gh-stub.json 2>/dev/null | head -n 1)
+if [ -z "$entry" ]; then
+  printf 'gh stub: no response for "%s"\n' "$args" >&2
+  exit 1
+fi
+code=$(printf '%s\n' "$entry" | sed -n 's/.*"exit": *\([0-9]*\).*/\1/p')
+stderr=$(printf '%s\n' "$entry" | sed -n 's/.*"stderr": *"\([^"]*\)".*/\1/p')
+stdout=$(printf '%s\n' "$entry" | sed -n 's/.*"stdout": *\(.*\)},\{0,1\} *$/\1/p')
+if [ -n "$stdout" ]; then printf '%s\n' "$stdout"; fi
+if [ -n "$stderr" ]; then printf '%s\n' "$stderr" >&2; fi
+exit "${code:-0}"
