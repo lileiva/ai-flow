@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "github-actions/qa-deploy-gated-on-ci",
+  "title": "QA deploys are gated on CI",
+  "description": "Fails when a workflow deploys to QA or staging on push without depending on a CI job (needs) or on a successful CI run (workflow_run).",
+  "layer": "qa-deploy",
+  "weight": 1,
+  "run": ["ai-setup", "builtin", "github-actions/qa-deploy-gated-on-ci"],
+  "requires": [],
+  "recipe": "github-actions/gate-qa-deploy-on-ci"
+}

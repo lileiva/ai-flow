@@ -1,0 +1,15 @@
+name: Deploy staging
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [development]
+
+jobs:
+  deploy:
+    if: github.event.workflow_run.conclusion == 'success'
+    uses: example-org/reusable-workflows/.github/workflows/deploy.yml@main
+    with:
+      environment: staging
+    secrets: inherit
