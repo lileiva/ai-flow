@@ -3,8 +3,8 @@ package contracts
 import (
 	"encoding/json"
 	"errors"
-	"slices"
 	"io/fs"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
