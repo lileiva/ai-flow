@@ -40,3 +40,58 @@ func TestAncestorsIgnoresUnknownNeeds(t *testing.T) {
 		t.Errorf("Ancestors(needs ghost) = %q, want none", got)
 	}
 }
+
+func jobIDs(jobs []gha.Job) []string {
+	var ids []string
+	for _, job := range jobs {
+		ids = append(ids, job.ID)
+	}
+	return ids
+}
+
+func TestDeployJobs(t *testing.T) {
+	tests := []struct {
+		name string
+		jobs []gha.Job
+		want []string
+	}{
+		{"job calling a deploy workflow", []gha.Job{
+			{ID: "test", Steps: []gha.Step{{Run: "npm test"}}},
+			{ID: "ship", Uses: "example-org/reusable-workflows/.github/workflows/deploy.yml@main"},
+		}, []string{"ship"}},
+		{"job running a deploy command", []gha.Job{
+			{ID: "build", Steps: []gha.Step{{Run: "docker build -t api ."}}},
+			{ID: "release", Steps: []gha.Step{{Run: "echo start"}, {Run: "kubectl apply -f k8s/"}}},
+			{ID: "notify", Steps: []gha.Step{{Run: "echo done"}}},
+		}, []string{"release"}},
+		{"both kinds in document order", []gha.Job{
+			{ID: "push-image", Steps: []gha.Step{{Run: "docker push example/api:1"}}},
+			{ID: "ship", Uses: "./.github/workflows/deploy-k8s.yml"},
+		}, []string{"push-image", "ship"}},
+		{"every job when none deploys explicitly", []gha.Job{
+			{ID: "build", Steps: []gha.Step{{Run: "make"}}},
+			{ID: "upload", Steps: []gha.Step{{Run: "./scripts/release.sh"}}},
+		}, []string{"build", "upload"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := jobIDs(gha.DeployJobs(gha.Workflow{Jobs: tt.jobs}))
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("DeployJobs = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestAncestorsFollowsNeedsTransitively(t *testing.T) {
+	wf := gha.Workflow{Jobs: []gha.Job{
+		{ID: "test"},
+		{ID: "build", Needs: []string{"test"}},
+		{ID: "unrelated"},
+		{ID: "deploy", Needs: []string{"build"}},
+	}}
+
+	if got := ancestorIDs(wf, "deploy"); !slices.Equal(got, []string{"build", "test"}) {
+		t.Errorf("Ancestors(deploy) = %q, want [build test]", got)
+	}
+}
