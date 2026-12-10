@@ -1,8 +1,14 @@
 package packs_test
 
 import (
+	"errors"
+	"io/fs"
+	"slices"
+	"strings"
 	"testing"
+	"testing/fstest"
 
+	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/model"
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/packs"
 )
 
@@ -14,4 +20,81 @@ func TestLoadEmbeddedReturnsPacks(t *testing.T) {
 	if len(got) < 1 {
 		t.Errorf("len = %d, want >= 1", len(got))
 	}
+}
+
+func TestLoadEmbeddedValidatesManifests(t *testing.T) {
+	got, err := packs.LoadEmbedded()
+	if err != nil {
+		t.Fatalf("LoadEmbedded() error = %v, want nil", err)
+	}
+	gha := findPack(t, got, "github-actions")
+	if gha.Version != "0.1.0" {
+		t.Errorf("Version = %q, want %q", gha.Version, "0.1.0")
+	}
+	want := packs.Check{
+		ID:    "github-actions/qa-deploy-gated-on-ci",
+		Layer: model.LayerQADeploy,
+		Run:   []string{"ai-setup", "builtin", "github-actions/qa-deploy-gated-on-ci"},
+	}
+	if len(gha.Checks) != 1 {
+		t.Fatalf("len(Checks) = %d, want 1", len(gha.Checks))
+	}
+	c := gha.Checks[0]
+	if c.ID != want.ID || c.Layer != want.Layer || !slices.Equal(c.Run, want.Run) {
+		t.Errorf("Checks[0] = %+v, want %+v", c, want)
+	}
+}
+
+func findPack(t *testing.T, all []packs.Pack, name string) packs.Pack {
+	t.Helper()
+	for _, p := range all {
+		if p.Name == name {
+			return p
+		}
+	}
+	t.Fatalf("pack %q missing from %+v", name, all)
+	return packs.Pack{}
+}
+
+const (
+	validPack  = `{"schemaVersion":1,"name":"demo","version":"1.0.0","description":"d","detect":{"any":[{"exists":"x"}]},"checks":["c"],"recipes":[]}`
+	validCheck = `{"schemaVersion":1,"id":"demo/c","title":"t","description":"d","layer":"ci","run":["sh","c.sh"]}`
+)
+
+func manifests(pack, check string) fstest.MapFS {
+	fsys := fstest.MapFS{"demo/pack.json": {Data: []byte(pack)}}
+	if check != "" {
+		fsys["demo/checks/c/check.json"] = &fstest.MapFile{Data: []byte(check)}
+	}
+	return fsys
+}
+
+func assertLoadError(t *testing.T, fsys fstest.MapFS, wantInErr string) {
+	t.Helper()
+	got, err := packs.Load(fsys)
+	if err == nil || !strings.Contains(err.Error(), wantInErr) {
+		t.Errorf("Load() = %+v, %v; want error containing %q", got, err, wantInErr)
+	}
+}
+
+func TestLoadRejectsInvalidPackManifest(t *testing.T) {
+	noVersion := strings.Replace(validPack, `"version":"1.0.0",`, "", 1)
+	assertLoadError(t, manifests(noVersion, validCheck), "demo/pack.json")
+}
+
+func TestLoadRejectsInvalidCheckManifest(t *testing.T) {
+	unknownLayer := strings.Replace(validCheck, `"layer":"ci"`, `"layer":"foo"`, 1)
+	assertLoadError(t, manifests(validPack, unknownLayer), "demo/checks/c/check.json")
+}
+
+func TestLoadRejectsMissingCheckManifest(t *testing.T) {
+	assertLoadError(t, manifests(validPack, ""), "demo/checks/c/check.json")
+	if _, err := packs.Load(manifests(validPack, "")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("Load() error = %v, want fs.ErrNotExist", err)
+	}
+}
+
+func TestLoadRejectsCheckIDNotMatchingDir(t *testing.T) {
+	otherID := strings.Replace(validCheck, `"id":"demo/c"`, `"id":"demo/other"`, 1)
+	assertLoadError(t, manifests(validPack, otherID), `"demo/other"`)
 }
