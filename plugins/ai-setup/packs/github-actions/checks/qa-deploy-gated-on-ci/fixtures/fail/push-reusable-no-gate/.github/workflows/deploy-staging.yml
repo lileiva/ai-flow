@@ -1,0 +1,13 @@
+name: Deploy staging
+
+on:
+  push:
+    branches: [development]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    uses: example-org/reusable-workflows/.github/workflows/deploy.yml@main
+    with:
+      environment: staging
+    secrets: inherit

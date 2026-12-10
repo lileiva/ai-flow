@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "name": "github-actions",
+  "version": "0.1.0",
+  "description": "Checks for GitHub Actions workflows: CI gating, secret scanning, deploy protection and post-deploy verification.",
+  "detect": {
+    "any": [
+      { "exists": ".github/workflows/*.yml" },
+      { "exists": ".github/workflows/*.yaml" }
+    ]
+  },
+  "checks": ["qa-deploy-gated-on-ci"],
+  "recipes": []
+}
