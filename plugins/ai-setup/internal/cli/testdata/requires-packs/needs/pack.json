@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "name": "needs",
+  "version": "0.1.0",
+  "description": "Pack whose checks require what an offline audit cannot provide.",
+  "detect": { "always": true },
+  "checks": ["missing-tool", "online"],
+  "recipes": []
+}

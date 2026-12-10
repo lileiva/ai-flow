@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "needs/online",
+  "title": "Requires network access",
+  "description": "Would pass if it ran.",
+  "layer": "ci",
+  "run": ["sh", "check.sh"],
+  "requires": ["network"]
+}

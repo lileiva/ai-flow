@@ -91,12 +91,13 @@ func audit(opts auditOptions, all []packs.Pack) report.Report {
 				continue
 			}
 			res := runner.RunOne(context.Background(), runner.Spec{
-				CheckID: c.ID,
-				Argv:    c.Run,
-				Repo:    abs,
-				Self:    self,
-				Offline: opts.offline,
-				Timeout: c.Timeout,
+				CheckID:  c.ID,
+				Argv:     c.Run,
+				Repo:     abs,
+				Self:     self,
+				Offline:  opts.offline,
+				Timeout:  c.Timeout,
+				Requires: c.Requires,
 			})
 			r.Checks = append(r.Checks, report.NewCheck(c.ID, res))
 		}

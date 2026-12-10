@@ -20,7 +20,16 @@ const (
 
 var bin string
 
+// envDumpCheck is the check id under which this test binary, run as a
+// check, writes the environment it received to env.txt instead of testing:
+// a shell would add variables of its own to the dump.
+const envDumpCheck = "runner-test/env-dump"
+
 func TestMain(m *testing.M) {
+	if os.Getenv("AI_SETUP_CHECK_ID") == envDumpCheck {
+		dumpEnv()
+		return
+	}
 	path, err := testbin.Path()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -28,6 +37,15 @@ func TestMain(m *testing.M) {
 	}
 	bin = path
 	os.Exit(m.Run())
+}
+
+func dumpEnv() {
+	env := strings.Join(os.Environ(), "\n")
+	if err := os.WriteFile("env.txt", []byte(env), 0o644); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	fmt.Println(`{"schemaVersion":1,"status":"pass","score":1,"summary":"","evidence":[]}`)
 }
 
 func copyFixture(t *testing.T, dir string) string {

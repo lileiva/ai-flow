@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "needs/missing-tool",
+  "title": "Requires a binary that is not installed",
+  "description": "Would pass if it ran.",
+  "layer": "ci",
+  "run": ["sh", "check.sh"],
+  "requires": ["ai-setup-definitely-missing"]
+}

@@ -163,3 +163,16 @@ func TestAuditAppliesManifestTimeout(t *testing.T) {
 		}
 	}
 }
+
+func TestAuditMissingRequirementUnavailable(t *testing.T) {
+	report := auditToFile(t, t.TempDir(), "--packs-dir", absPath(t, "testdata/requires-packs"))
+
+	for id, requirement := range map[string]string{"needs/missing-tool": "ai-setup-definitely-missing", "needs/online": "network"} {
+		assertCheckStatus(t, report, id, "unavailable")
+		for _, c := range report.Checks {
+			if want := "missing requirement: " + requirement; c.ID == id && c.Summary != want {
+				t.Errorf("%s summary = %q, want %q", id, c.Summary, want)
+			}
+		}
+	}
+}
