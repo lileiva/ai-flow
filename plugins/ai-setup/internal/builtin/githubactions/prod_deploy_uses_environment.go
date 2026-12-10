@@ -3,18 +3,29 @@ package githubactions
 import (
 	"fmt"
 	"io/fs"
-	"slices"
 	"strings"
 
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/gha"
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/model"
 )
 
+// environmentState is what can be known offline about the environment of a
+// production deploy job, ordered from best to worst.
+type environmentState int
+
+const (
+	environmentDeclared environmentState = iota
+	environmentUnverifiable
+	environmentMissing
+)
+
 // ProdDeployUsesEnvironment passes when every production deploy job declares
 // a GitHub environment, the hook for required reviewers and deployment
 // branch rules. A job that calls a workflow of the repository is judged by
-// that workflow's deploy jobs. Deploys it cannot classify are reported as
-// evidence and left out of the score.
+// that workflow's deploy jobs; a job that calls a workflow of another
+// repository counts as partial, because its environment cannot be seen
+// offline. Deploys it cannot classify are reported as evidence and left out
+// of the score.
 func ProdDeployUsesEnvironment(fsys fs.FS, options model.Options) model.Result {
 	overrides, err := gha.ParseOverrides(options)
 	if err != nil {
@@ -29,6 +40,7 @@ func ProdDeployUsesEnvironment(fsys fs.FS, options model.Options) model.Result {
 		byPath[wf.Path] = wf
 	}
 	deploys, points := 0, 0
+	missingAny := false
 	var evidence []model.Evidence
 	for _, wf := range workflows {
 		if !gha.IsDeploy(wf) && !overrides.ListsDeploy(wf.Path) {
@@ -43,15 +55,22 @@ func ProdDeployUsesEnvironment(fsys fs.FS, options model.Options) model.Result {
 		}
 		deploys++
 		jobs := deployJobsToVerify(wf)
-		missing := 0
+		missing, unverifiable := 0, 0
 		for _, job := range jobs {
-			if !declaresEnvironment(job, byPath, map[string]bool{}) {
+			state := jobEnvironment(job, byPath, map[string]bool{})
+			switch state {
+			case environmentDeclared:
+				continue
+			case environmentUnverifiable:
+				unverifiable++
+			case environmentMissing:
 				missing++
-				evidence = append(evidence, model.Evidence{Path: wf.Path, Line: job.Line, Message: noEnvironmentEvidence(job)})
 			}
+			evidence = append(evidence, model.Evidence{Path: wf.Path, Line: job.Line, Message: environmentEvidence(job, state)})
 		}
+		missingAny = missingAny || missing > 0
 		switch {
-		case missing == 0:
+		case missing+unverifiable == 0:
 			points += 2
 		case missing < len(jobs):
 			points++
@@ -66,28 +85,37 @@ func ProdDeployUsesEnvironment(fsys fs.FS, options model.Options) model.Result {
 	result.Evidence = evidence
 	if points < 2*deploys {
 		result.Summary = "production deploy jobs do not declare an environment"
+		if !missingAny {
+			result.Summary = "production deploys call external reusable workflows whose environment is not verifiable offline"
+		}
 		result.Recipe = "github-actions/prod-environment-reviewers"
 	}
 	return result
 }
 
-// declaresEnvironment reports whether job declares an environment or calls a
-// workflow of the repository whose deploy jobs all do: GitHub rejects
-// `environment` on a job that calls a reusable workflow, so it belongs in the
-// callee. calling holds the callees being inspected, to stop on a cycle.
-func declaresEnvironment(job gha.Job, byPath map[string]gha.Workflow, calling map[string]bool) bool {
+// jobEnvironment reports whether job declares an environment. GitHub rejects
+// `environment` on a job that calls a reusable workflow, so a call to a
+// workflow of the repository takes the worst state of that workflow's deploy
+// jobs, and a call to another repository's workflow is unverifiable. calling
+// holds the callees being inspected, to stop on a cycle.
+func jobEnvironment(job gha.Job, byPath map[string]gha.Workflow, calling map[string]bool) environmentState {
 	if job.Environment != "" {
-		return true
+		return environmentDeclared
+	}
+	if job.Uses != "" && localCallee(job) == "" {
+		return environmentUnverifiable
 	}
 	callee, ok := byPath[localCallee(job)]
 	if !ok || calling[callee.Path] {
-		return false
+		return environmentMissing
 	}
 	calling[callee.Path] = true
 	defer delete(calling, callee.Path)
-	return !slices.ContainsFunc(deployJobsToVerify(callee), func(calleeJob gha.Job) bool {
-		return !declaresEnvironment(calleeJob, byPath, calling)
-	})
+	worst := environmentDeclared
+	for _, calleeJob := range deployJobsToVerify(callee) {
+		worst = max(worst, jobEnvironment(calleeJob, byPath, calling))
+	}
+	return worst
 }
 
 // localCallee returns the path of the repository workflow job calls, or "".
@@ -98,9 +126,18 @@ func localCallee(job gha.Job) string {
 	return strings.TrimPrefix(job.Uses, "./")
 }
 
-func noEnvironmentEvidence(job gha.Job) string {
-	if callee := localCallee(job); callee != "" {
+func environmentEvidence(job gha.Job, state environmentState) string {
+	callee := localCallee(job)
+	switch {
+	case state == environmentUnverifiable && callee != "":
+		return fmt.Sprintf("production deploy job %q calls %s, which calls an external reusable workflow: %s", job.ID, callee, unverifiableReason)
+	case state == environmentUnverifiable:
+		return fmt.Sprintf("production deploy job %q calls the external reusable workflow %s: %s", job.ID, job.Uses, unverifiableReason)
+	case callee != "":
 		return fmt.Sprintf("production deploy job %q calls %s, whose deploy jobs declare no environment", job.ID, callee)
+	default:
+		return fmt.Sprintf("production deploy job %q declares no environment", job.ID)
 	}
-	return fmt.Sprintf("production deploy job %q declares no environment", job.ID)
 }
+
+const unverifiableReason = "its environment is not verifiable offline (GitHub does not allow environment on caller jobs); see github-actions/prod-environment-reviewers"

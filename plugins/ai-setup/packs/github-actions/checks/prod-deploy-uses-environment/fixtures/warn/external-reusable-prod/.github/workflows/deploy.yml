@@ -1,0 +1,10 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    uses: example-org/reusable-workflows/.github/workflows/deploy.yml@main
+    secrets: inherit

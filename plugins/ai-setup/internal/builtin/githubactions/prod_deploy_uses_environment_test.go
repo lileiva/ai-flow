@@ -123,7 +123,7 @@ func TestProdDeployUsesEnvironment_OverrideProdDeployWorkflows(t *testing.T) {
 
 	got := githubactions.ProdDeployUsesEnvironment(fsys, model.Options{"prodDeployWorkflows": []any{".github/workflows/deploy-staging.yml"}})
 
-	assertFail(t, got)
+	assertWarn(t, got, 0.5)
 }
 
 const prodDeployCallsLocalWorkflow = `name: Deploy
@@ -299,4 +299,112 @@ func TestProdDeployUsesEnvironment_LocalCalleeJobVerifyingTheDeployNeedsNoEnviro
 	})
 
 	assertPass(t, got)
+}
+
+const prodDeployCallsExternalWorkflow = `name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    uses: example-org/reusable-workflows/.github/workflows/deploy.yml@main
+    secrets: inherit
+`
+
+func assertExternalEvidence(t *testing.T, ev model.Evidence, path string) {
+	t.Helper()
+	if ev.Path != path || ev.Line != 8 {
+		t.Errorf("evidence = %+v, want %s:8 (the deploy job)", ev, path)
+	}
+	for _, want := range []string{"not verifiable offline", "prod-environment-reviewers"} {
+		if !strings.Contains(ev.Message, want) {
+			t.Errorf("evidence message = %q, want it to contain %q", ev.Message, want)
+		}
+	}
+}
+
+func TestProdDeployUsesEnvironment_WarnExternalReusable(t *testing.T) {
+	got := environmentCheck(t, map[string]string{".github/workflows/deploy.yml": prodDeployCallsExternalWorkflow})
+
+	assertWarn(t, got, 0.5)
+	if !strings.Contains(got.Summary, "not verifiable offline") {
+		t.Errorf("summary = %q, want it to say the environment is not verifiable offline", got.Summary)
+	}
+	if got.Recipe != "github-actions/prod-environment-reviewers" {
+		t.Errorf("recipe = %q, want %q", got.Recipe, "github-actions/prod-environment-reviewers")
+	}
+	if len(got.Evidence) != 1 {
+		t.Fatalf("evidence = %v, want one entry", got.Evidence)
+	}
+	assertExternalEvidence(t, got.Evidence[0], ".github/workflows/deploy.yml")
+}
+
+func TestProdDeployUsesEnvironment_GradedMixedEnvAndExternal(t *testing.T) {
+	got := environmentCheck(t, map[string]string{
+		".github/workflows/deploy-api.yml": prodDeployJob("    environment: production\n"),
+		".github/workflows/deploy-web.yml": prodDeployCallsExternalWorkflow,
+	})
+
+	assertWarn(t, got, 0.75)
+	if len(got.Evidence) != 1 {
+		t.Fatalf("evidence = %v, want one entry", got.Evidence)
+	}
+	assertExternalEvidence(t, got.Evidence[0], ".github/workflows/deploy-web.yml")
+}
+
+const prodDeployExternalAndScript = `name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    uses: example-org/reusable-workflows/.github/workflows/deploy.yml@main
+  deploy-worker:
+    runs-on: ubuntu-latest
+    steps:
+      - run: kubectl apply -f k8s/worker
+`
+
+func TestProdDeployUsesEnvironment_ExternalAndMissingInOneWorkflowIsPartial(t *testing.T) {
+	got := environmentCheck(t, map[string]string{".github/workflows/deploy.yml": prodDeployExternalAndScript})
+
+	assertWarn(t, got, 0.5)
+	if got.Summary != "production deploy jobs do not declare an environment" {
+		t.Errorf("summary = %q, want the missing-environment summary", got.Summary)
+	}
+	if len(got.Evidence) != 2 {
+		t.Fatalf("evidence = %v, want one entry per job", got.Evidence)
+	}
+	assertExternalEvidence(t, got.Evidence[0], ".github/workflows/deploy.yml")
+	if !strings.Contains(got.Evidence[1].Message, `"deploy-worker" declares no environment`) {
+		t.Errorf("evidence[1] = %+v, want job deploy-worker without environment", got.Evidence[1])
+	}
+}
+
+func TestProdDeployUsesEnvironment_LocalCalleeCallsExternal(t *testing.T) {
+	callee := `name: Reusable deploy
+
+on: workflow_call
+
+jobs:
+  deploy:
+    uses: example-org/reusable-workflows/.github/workflows/deploy.yml@main
+`
+	got := environmentCheck(t, map[string]string{
+		".github/workflows/deploy.yml":  prodDeployCallsLocalWorkflow,
+		".github/workflows/_deploy.yml": callee,
+	})
+
+	assertWarn(t, got, 0.5)
+	if len(got.Evidence) != 1 {
+		t.Fatalf("evidence = %v, want one entry", got.Evidence)
+	}
+	assertExternalEvidence(t, got.Evidence[0], ".github/workflows/deploy.yml")
+	if want := "calls .github/workflows/_deploy.yml, which calls an external reusable workflow"; !strings.Contains(got.Evidence[0].Message, want) {
+		t.Errorf("evidence message = %q, want it to contain %q", got.Evidence[0].Message, want)
+	}
 }
