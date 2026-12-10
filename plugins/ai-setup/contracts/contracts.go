@@ -15,9 +15,14 @@ import (
 
 // Schema names accepted by Validate.
 const (
-	CheckResultV1   = "check-result.v1"
-	CheckManifestV1 = "check-manifest.v1"
-	PackManifestV1  = "pack-manifest.v1"
+	CheckResultV1      = "check-result.v1"
+	CheckManifestV1    = "check-manifest.v1"
+	PackManifestV1     = "pack-manifest.v1"
+	RecipeManifestV1   = "recipe-manifest.v1"
+	ConfigV1           = "config.v1"
+	BaselineV1         = "baseline.v1"
+	ReportV1           = "report.v1"
+	ReleaseChecksumsV1 = "release-checksums.v1"
 )
 
 const (

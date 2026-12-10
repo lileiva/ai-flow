@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/lileiva/ai-flow/plugins/ai-setup/contracts/report.v1.schema.json",
+  "title": "ai-setup report v1",
+  "description": "Output of `ai-setup audit`. generatedAt is the only field that differs between runs on the same commit; no absolute paths or hostname.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "generator", "generatedAt", "repo", "mode", "packs", "layers", "checks", "score", "warnings"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "generator": { "$ref": "#/$defs/generator" },
+    "generatedAt": {
+      "description": "RFC 3339 UTC; SOURCE_DATE_EPOCH when set.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "repo": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "head": { "type": "string", "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$" } }
+    },
+    "mode": { "enum": ["offline", "extended"] },
+    "packs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "version", "detected", "source"],
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+          "version": { "$ref": "#/$defs/semver" },
+          "detected": { "type": "boolean" },
+          "source": { "enum": ["embedded", "packs-dir"] }
+        }
+      }
+    },
+    "layers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "weight", "offline", "extended", "checks"],
+        "properties": {
+          "id": { "$ref": "#/$defs/layer" },
+          "weight": { "type": "integer", "minimum": 0, "maximum": 100 },
+          "offline": { "$ref": "#/$defs/layerScore" },
+          "extended": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/layerScore" }] },
+          "checks": { "type": "array", "items": { "$ref": "check-result.v1.schema.json#/$defs/checkId" } }
+        }
+      }
+    },
+    "checks": { "type": "array", "items": { "$ref": "#/$defs/check" } },
+    "score": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["offline", "extended"],
+      "properties": {
+        "offline": { "$ref": "#/$defs/score" },
+        "extended": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/score" }] }
+      }
+    },
+    "warnings": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+  },
+  "$defs": {
+    "semver": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$"
+    },
+    "generator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "const": "ai-setup" },
+        "version": { "$ref": "#/$defs/semver" }
+      }
+    },
+    "layer": {
+      "enum": ["ci", "coverage", "escapes", "secrets", "qa-deploy", "prod-protection", "post-deploy-verify", "agent-context"]
+    },
+    "status": {
+      "description": "A check status, or disabled when .ai-setup.json turns the check off with a justification.",
+      "enum": ["pass", "warn", "fail", "skip", "unavailable", "error", "disabled"]
+    },
+    "scoreMatchesStatus": {
+      "allOf": [
+        { "$ref": "check-result.v1.schema.json#/$defs/scoreMatchesStatus" },
+        {
+          "if": { "properties": { "status": { "const": "disabled" } } },
+          "then": { "properties": { "score": { "type": "null" } } }
+        }
+      ]
+    },
+    "total": { "type": ["number", "null"], "minimum": 0, "maximum": 10 },
+    "layerScore": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["score", "covered"],
+      "properties": {
+        "score": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "covered": { "type": "boolean" }
+      }
+    },
+    "score": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["total", "coverage"],
+      "properties": {
+        "total": { "$ref": "#/$defs/total" },
+        "coverage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["covered", "of"],
+          "properties": {
+            "covered": { "type": "integer", "minimum": 0, "maximum": 8 },
+            "of": { "const": 8 }
+          }
+        }
+      }
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "pack", "layer", "weight", "offline", "status", "score", "summary", "evidence"],
+      "properties": {
+        "id": { "$ref": "check-result.v1.schema.json#/$defs/checkId" },
+        "pack": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+        "layer": { "$ref": "#/$defs/layer" },
+        "weight": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "offline": { "type": "boolean" },
+        "status": { "$ref": "#/$defs/status" },
+        "score": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "summary": { "type": "string", "maxLength": 200 },
+        "evidence": { "type": "array", "items": { "$ref": "check-result.v1.schema.json#/$defs/evidence" } },
+        "metrics": { "$ref": "check-result.v1.schema.json#/$defs/metrics" },
+        "recipe": { "$ref": "check-result.v1.schema.json#/properties/recipe" },
+        "justification": { "type": "string", "pattern": "\\S" }
+      },
+      "allOf": [
+        { "$ref": "#/$defs/scoreMatchesStatus" },
+        {
+          "if": { "properties": { "status": { "const": "disabled" } } },
+          "then": { "required": ["justification"] },
+          "else": { "not": { "required": ["justification"] } }
+        }
+      ]
+    }
+  }
+}

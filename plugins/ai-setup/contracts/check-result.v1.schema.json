@@ -12,37 +12,37 @@
     "score": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
     "summary": { "type": "string", "maxLength": 200 },
     "evidence": { "type": "array", "items": { "$ref": "#/$defs/evidence" } },
-    "metrics": {
-      "type": "object",
-      "propertyNames": { "pattern": "^[A-Za-z][A-Za-z0-9]*$" },
-      "additionalProperties": { "$ref": "#/$defs/metric" }
-    },
+    "metrics": { "$ref": "#/$defs/metrics" },
     "recipe": {
       "oneOf": [
         { "type": "null" },
-        { "type": "string", "pattern": "^[a-z0-9-]+/[a-z0-9-]+$" }
+        { "$ref": "#/$defs/checkId" }
       ]
     }
   },
-  "allOf": [
-    {
-      "if": { "properties": { "status": { "const": "pass" } } },
-      "then": { "properties": { "score": { "const": 1 } } }
-    },
-    {
-      "if": { "properties": { "status": { "const": "fail" } } },
-      "then": { "properties": { "score": { "const": 0 } } }
-    },
-    {
-      "if": { "properties": { "status": { "const": "warn" } } },
-      "then": { "properties": { "score": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 } } }
-    },
-    {
-      "if": { "properties": { "status": { "enum": ["skip", "unavailable", "error"] } } },
-      "then": { "properties": { "score": { "type": "null" } } }
-    }
-  ],
+  "$ref": "#/$defs/scoreMatchesStatus",
   "$defs": {
+    "scoreMatchesStatus": {
+      "description": "pass scores 1, fail 0, warn strictly between; statuses without a score carry null.",
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "pass" } } },
+          "then": { "properties": { "score": { "const": 1 } } }
+        },
+        {
+          "if": { "properties": { "status": { "const": "fail" } } },
+          "then": { "properties": { "score": { "const": 0 } } }
+        },
+        {
+          "if": { "properties": { "status": { "const": "warn" } } },
+          "then": { "properties": { "score": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 } } }
+        },
+        {
+          "if": { "properties": { "status": { "enum": ["skip", "unavailable", "error"] } } },
+          "then": { "properties": { "score": { "type": "null" } } }
+        }
+      ]
+    },
     "evidence": {
       "type": "object",
       "additionalProperties": false,
@@ -65,6 +65,12 @@
           { "pattern": "(^|/)\\.\\.(/|$)" }
         ]
       }
+    },
+    "checkId": { "type": "string", "pattern": "^[a-z0-9-]+/[a-z0-9-]+$" },
+    "metrics": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Za-z][A-Za-z0-9]*$" },
+      "additionalProperties": { "$ref": "#/$defs/metric" }
     },
     "metric": {
       "type": "object",

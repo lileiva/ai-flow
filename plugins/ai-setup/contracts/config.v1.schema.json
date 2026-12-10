@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/lileiva/ai-flow/plugins/ai-setup/contracts/config.v1.schema.json",
+  "title": "ai-setup config v1",
+  "description": ".ai-setup.json at the audited repo root: weights, threshold, justified disables and per-pack options.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "weights": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "layers": {
+          "description": "Weight 0 excludes a layer from the total.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "ci": { "$ref": "#/$defs/weight" },
+            "coverage": { "$ref": "#/$defs/weight" },
+            "escapes": { "$ref": "#/$defs/weight" },
+            "secrets": { "$ref": "#/$defs/weight" },
+            "qa-deploy": { "$ref": "#/$defs/weight" },
+            "prod-protection": { "$ref": "#/$defs/weight" },
+            "post-deploy-verify": { "$ref": "#/$defs/weight" },
+            "agent-context": { "$ref": "#/$defs/weight" }
+          }
+        },
+        "checks": {
+          "description": "Weight 0 excludes a check from its layer.",
+          "type": "object",
+          "propertyNames": { "$ref": "check-result.v1.schema.json#/$defs/checkId" },
+          "additionalProperties": { "$ref": "#/$defs/weight" }
+        }
+      }
+    },
+    "threshold": { "type": "number", "minimum": 0, "maximum": 10 },
+    "disable": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["check", "justification"],
+        "properties": {
+          "check": { "$ref": "check-result.v1.schema.json#/$defs/checkId" },
+          "justification": { "type": "string", "pattern": "\\S" }
+        }
+      }
+    },
+    "options": {
+      "description": "Keyed by \"<pack>\" or \"<pack>/<check>\"; a check receives both, merged.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z0-9-]+(/[a-z0-9-]+)?$" },
+      "additionalProperties": { "type": "object" }
+    },
+    "baseline": { "$ref": "check-result.v1.schema.json#/$defs/repoRelativePath" }
+  },
+  "$defs": {
+    "weight": { "type": "integer", "minimum": 0, "maximum": 100 }
+  }
+}

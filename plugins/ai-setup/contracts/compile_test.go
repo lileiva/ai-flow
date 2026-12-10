@@ -1,7 +1,9 @@
 package contracts
 
 import (
+	"encoding/json"
 	"errors"
+	"slices"
 	"io/fs"
 	"strings"
 	"testing"
@@ -46,14 +48,39 @@ func TestCompileIgnoresNonSchemaFiles(t *testing.T) {
 	}
 }
 
-func TestOfficialSchemasCompile(t *testing.T) {
+func TestAllSchemasCompile(t *testing.T) {
 	r := official()
 	if r.err != nil {
 		t.Fatalf("official schemas: %v", r.err)
 	}
-	for _, name := range []string{CheckResultV1, CheckManifestV1, PackManifestV1} {
+	names := []string{
+		CheckResultV1, CheckManifestV1, PackManifestV1, RecipeManifestV1,
+		ConfigV1, BaselineV1, ReportV1, ReleaseChecksumsV1,
+	}
+	if len(r.schemas) != len(names) {
+		t.Errorf("compiled schemas = %d, want %d", len(r.schemas), len(names))
+	}
+	for _, name := range names {
 		if r.schemas[name] == nil {
 			t.Errorf("schema %s not compiled", name)
+		}
+		var raw struct {
+			ID       string   `json:"$id"`
+			Required []string `json:"required"`
+		}
+		b, err := fs.ReadFile(schemaFiles, name+schemaSuffix)
+		if err != nil {
+			t.Errorf("read %s: %v", name, err)
+			continue
+		}
+		if err := json.Unmarshal(b, &raw); err != nil {
+			t.Fatalf("decode %s: %v", name, err)
+		}
+		if raw.ID != baseURL+name+schemaSuffix {
+			t.Errorf("%s $id = %q, want %q", name, raw.ID, baseURL+name+schemaSuffix)
+		}
+		if !slices.Contains(raw.Required, "schemaVersion") {
+			t.Errorf("%s required = %v, want schemaVersion", name, raw.Required)
 		}
 	}
 }

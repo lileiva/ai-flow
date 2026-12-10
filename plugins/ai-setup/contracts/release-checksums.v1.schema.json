@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/lileiva/ai-flow/plugins/ai-setup/contracts/release-checksums.v1.schema.json",
+  "title": "ai-setup release checksums v1",
+  "description": "release/checksums.json: the sha256 of each release binary, the launcher's trust anchor. The launcher reads it with sed, so release-build.sh writes it in a fixed one-entry-per-line layout.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "version", "tag", "assets"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "version": { "$ref": "report.v1.schema.json#/$defs/semver" },
+    "tag": { "type": "string", "pattern": "^ai-setup--v[0-9]" },
+    "assets": {
+      "description": "Exactly the five supported targets.",
+      "type": "object",
+      "minProperties": 5,
+      "maxProperties": 5,
+      "propertyNames": {
+        "pattern": "^ai-setup_[^_]+_(darwin_amd64|darwin_arm64|linux_amd64|linux_arm64|windows_amd64\\.exe)$"
+      },
+      "additionalProperties": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+    }
+  }
+}
