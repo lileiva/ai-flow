@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PLUGIN_ROOT, REPO_ROOT, extractHookEngramUrl, findBarePrefixes, listRuntimeMd } from '../lib/plugin-files.mjs';
+import { overclaimProblems, preconditionProblems } from '../lib/qa-claims.mjs';
 
 const readRepo = (rel) => fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8');
 const readPlugin = (rel) => fs.readFileSync(path.join(PLUGIN_ROOT, rel), 'utf8');
@@ -113,6 +114,7 @@ function parseTree(tree) {
 const TREE_REQUIRED_EXTRA = [
   'plugins/ai-flow/tests/run.sh', 'plugins/ai-flow/tests/structure', 'plugins/ai-flow/evals', 'plugins/ai-flow/.mcp.json', 'plugins/ai-flow/.claude-plugin/plugin.json',
   'plugins/ai-flow/evals/cases/f-e2e-regression-trap-wordcount', 'plugins/ai-flow/evals/cases/g-e2e-change-truncate-ellipsis',
+  'plugins/ai-flow/evals/cases/h-phase-qa-verify-seeded',
 ];
 const TREE_FORBIDDEN = /skill-sync|(^|\/)scripts(\/|$)|sync\.sh/;
 
@@ -148,6 +150,89 @@ test('negative: a README tree without regression-watch.md is flagged (REQ-030 S3
   assert.notEqual(withoutWatchDoc, tree, 'the README tree has no regression-watch.md line to remove');
   assert.deepEqual(treeProblems(withoutWatchDoc, [...shippedRuntime(), ...TREE_REQUIRED_EXTRA], existsInRepo),
     ['not listed: plugins/ai-flow/skills/_shared/regression-watch.md']);
+});
+
+test('negative: a README tree without case h is flagged (REQ-042 S2)', () => {
+  const tree = readmeTree();
+  const withoutCaseH = tree.split('\n').filter((line) => !/^\s*h-phase-qa-verify-seeded\//.test(line)).join('\n');
+  assert.notEqual(withoutCaseH, tree, 'the README tree has no case h line to remove');
+  assert.deepEqual(treeProblems(withoutCaseH, [...shippedRuntime(), ...TREE_REQUIRED_EXTRA], existsInRepo),
+    ['not listed: plugins/ai-flow/evals/cases/h-phase-qa-verify-seeded']);
+});
+
+test('negative: a README tree without qa-verification.md is flagged (REQ-042 S2)', () => {
+  const tree = readmeTree();
+  const withoutQaDoc = tree.split('\n').filter((line) => !/^\s*qa-verification\.md\b/.test(line)).join('\n');
+  assert.notEqual(withoutQaDoc, tree, 'the README tree has no qa-verification.md line to remove');
+  assert.deepEqual(treeProblems(withoutQaDoc, [...shippedRuntime(), ...TREE_REQUIRED_EXTRA], existsInRepo),
+    ['not listed: plugins/ai-flow/skills/_shared/qa-verification.md']);
+});
+
+// ---- README covers the qa-verify phase and its environment preconditions (REQ-042, REQ-054) ----
+
+const QA_SUBSECTION = /^### QA verification$/;
+
+/** The `### QA verification` subsection, up to the next heading of level 3 or higher. */
+function qaSubsection(text) {
+  const lines = text.split('\n');
+  const start = lines.findIndex((l) => QA_SUBSECTION.test(l));
+  if (start < 0) return '';
+  const end = lines.findIndex((l, i) => i > start && /^#{1,3}\s/.test(l));
+  return lines.slice(start, end < 0 ? undefined : end).join('\n');
+}
+
+const tableRows = (text) => text.split('\n').filter((l) => /^\|/.test(l)).slice(2);
+
+/** Problems with how a README presents the qa-verify phase. */
+function readmeQaProblems(readme) {
+  const p = [];
+  if (!/^\| `flow-qa-verify` \|/m.test(mdSection(readme, 'Skills'))) p.push('README Skills table lacks flow-qa-verify');
+  if (!mdSection(readme, 'Quick Start').includes('/ai-flow:flow-qa-verify')) p.push('README Quick Start lacks /ai-flow:flow-qa-verify');
+  const agentRow = mdSection(readme, 'Agents').split('\n').find((l) => l.startsWith('| `qa-verifier` |')) ?? '';
+  if (!agentRow) p.push('README Agents table lacks qa-verifier');
+  else if (/read-only|\|\s*Full\s*\|/i.test(agentRow)) p.push('README qa-verifier row is labelled Read-only or Full');
+  const dag = mdSection(readme, 'DAG');
+  if (!firstFence(dag).includes('qa-verify')) p.push('README DAG lacks qa-verify');
+  if (!/qaVerify/.test(dag)) p.push('README DAG does not say qa-verify needs qaVerify');
+  const gates = tableRows(mdSection(readme, 'Human Review Gates')).length;
+  if (gates !== 5) p.push(`README gates table has ${gates} rows, not 5`);
+  if (!qaSubsection(readme)) p.push('README has no QA environment preconditions');
+  return p;
+}
+
+const readme = () => readRepo('README.md');
+
+test('README covers qa-verify: Skills row, Quick Start, qa-verifier agent row (not Read-only, not Full), DAG with the condition, five gates, tree entries incl. coordinating-qa (REQ-042 S1)', () => {
+  assert.deepEqual(readmeQaProblems(readme()), []);
+  const tree = parseTree(readmeTree());
+  for (const f of ['agents/qa-verifier.md', 'skills/flow-qa-verify/SKILL.md', 'skills/coordinating-qa/SKILL.md', 'skills/_shared/qa-verification.md']) {
+    assert.ok(tree.includes(`plugins/ai-flow/${f}`), `README tree lacks ${f}`);
+  }
+});
+
+/** Isolation overclaims and missing preconditions in a README, prefixed by where they are. */
+function readmeIsolationProblems(text) {
+  const qa = qaSubsection(text);
+  return [
+    ...overclaimProblems(text).map((s) => `README ${s}`),
+    ...(qa ? preconditionProblems(qa) : ['README has no QA environment preconditions']),
+  ];
+}
+
+test('README and runtime md never claim the plugin guarantees prod isolation; README names QA-only credentials and an egress allowlist as preconditions (REQ-054 S1, S2)', () => {
+  assert.deepEqual(readmeIsolationProblems(readme()), []);
+  assert.deepEqual(listRuntimeMd().flatMap((f) => overclaimProblems(readPlugin(f)).map((s) => `${f} ${s}`)), []);
+});
+
+test('negative: a README without the QA preconditions or with an isolation guarantee is flagged (REQ-054)', () => {
+  const text = readme();
+  const qa = qaSubsection(text);
+  assert.ok(qa, 'the README has no QA verification subsection to remove');
+  assert.deepEqual(readmeIsolationProblems(text.replace(qa, '')), ['README has no QA environment preconditions']);
+  assert.deepEqual(readmeQaProblems(text.replace(qa, '')), ['README has no QA environment preconditions']);
+  const claim = 'The plugin guarantees isolation from prod.';
+  const boasting = `${text}\n${claim}`;
+  assert.deepEqual(readmeIsolationProblems(boasting), [`README line ${boasting.split('\n').length}: ${claim}`]);
 });
 
 // ---- README relative links resolve (REQ-004 S1) ----
@@ -199,6 +284,26 @@ test('every key runtime md reads from .ai-flow.json is in the README example', (
   assert.deepEqual(undocumentedKeys(readmeConfigExample(), aiFlowJsonKeysRead(listRuntimeMd(), readPlugin)), []);
 });
 
+test('negative: a README example without qaVerify fails the parity test (REQ-023 S2)', () => {
+  const { qaVerify, ...readmeCopy } = readmeConfigExample();
+  assert.ok(qaVerify, 'the README example has no qaVerify to remove');
+  assert.deepEqual(exampleParityProblems(readmeCopy, initializerExample()), ['qaVerify']);
+});
+
+/** Problems with the README key table's qaVerify row. */
+function readmeKeyTableProblems(configSection) {
+  const row = configSection.split('\n').find((l) => l.startsWith('| `qaVerify` |')) ?? '';
+  const p = [];
+  if (!row) p.push('key table lacks qaVerify');
+  if (!row.includes('`qaVerify.map`')) p.push('key table lacks qaVerify.map');
+  if (!/`qaVerify\.maxRounds`[^|]*default 2/.test(row)) p.push('key table lacks qaVerify.maxRounds default 2');
+  return p;
+}
+
+test('README key table documents qaVerify, qaVerify.map and qaVerify.maxRounds (default 2) (REQ-021 S1)', () => {
+  assert.deepEqual(readmeKeyTableProblems(mdSection(readRepo('README.md'), 'Configuration')), []);
+});
+
 test('negative: an example without testRunner is flagged', () => {
   assert.deepEqual(undocumentedKeys({}, ['testRunner']), ['testRunner']);
 });
@@ -223,9 +328,9 @@ test('README Hooks section describes the SessionStart hook', () => {
   assert.match(mdSection(readRepo('README.md'), 'Hooks'), /SessionStart[\s\S]*using-ai-flow/);
 });
 
-// ---- Release 4.7.0: versions agree, dependencies decision (REQ-007 S1-S2, REQ-012 S2-S3, REQ-016 S3) ----
+// ---- Release: versions agree, dependencies decision ----
 
-const RELEASE = '4.7.0';
+const RELEASE = '4.8.0';
 const readJsonRepo = (rel) => JSON.parse(readRepo(rel));
 const topChangelogHeading = (text) => /^## \[([^\]]+)\][^\n]*$/m.exec(text)?.[0] ?? '';
 
@@ -241,7 +346,7 @@ function releaseVersionProblems(plugin, market, changelog, expected) {
   return problems;
 }
 
-test('plugin.json, marketplace and the CHANGELOG top heading are all 4.7.0 (not a draft)', () => {
+test('plugin.json, marketplace and the CHANGELOG top heading are all 4.8.0 (not a draft)', () => {
   const plugin = readJsonRepo('plugins/ai-flow/.claude-plugin/plugin.json');
   const market = readJsonRepo('.claude-plugin/marketplace.json');
   assert.deepEqual(releaseVersionProblems(plugin, market, readRepo('CHANGELOG.md'), RELEASE), []);

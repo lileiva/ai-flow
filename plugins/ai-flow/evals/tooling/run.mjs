@@ -8,7 +8,7 @@
 //                     [--promote <version> [--session-start <measure-session-start.json>]] [--resume <results-dir>]
 //   --promote / --gate  also measure SessionStart (measure-session-start.mjs) unless --session-start overrides it;
 //              the output is kept as <out>/session-start.json and summary.session_start.measured
-//   no --case/--tag  the full suite, cases a-g, 3 runs each (a subset defaults to 1 run)
+//   no --case/--tag  the full suite, cases a-h, 3 runs each (a subset defaults to 1 run)
 //   --judge-model  the CLI's LLM grader model and also the agent-mock model (engram); keep it equal to the baseline's
 //   --gate     full suite, runs 3, harness-error retries, compare against the config.gateBaseline baseline
 //              (default baselines/v3.4.0-<model>.json); --allow-env-mismatch passes through to compare

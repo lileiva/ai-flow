@@ -44,6 +44,8 @@ Workspace isolation: before launching the first apply task, consider suggesting 
 
 `blocked` from an implementer: launch `ai-flow:debugger` at high effort (root-causing a stuck task is hard work) with the task id, the evidence and the apply-progress key. On debugger ok, launch a fresh implementer for that task one routing step up. If the debugger returns blocked, send a question to the user.
 
+`blocked` from the qa-verifier, or an archivist QA refusal: follow `ai-flow:coordinating-qa`, not the debugger.
+
 ## Rework Protocol
 
 When the user selects "Rework" at the verification gate:
@@ -57,6 +59,8 @@ When the user selects "Rework" at the verification gate:
    - The instruction to check each finding against the code before fixing it (the implementer's Rework section)
 4. After rework completes, re-launch the verifier.
 5. Present the new verdict at the human gate.
+
+Rework chosen at the QA verification gate follows `ai-flow:coordinating-qa`.
 
 ## Ecosystem Enhancement
 

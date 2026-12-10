@@ -22,33 +22,34 @@ User instructions (CLAUDE.md, AGENTS.md, direct requests) come first, then AI-Fl
 
 ## AI-Flow Development Workflow
 
-AI-Flow is an 8-phase workflow (explore, propose, spec, design, plan, apply, verify, archive). Each phase is handled by a specialized sub-agent. The **main thread is the coordinator**.
+AI-Flow is an 8-phase workflow (explore, propose, spec, design, plan, apply, verify, archive), plus qa-verify after verify when `.ai-flow.json` has `qaVerify`. Each phase is handled by a specialized sub-agent. The **main thread is the coordinator**.
 
 ### Flow Commands
 
-Commands are `/ai-flow:<command>`. Implementer and debugger have full tool access, verifier also runs tests, the rest are read-only.
+Commands are `/ai-flow:<command>`. Implementer and debugger have full tool access, verifier and qa-verifier also run commands, the rest are read-only.
 
 ### Command -> Agent Mapping
 
-| Command | Action | Agent | Entry point |
-|---------|--------|-------|-------------|
-| `flow-init` | Writes `.ai-flow.json` only (`initializer`) | `ai-flow:initializer` | skill |
-| `flow-explore <topic>` | Explore an idea, no files | `ai-flow:explorer` | skill |
-| `flow-new <change>` | Explore, then propose | `ai-flow:explorer`, `ai-flow:proposer` | meta, main thread |
-| `flow-ff <change>` | Fast-forward the planning phases | `ai-flow:proposer`, `ai-flow:specifier`, `ai-flow:designer`, `ai-flow:planner` | meta, main thread |
-| `flow-continue [change]` | Resume at the next pending phase | the next phase's agent, e.g. `ai-flow:specifier` | meta, main thread |
-| `flow-propose` | Change proposal | `ai-flow:proposer` | skill |
-| `flow-spec` | Delta specifications | `ai-flow:specifier` | skill |
-| `flow-design` | Technical design | `ai-flow:designer` | skill |
-| `flow-plan` | Task breakdown | `ai-flow:planner` | skill |
-| `flow-apply` | TDD, one task per implementer | `ai-flow:implementer` | skill |
-| `flow-verify` | Verify against the spec | `ai-flow:verifier` | skill |
-| `flow-archive` | Archive a completed change | `ai-flow:archivist` | skill |
-| `flow-debug` | Fix unexpected failures | `ai-flow:debugger` | skill |
+| Command | Action | Agent |
+|---------|--------|-------|
+| `flow-init` | Writes `.ai-flow.json` only (`initializer`) | `ai-flow:initializer` |
+| `flow-explore <topic>` | Explore an idea, no files | `ai-flow:explorer` |
+| `flow-new <change>` | Explore, then propose | `ai-flow:explorer`, `ai-flow:proposer` |
+| `flow-ff <change>` | Fast-forward the planning phases | `ai-flow:proposer`, `ai-flow:specifier`, `ai-flow:designer`, `ai-flow:planner` |
+| `flow-continue [change]` | Resume at the next pending phase | the next phase's agent, e.g. `ai-flow:specifier` |
+| `flow-propose` | Change proposal | `ai-flow:proposer` |
+| `flow-spec` | Delta specifications | `ai-flow:specifier` |
+| `flow-design` | Technical design | `ai-flow:designer` |
+| `flow-plan` | Task breakdown | `ai-flow:planner` |
+| `flow-apply` | TDD, one task per implementer | `ai-flow:implementer` |
+| `flow-verify` | Verify against the spec | `ai-flow:verifier` |
+| `flow-qa-verify` | Check the deployed change in QA | `ai-flow:qa-verifier` |
+| `flow-archive` | Archive a completed change | `ai-flow:archivist` |
+| `flow-debug` | Fix unexpected failures | `ai-flow:debugger` |
 
 ### Dependency Graph
 
-`proposal -> spec || design -> plan -> apply -> verify -> archive`. Spec and design run in parallel; the rest is sequential.
+`proposal -> spec || design -> plan -> apply -> verify -> [qa-verify] -> archive`. Spec and design run in parallel; the rest is sequential. qa-verify runs only when `.ai-flow.json` has `qaVerify`; without it, verify -> archive.
 
 ### Auto-invoke Rules
 
@@ -112,8 +113,9 @@ Each gate stops the flow until the user answers. Present the summary, then eithe
 | Plan approval | Phase 5 | Task count, batches, tracer bullet description, each task's test plan and regression watch | Approve / Revise / Reject |
 | Tracer bullet feedback | Phase 6 (batch 0) | What was built, test results | Continue / Adjust approach |
 | Verification approval | Phase 7 | Verdict, compliance matrix summary, issues | Proceed to archive / Rework |
+| QA verification approval | After qa-verify | Verdict, criterion -> evidence matrix, failures | Proceed to archive / Rework |
 
-If the user rejects, ask what to change and re-launch the phase with the feedback. Under the unattended policy (an eval or batch run that says no user is present), print `AUTO-APPROVED GATE: <gate>` before the next phase starts, then continue. Record every gate result (gate, answer, auto or user) in `state.gates`.
+If the user rejects, ask what to change and re-launch the phase with the feedback. Under the unattended policy (an eval or batch run that says no user is present), print `AUTO-APPROVED GATE: <gate>` before the next phase starts, then continue (QA gate: see coordinating-qa). Record every gate result (gate, answer, auto or user) in `state.gates`.
 
 ### Handling returns
 
@@ -147,15 +149,13 @@ Before the first `ai-flow:implementer` or `ai-flow:debugger` launch in this conv
 
 When running `/ai-flow:flow-new`, `/ai-flow:flow-ff` or `/ai-flow:flow-continue`, or when recovering state to find the next phase, load skill `ai-flow:coordinating-commands`.
 
+When `qaVerify` is configured (the verifier reports `qa_map`) and verify passes, or when the user asks for post-deploy QA, load skill `ai-flow:coordinating-qa`.
+
 Load each once per conversation.
-
-### Tracer Bullets
-
-Build a tiny end-to-end slice first, seek feedback, then expand.
 
 ## Peer Dependencies
 
-- **superpowers** -- systematic-debugging, brainstorming, verification-before-completion and other discipline skills used by the phases. Install: `claude plugin add superpowers`
-- **engram** -- persistent artifact storage (without it, artifacts stay inline). Install from: https://github.com/gentleman-programming/engram
+- **superpowers** -- systematic-debugging and other discipline skills. Install: `claude plugin add superpowers`
+- **engram** -- artifact storage. Install: https://github.com/gentleman-programming/engram
 
-Both are optional; AI-Flow degrades gracefully without them.
+Both are optional.

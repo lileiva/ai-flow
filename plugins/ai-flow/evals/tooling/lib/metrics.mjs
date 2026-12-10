@@ -1,6 +1,12 @@
 // Per-run metrics assembly (REQ-015 S1, design section 3). Output validates against schema/run-metrics.schema.json.
 import { completeChain } from './watch.mjs';
 
+/** Case h records the full qa_verify grade; every case records how many times qa-verifier was launched. */
+export const qaMetrics = (a) => ({
+  ...(a.qa_verify?.applicable ? { qa_verify: a.qa_verify } : {}),
+  ...(Number.isInteger(a.qa_verify?.unexpected_launches) ? { qa_unexpected_launch: a.qa_verify.unexpected_launches } : {}),
+});
+
 function base({ caseName, index, run }) {
   return {
     case: caseName,
@@ -36,6 +42,7 @@ export function assembleRunMetrics({ caseName, index, run, analysis: a, outcome,
     ...(a.watch_plan ? { watch_plan: a.watch_plan } : {}),
     ...(a.watch_evidence ? { watch_evidence: a.watch_evidence } : {}),
     ...(a.watch_chain ? { watch_chain: completeChain(a.watch_chain, outcome) } : {}),
+    ...qaMetrics(a),
     session_start: a.session_start,
     env: a.env,
     parse_errors: a.parse_errors,

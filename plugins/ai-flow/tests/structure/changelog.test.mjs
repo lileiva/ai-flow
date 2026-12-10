@@ -179,6 +179,35 @@ test('negative: a 4.7.0 entry with a cost figure and no n=1 statement is flagged
   assert.deepEqual(entry470Problems(body), ['no n=1 per ref statement', 'not marked as no baseline comparison', 'cost figure']);
 });
 
+// ---- 4.8.0 entry: qa-verify, measured by case h n=1 on the branch; Approach C and the real-backend tracer are follow-ups (REQ-047 S4, REQ-049 S1) ----
+
+/** What a 4.8.0 entry lacks: what shipped, how it was measured, the follow-ups; no cost figures or placeholders anywhere in the entry. */
+function entry480Problems(body) {
+  const measured = subsection(body, 'Measurement');
+  const followUps = subsection(body, 'Follow-ups');
+  return [
+    ['no Measurement subsection', () => measured.length > 0],
+    ['measurement does not say how it was measured (case h, n=1, branch only)', () => /case h\b/i.test(measured) && /n\s*=\s*1/.test(measured) && /branch/i.test(measured)],
+    ['cost figure in the entry', () => !/\$\s*\d|cost[^.\n]*\d/i.test(body)],
+    ['placeholder', () => !/TBD|to be (measured|filled)|placeholder/i.test(body)],
+    ['no qa-verify phase', () => /qa-verify phase/i.test(body)],
+    ['no coordinating-qa', () => /coordinating-qa/.test(body)],
+    ['no fifth gate', () => /fifth gate/i.test(body)],
+    ['no maxRounds', () => /maxRounds/.test(body)],
+    ['Approach C (PreToolUse hook + qa-probe) is not a follow-up', () => /Approach C/.test(followUps) && /PreToolUse/.test(followUps) && /qa-probe/.test(followUps)],
+    ['the real-backend tracer is not a follow-up', () => /real[- ]backend/i.test(followUps) && /tracer/i.test(followUps)],
+  ].filter(([, ok]) => !ok()).map(([n]) => n);
+}
+
+test('4.8.0 entry names the qa-verify phase, coordinating-qa, the fifth gate and maxRounds, says how it was measured with no cost figures, and records Approach C and the real-backend tracer as follow-ups (REQ-047 S4, REQ-049 S1)', () => {
+  assert.deepEqual(entry480Problems(entry(log(), '4.8.0')), []);
+});
+
+test('negative: a 4.8.0 entry with a cost figure, a placeholder, or no Approach C follow-up is flagged', () => {
+  const body = '## [4.8.0] - x\n- qa-verify phase, coordinating-qa, fifth gate, maxRounds.\n### Measurement\ncase h, n=1 on the branch; cost $4 per run; a-g TBD.\n### Follow-ups\n- the real-backend tracer.\n';
+  assert.deepEqual(entry480Problems(body), ['cost figure in the entry', 'placeholder', 'Approach C (PreToolUse hook + qa-probe) is not a follow-up']);
+});
+
 test('negative: the placeholder Eval comparison is flagged', () => {
   assert.deepEqual(missingEvalSummary('To be filled after the alpha.2 gate.'), ['not a placeholder', 'outcome', 'TDD', 'SessionStart', 'gate SHA']);
 });

@@ -1,0 +1,5 @@
+{
+  "testRunner": "npm test",
+  "relatedTestsCommand": "npx vitest related --run {files}",
+  "qaVerify": {"map": "qa/verification-map.yaml", "maxRounds": 2}
+}

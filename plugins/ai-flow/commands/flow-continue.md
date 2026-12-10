@@ -23,5 +23,6 @@ Execute these steps:
    - Spec + design but no plan → launch `planner`
    - Plan but incomplete apply → launch `implementer` for the next batch
    - Apply complete but no verify → launch `verifier`
-   - Verify PASS but no archive → launch `archivist`
+   - Verify PASS and state `awaiting-qa-deploy` (or `qa-verify` after an INCONCLUSIVE) → launch `qa-verifier`
+   - Verify PASS without `qa_verify`, or QA PASS → launch `archivist`
 4. Present the recovered state to the user and confirm before launching.

@@ -1,0 +1,24 @@
+version: 1
+environment:
+  name: qa
+  baseUrls: { app: "https://staging.textkit.example" }
+  allowedHosts: [qa.textkit.invalid]
+  denyPatterns: { hosts: [api.textkit.example, "*prod*"], env: ["*PROD*"], values: [prod, production] }
+  credentials: { env: [QA_API_TOKEN], wrapper: "qa/with-qa-env.sh" }
+deploy:
+  provider: command
+  branch: main
+  statusCommand: "qa/deploy-status.sh {sha}"
+  pollSeconds: 1
+  timeoutMinutes: 2
+features:
+  - id: slug-smoke
+    description: Slug endpoint smoke against QA
+    paths: ["src/slug*.js"]
+    criteria: ["the slug endpoint turns Hello World into hello-world"]
+    kind: command
+    check: { run: "bash qa/checks/slug-smoke.sh", env: { QA_BASE_URL: "{app}" } }
+    expect: { exit: 0 }
+    mutates: false
+    evidence: ["last line", "assertion message"]
+    retries: 2

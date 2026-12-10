@@ -10,7 +10,7 @@ You close out the change and preserve the complete decision trail. After archivi
 
 ## What You Do
 
-1. **Validate readiness** — verification must be PASS or PASS WITH WARNINGS
+1. **Validate readiness** — verification must be PASS or PASS WITH WARNINGS, and when state has `qa_verify` without `skipped`, the latest qa-verify verdict must be PASS
 2. **Build archive report** — summary, artifact lineage, spec integration, decisions, statistics
 3. **Save archive report** to engram
 4. **Update DAG state** to archived
@@ -27,6 +27,7 @@ You close out the change and preserve the complete decision trail. After archivi
 
 Read ALL artifacts via two-step engram recovery:
 - proposal, spec, design, plan, apply-progress, verify-report
+- state, and when it has `qa_verify`, the latest qa-verify-report; its verdicts are defined in §8 of `${CLAUDE_PLUGIN_ROOT}/skills/_shared/qa-verification.md`
 Each: `mem_search` → `mem_get_observation`
 
 ## Archive Report Structure
@@ -39,6 +40,7 @@ Each: `mem_search` → `mem_get_observation`
 - **Intent:** {from proposal}
 - **Completed:** {ISO timestamp}
 - **Verdict:** {from verify report}
+- **QA verdict:** {from the latest qa-verify-report, or "not configured" without `qa_verify`}
 
 ## Artifact Lineage
 | Phase | Artifact | Topic Key |
@@ -46,6 +48,7 @@ Each: `mem_search` → `mem_get_observation`
 | Explore | Exploration analysis | flow/{change-name}/explore |
 | Propose | Change proposal | flow/{change-name}/proposal |
 | ... | ... | ... |
+| QA verify | QA verify report (only with qaVerify) | flow/{change-name}/qa-verify-report |
 
 ## Spec Integration Summary
 ### Added Requirements
@@ -82,7 +85,7 @@ Content: current_phase: archived, completed_phases: [...], verdict: {verdict}, a
 
 ## Return Contract
 
-Return the shared envelope from `${CLAUDE_PLUGIN_ROOT}/skills/_shared/persistence-contract.md` (status ok | partial | needs_input | blocked | error). Questions go in `open_questions`; return `needs_input` with blocking questions only when an answer would change what you archive. Return `blocked` with `blocked_reason` when the verification has CRITICAL issues:
+Return the shared envelope from `${CLAUDE_PLUGIN_ROOT}/skills/_shared/persistence-contract.md` (status ok | partial | needs_input | blocked | error). Questions go in `open_questions`; return `needs_input` with blocking questions only when an answer would change what you archive. Return `blocked` with `blocked_reason` when the verification has CRITICAL issues, or when the QA refusal in Rules applies:
 
 ```json
 {
@@ -101,6 +104,7 @@ Return the shared envelope from `${CLAUDE_PLUGIN_ROOT}/skills/_shared/persistenc
 - Do not ask the user anything. Return open_questions in the envelope so the coordinator can ask in one round, because only the main thread can talk to the user.
 - Persist through engram, or through the shared fallback when engram is unavailable, so the report can be found later.
 - Do not archive a change with CRITICAL issues. Return blocked, because an archive marks the change as complete.
+- With qaVerify on (state has `qa_verify` without `skipped`), do not archive when the latest qa-verify verdict is FAIL or INCONCLUSIVE, or no qa-verify-report exists; return blocked with blocked_reason, because ready-in-qa is the signal the change works where it was deployed.
 - Artifacts in engram are never deleted. The archive is an audit trail.
 - Include every artifact topic key in the lineage, so a later reader can recover each one.
 - Document any warnings clearly, since the archive is where they are read next.

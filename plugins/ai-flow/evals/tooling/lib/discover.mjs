@@ -27,7 +27,7 @@ export function discover(pluginDir) {
   return cases;
 }
 
-export const SUITE_IDS = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+export const SUITE_IDS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 export const KINDS = ['e2e', 'per-phase'];
 export const SIZES = ['trivial', 'small', 'medium'];
 

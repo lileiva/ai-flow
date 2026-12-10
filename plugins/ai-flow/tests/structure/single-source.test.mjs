@@ -92,7 +92,8 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { PLUGIN_ROOT, loadPhaseMap, listRuntimeMd } from '../lib/plugin-files.mjs';
+import { PLUGIN_ROOT, loadPhaseMap, listRuntimeMd, extractReadRefs } from '../lib/plugin-files.mjs';
+import { overclaimProblems, preconditionProblems } from '../lib/qa-claims.mjs';
 
 const read = (rel) => fs.readFileSync(path.join(PLUGIN_ROOT, rel), 'utf8');
 const agentFiles = fs.readdirSync(path.join(PLUGIN_ROOT, 'agents')).filter((n) => n.endsWith('.md'));
@@ -130,6 +131,7 @@ const REQUIRED_SECTIONS = {
   'skills/using-ai-flow/SKILL.md': [/Skill Creation Detection/, /Identity Inheritance/, /^Instruction Priority$/, /^Flow Commands$/, /Agent Mapping/, /^Dependency Graph$/, /^Auto-invoke/, /^Coordinator protocol$/, /^Peer Dependencies$/],
   'skills/coordinating-commands/SKILL.md': [/Command procedures/, /Artifact Tracking/],
   'skills/coordinating-apply/SKILL.md': [/Coordinating apply/, /Rework Protocol/, /Ecosystem Enhancement/],
+  'skills/coordinating-qa/SKILL.md': [/Coordinating qa-verify/, /Routing/, /^QA gate$/, /^QA rework$/],
   'skills/_shared/persistence-contract.md': [/Artifact Store Mode/, /Fallback Mode: `none`/],
   'agents/explorer.md': [/Question Rounds/, /Readiness question/, /Refinement Round/],
   'agents/debugger.md': [/Root Cause Investigation/],
@@ -154,13 +156,26 @@ test('negative: a missing heading is reported, and a mention in prose does not c
 
 // ---- phase skills name their agent (tightened to ai-flow:<agent> in Task 2.3) ----
 
-test('phase map loads: 10 flow-* skills, each mapped to an existing agent', () => {
+/** Problems with a phase map: each flow-* skill must map to an agent that has an agent file. */
+export function phaseMapProblems(map, agentExists) {
+  return Object.entries(map).filter(([, agent]) => !agentExists(agent)).map(([skill, agent]) => `${skill} -> ${agent} has no agent file`);
+}
+
+const agentFileExists = (agent) => fs.existsSync(path.join(PLUGIN_ROOT, 'agents', `${agent}.md`));
+
+test('phase map loads: 11 flow-* skills, each mapped to an existing agent', () => {
   const map = loadPhaseMap();
-  assert.equal(Object.keys(map).length, 10);
+  assert.equal(Object.keys(map).length, 11);
   assert.equal(map['flow-explore'], 'explorer');
   assert.equal(map['flow-init'], 'initializer');
   assert.equal(map['flow-debug'], 'debugger');
-  for (const [skill, agent] of Object.entries(map)) assert.ok(fs.existsSync(path.join(PLUGIN_ROOT, 'agents', `${agent}.md`)), `${skill} -> ${agent}`);
+  assert.equal(map['flow-qa-verify'], 'qa-verifier');
+  assert.deepEqual(phaseMapProblems(map, agentFileExists), []);
+});
+
+test('negative: flow-qa-verify mapped to a missing agent is flagged (REQ-038 S2)', () => {
+  const map = { ...loadPhaseMap(), 'flow-qa-verify': 'ghost-agent' };
+  assert.deepEqual(phaseMapProblems(map, agentFileExists), ['flow-qa-verify -> ghost-agent has no agent file']);
 });
 
 const SKILL_AGENT = loadPhaseMap();
@@ -423,7 +438,7 @@ function topicKeyProblems(orchestratorText, conventionText, readAgent) {
   for (const row of topicKeyRows(section(orchestratorText, /Artifact Tracking/))) {
     if (!conv.has(row.type)) problems.push(`${row.type}: not in engram-convention`);
     // The producer cell names one agent, optionally followed by "(also <agent>, <agent>)".
-    for (const producer of row.rest.split('|')[0].match(/[a-z]+/g).filter((w) => w !== 'also' && w !== 'coordinator')) {
+    for (const producer of row.rest.split('|')[0].match(/[a-z][a-z-]*/g).filter((w) => w !== 'also' && w !== 'coordinator')) {
       const text = readAgent(producer);
       if (text === null) problems.push(`${row.type}: producer '${producer}' has no agent file`);
       else if (!text.includes(`flow/{change-name}/${row.type}`)) problems.push(`${row.type}: agents/${producer}.md never mentions its key`);
@@ -445,6 +460,31 @@ test('negative: topic-key check flags a type missing from the convention and a s
   const conv = '| Spec | `flow/{change-name}/spec` | x |\n';
   const problems = topicKeyProblems(orch, conv, () => 'writes flow/{change-name}/spec');
   assert.deepEqual(problems, ['notes: not in engram-convention', 'notes: agents/specifier.md never mentions its key']);
+});
+
+test('a hyphenated producer qa-verifier resolves to agents/qa-verifier.md', () => {
+  const orch = '## Artifact Tracking\n| QA verify report | `flow/{change-name}/qa-verify-report` | qa-verifier | No |\n';
+  const conv = '| QA verify report | `flow/{change-name}/qa-verify-report` | x |\n';
+  const readAgent = (name) => (name === 'qa-verifier' ? 'saves flow/{change-name}/qa-verify-report' : null);
+  assert.deepEqual(topicKeyProblems(orch, conv, readAgent), []);
+});
+
+/** Problems with the qa-verify-report row of an Artifact Tracking section. */
+function qaArtifactRowProblems(text) {
+  const row = topicKeyRows(section(text, /Artifact Tracking/)).find((r) => r.type === 'qa-verify-report');
+  if (!row) return ['no qa-verify-report row'];
+  return row.rest.split('|')[0].trim() === 'qa-verifier' ? [] : ['qa-verify-report producer is not qa-verifier'];
+}
+
+test('coordinating-commands tracks the qa-verify-report artifact, produced by qa-verifier (REQ-030 S1)', () => {
+  assert.deepEqual(qaArtifactRowProblems(read('skills/coordinating-commands/SKILL.md')), []);
+});
+
+test('negative: coordinating-commands without the qa-verify-report Artifact Tracking row is flagged (REQ-030 S3)', () => {
+  const bad = read('skills/coordinating-commands/SKILL.md').replace(/^\|[^\n]*flow\/\{change-name\}\/qa-verify-report[^\n]*\n/m, '');
+  assert.deepEqual(qaArtifactRowProblems(bad), ['no qa-verify-report row']);
+  const wrongProducer = '## Artifact Tracking\n| QA verify report | `flow/{change-name}/qa-verify-report` | verifier | No |\n';
+  assert.deepEqual(qaArtifactRowProblems(wrongProducer), ['qa-verify-report producer is not qa-verifier']);
 });
 
 test('engram-convention rows give an example per topic key', () => {
@@ -898,4 +938,350 @@ test('negative: a planner copy that inlines the four tiers or the escalation tri
   const inlined = `${pointer}Use tier 1 related tests, tier 2 import graph, tier 3 package, tier 4 full suite; escalate on conftest.\n`;
   assert.deepEqual(watchDuplicates(['agents/planner.md'], () => pointer), []);
   assert.deepEqual(watchDuplicates(['agents/planner.md'], () => inlined), ['agents/planner.md: /conftest/i', `agents/planner.md: ${WATCH_TIER_SEQUENCE}`]);
+});
+
+// ---- qa-verify: one shared doc for the map schema, deploy contract, preflight, redaction and verdicts ----
+
+const QA_DOC = 'skills/_shared/qa-verification.md';
+const QA_HEADINGS = ['0. Who reads what', '1. Enabling', '2. Verification map schema v1', '4. Deploy confirmation', '5. Preflight', '7. Redaction', '8. Verdicts'];
+const QA_SCHEMA_KEYS = ['version', 'environment', 'name', 'baseUrls', 'allowedHosts', 'credentials.env', 'denyPatterns', 'deploy', 'provider', 'branch', 'workflows', 'pathFilter', 'statusCommand', 'timeoutMinutes', 'versionProbe', 'requireChecks', 'features', 'id', 'description', 'paths', 'criteria', 'kind', 'check', 'expect', 'mutates', 'testDataPrefix', 'cleanup', 'evidence', 'retries'];
+const QA_DEFAULTS = [['timeoutMinutes', '30'], ['retries', '2'], ['mutates', 'false']];
+const QA_KINDS = ['command', 'http', 'n8n'];
+const COMMAND_EXIT_CONTRACT = [/exit 0\b[^\n]*assertion passed/i, /exit 1\b[^\n]*assertion failed/i, /any other exit[^\n]*timeout[^\n]*environment error/i];
+const STATUS_EXITS = [['0', 'deployed', /deployed/i], ['1', 'failed', /failed/i], ['2', 'pending or not found', /pending or not found/i]];
+const STATUS_JSON_KEYS = ['sha', 'run_url', 'status'];
+const REDACTION_ITEMS = [['Authorization', /\bAuthorization\b/], ['Cookie', /(?<!Set-)\bCookie\b/], ['Set-Cookie', /Set-Cookie/], ['x-api-key', /x-api-key/i], ['bearer', /bearer/i], ['JWT', /eyJ/], ['credential values', /values of[^.\n]*credential/i], ['env dumps', /env dumps?/i]];
+const PREFLIGHT_ITEMS = [['allowedHosts', /`allowedHosts`/], ['denyPatterns', /`denyPatterns`/], ['env names', /variable names/i], ['blocked before any request', /blocked[^.\n]*before any request/i]];
+const VERDICT_ITEMS = [['PASS', /\bPASS\b/], ['FAIL', /\bFAIL\b/], ['INCONCLUSIVE', /\bINCONCLUSIVE\b/], ['aggregation FAIL > INCONCLUSIVE > PASS', /overall verdict[^\n]*FAIL if any[^\n]*else INCONCLUSIVE[^\n]*else PASS/i]];
+
+const qaSection = (text, n) => section(text, new RegExp(`^##\\s+${n}\\.\\s`));
+const fieldRow = (schema, key) => schema.split('\n').find((l) => l.startsWith(`| \`${key}\` |`)) ?? '';
+const backticked = (line) => [...line.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+
+/** Missing elements of qa-verification.md, in reading order. */
+function qaDocProblems(text) {
+  const p = [];
+  for (const h of QA_HEADINGS) {
+    if (!new RegExp(`^##\\s+${h.replace('.', '\\.')}`, 'm').test(text)) p.push(`no heading "${h}"`);
+  }
+  const schema = qaSection(text, 2);
+  for (const key of QA_SCHEMA_KEYS) {
+    if (!schema.includes(`\`${key}\``)) p.push(`schema lacks ${key}`);
+  }
+  for (const [key, value] of QA_DEFAULTS) {
+    if (!new RegExp(`\\bdefault\\b[^\\n]*\\b${value}\\b`, 'i').test(fieldRow(schema, key))) p.push(`no default ${key} ${value}`);
+  }
+  if (!text.includes('## Runtime Criteria') || !text.includes('Runtime criteria: none')) p.push('no runtime-criterion marker');
+  if (!/names only[^\n]*(never|not)[^\n]*values/i.test(fieldRow(schema, 'credentials.env'))) p.push('credentials are not names only');
+  const kindLine = fieldRow(schema, 'kind');
+  const kinds = [...new Set(backticked(kindLine).filter((k) => k !== 'kind'))].sort();
+  if (JSON.stringify(kinds) !== JSON.stringify(QA_KINDS)) p.push('kinds are not exactly http, command and n8n');
+  if (!/`n8n`[^\n]*reserved/.test(kindLine)) p.push('n8n is not marked reserved');
+  if (!COMMAND_EXIT_CONTRACT.every((re) => re.test(schema))) p.push('no command exit contract');
+  const deploy = qaSection(text, 4);
+  for (const [code, meaning, re] of STATUS_EXITS) {
+    const line = deploy.split('\n').find((l) => new RegExp(`\\bexit ${code}\\b`).test(l)) ?? '';
+    if (!re.test(line)) p.push(`statusCommand exit ${code} is not ${meaning}`);
+  }
+  for (const key of STATUS_JSON_KEYS) {
+    if (!new RegExp(`"${key}"\\s*:`).test(deploy)) p.push(`statusCommand JSON lacks ${key}`);
+  }
+  const redaction = qaSection(text, 7);
+  for (const [item, re] of REDACTION_ITEMS) {
+    if (!re.test(redaction)) p.push(`redaction lacks ${item}`);
+  }
+  const preflight = qaSection(text, 5);
+  for (const [item, re] of PREFLIGHT_ITEMS) {
+    if (!re.test(preflight)) p.push(`preflight lacks ${item}`);
+  }
+  const verdicts = qaSection(text, 8);
+  for (const [item, re] of VERDICT_ITEMS) {
+    if (!re.test(verdicts)) p.push(`verdicts lack ${item}`);
+  }
+  return p;
+}
+
+const qaDoc = () => (fs.existsSync(path.join(PLUGIN_ROOT, QA_DOC)) ? read(QA_DOC) : '');
+
+test('qa-verification.md defines map schema v1, defaults, the runtime-criterion marker and the command exit contract (REQ-001 S1, S3, S4)', () => {
+  assert.deepEqual(qaDocProblems(qaDoc()), []);
+});
+
+test('negative: a qa-verification copy without allowedHosts, mutates or the runtime-criterion marker names each (REQ-001 S2)', () => {
+  const doc = qaDoc();
+  const schema = qaSection(doc, 2);
+  const withoutKeys = doc.replace(schema, schema.replaceAll('`allowedHosts`', 'hosts').replaceAll('`mutates`', 'writes'));
+  const withoutMarker = doc.replaceAll('## Runtime Criteria', 'Runtime table');
+  assert.deepEqual(qaDocProblems(withoutKeys), ['schema lacks allowedHosts', 'schema lacks mutates', 'no default mutates false']);
+  assert.deepEqual(qaDocProblems(withoutMarker), ['no runtime-criterion marker']);
+});
+
+test('qa-verification.md defines the statusCommand contract: exit 0/1/2 and JSON sha, run_url, status (REQ-002 S1)', () => {
+  assert.notEqual(qaSection(qaDoc(), 4), '', 'no §4 Deploy confirmation');
+  assert.deepEqual(qaDocProblems(qaDoc()).filter((x) => x.startsWith('statusCommand')), []);
+});
+
+test('negative: a qa-verification copy where exit 2 means failed is flagged (REQ-002 S2)', () => {
+  const doc = qaDoc();
+  const exit2 = qaSection(doc, 4).split('\n').find((l) => /\bexit 2\b/.test(l));
+  assert.ok(exit2, 'no exit 2 line in §4');
+  const broken = doc.replace(exit2, exit2.replace(/pending or not found/i, 'failed'));
+  assert.deepEqual(qaDocProblems(broken), ['statusCommand exit 2 is not pending or not found']);
+});
+
+test('negative: a redaction list without Set-Cookie or the JWT pattern names the missing item (REQ-003 S4)', () => {
+  const doc = qaDoc();
+  const redaction = qaSection(doc, 7);
+  assert.notEqual(redaction, '', 'no §7 Redaction');
+  const broken = doc.replace(redaction, redaction.replaceAll('Set-Cookie', 'X-Trace').replaceAll('eyJ', 'abc'));
+  assert.deepEqual(qaDocProblems(broken), ['redaction lacks Set-Cookie', 'redaction lacks JWT']);
+});
+
+const RECIPE_COMMANDS = [
+  ['gh run list', /gh run list\b/],
+  ['gh run watch --exit-status', /gh run watch[^`\n]*--exit-status/],
+  ['git merge-base --is-ancestor', /git merge-base --is-ancestor/],
+  ['gh pr view ... mergeCommit', /gh pr view[^`\n]*mergeCommit/],
+];
+const lineWith = (text, ...res) => text.split('\n').some((l) => res.every((re) => re.test(l)));
+
+/** Missing parts of the §4 GitHub Actions recipe, Deploy signal and optional gates. */
+function qaRecipeProblems(deploy) {
+  const p = [];
+  for (const [name, re] of RECIPE_COMMANDS) {
+    if (!re.test(deploy)) p.push(`recipe lacks ${name}`);
+  }
+  if (!lineWith(deploy, /\b(poll|watch)/i, /until `timeoutMinutes`/)) p.push('recipe is not bounded by timeoutMinutes');
+  if (!lineWith(deploy, /each Bash call at most 9 minutes/i, /limit is 10/i)) p.push('recipe does not keep each Bash call under 10 minutes');
+  if (!lineWith(deploy, /Deploy signal/, /skips polling/i)) p.push('Deploy signal does not skip polling');
+  if (!lineWith(deploy, /Deploy signal/, /exactly one status confirmation/i)) p.push('Deploy signal gets no status confirmation');
+  if (!lineWith(deploy, /Deploy signal for another env/i, /preflight violation/i, /blocked/)) p.push('a signal for another env is not a preflight violation');
+  if (!lineWith(deploy, /`pathFilter`/, /no run/i, /not applicable, not pending/i)) p.push('pathFilter without a run is not "not applicable"');
+  if (!lineWith(deploy, /`versionProbe`/, /`requireChecks`/, /optional/i, /neither is consulted/i)) p.push('versionProbe or requireChecks is not optional');
+  const redCheck = lineWith(deploy, /required check/i, /\b(red|failed)\b/i, /INCONCLUSIVE, blocked/);
+  const probeMismatch = lineWith(deploy, /mismatch/i, /INCONCLUSIVE, blocked/);
+  if (!redCheck || !probeMismatch) p.push('versionProbe mismatch or red required check is not INCONCLUSIVE/blocked');
+  return p;
+}
+
+const qaDeploy = () => qaSection(qaDoc(), 4);
+
+test('qa-verification §4 names gh run list, gh run watch --exit-status, merge-base --is-ancestor and gh pr view mergeCommit, bounded by timeoutMinutes in Bash calls under 10 minutes (REQ-002 S3, REQ-010 S1)', () => {
+  assert.deepEqual(qaRecipeProblems(qaDeploy()).filter((x) => x.startsWith('recipe')), []);
+});
+
+test('§4: the Deploy signal skips polling but gets one status confirmation; a signal for another env is a preflight violation (REQ-002 S4, REQ-011 S3)', () => {
+  const deploy = qaDeploy();
+  assert.deepEqual(qaRecipeProblems(deploy).filter((x) => /signal/i.test(x)), []);
+  const trusting = deploy.replace(/exactly one status confirmation/gi, 'no confirmation');
+  assert.ok(qaRecipeProblems(trusting).includes('Deploy signal gets no status confirmation'));
+});
+
+test('§4: a pathFilter workflow without a run is not applicable, not pending (REQ-010 S3)', () => {
+  const deploy = qaDeploy();
+  assert.deepEqual(qaRecipeProblems(deploy).filter((x) => x.startsWith('pathFilter')), []);
+  const waiting = deploy.replace(/not applicable, not pending/gi, 'pending');
+  assert.ok(qaRecipeProblems(waiting).includes('pathFilter without a run is not "not applicable"'));
+});
+
+test('negative: a §4 recipe without the squash fallback or the ancestor check is flagged (REQ-010 S1)', () => {
+  const deploy = qaDeploy();
+  const broken = deploy.replaceAll('git merge-base --is-ancestor', 'a lookup').replaceAll('mergeCommit', 'the merge');
+  assert.deepEqual(qaRecipeProblems(broken), ['recipe lacks git merge-base --is-ancestor', 'recipe lacks gh pr view ... mergeCommit']);
+});
+
+test('§4: versionProbe and requireChecks are optional and not consulted when absent; a mismatch or a red check is INCONCLUSIVE/blocked (REQ-012 S2, S3)', () => {
+  const deploy = qaDeploy();
+  assert.deepEqual(qaRecipeProblems(deploy).filter((x) => /versionProbe/.test(x)), []);
+  const failing = deploy.replaceAll('INCONCLUSIVE, blocked', 'FAIL');
+  assert.ok(qaRecipeProblems(failing).includes('versionProbe mismatch or red required check is not INCONCLUSIVE/blocked'));
+});
+
+const QA_CHECK_HEADINGS = ['3. Runtime criteria and selection', '6. Running checks'];
+const SELECTION_ITEMS = [
+  ['marker', (s) => s.includes('## Runtime Criteria') && s.includes('Runtime criteria: none')],
+  ['selection by table and paths', (s) => lineWith(s, /Runtime Criteria/, /`paths`/, /changed files/i)],
+  ['gap', (s) => lineWith(s, /no feature entry/i, /\bgap\b/i, /needs_input/)],
+];
+const CHECK_ITEMS = [
+  ['per-request host guard', (s) => lineWith(s, /guard/i, /before each request/i, /§5/)],
+  ['non-mutating methods GET, HEAD, OPTIONS', (s) => lineWith(s, /other than GET, HEAD or OPTIONS\b/, /`mutates: true`/)],
+  ['mutates: true with testDataPrefix and cleanup', (s) => lineWith(s, /`mutates: true`/, /`testDataPrefix`/, /`cleanup`/, /not run/i)],
+  ['cleanup before and after', (s) => lineWith(s, /cleanup/i, /before the check/i, /after it/i, /whatever the result/i)],
+  ['cleanup failure keeps the verdict', (s) => lineWith(s, /cleanup failure/i, /verdict/i, /unchanged/i)],
+  ['retries default 2 with backoff', (s) => lineWith(s, /retries/i, /default 2/i, /10 s then 30 s/)],
+  ['environment errors only', (s) => lineWith(s, /retries/i, /environment errors only/i)],
+  ['assertion failure not retried', (s) => lineWith(s, /assertion failure/i, /without retry/i)],
+  ['retries separate from maxRounds', (s) => lineWith(s, /retries/i, /`maxRounds`/, /not rework rounds/i)],
+  ['n8n reserved, runs through a command check', (s) => lineWith(s, /`n8n`/, /reserved/i, /command check/i)],
+  ['health probe', (s) => lineWith(s, /`health`/, /exit 1/, /FAIL/, /INCONCLUSIVE/)],
+];
+
+/** Missing parts of §3 (runtime criteria and selection) and §6 (running checks). */
+function qaChecksProblems(text) {
+  const p = [];
+  for (const h of QA_CHECK_HEADINGS) {
+    if (!new RegExp(`^##\\s+${h.replace('.', '\\.')}`, 'm').test(text)) p.push(`no heading "${h}"`);
+  }
+  const selection = qaSection(text, 3);
+  for (const [item, holds] of SELECTION_ITEMS) {
+    if (!holds(selection)) p.push(`§3 lacks ${item}`);
+  }
+  const checks = qaSection(text, 6);
+  for (const [item, holds] of CHECK_ITEMS) {
+    if (!holds(checks)) p.push(`§6 lacks ${item}`);
+  }
+  return p;
+}
+
+const isSelectionProblem = (x) => x.startsWith('§3') || x.includes('"3.');
+const MUTATION_ITEM = /methods|mutates|cleanup/;
+
+test('qa-verification §6: retries absorb only environment errors, assertion failures are not retried, retries are per check and separate from maxRounds; FAIL > INCONCLUSIVE > PASS (REQ-016 S4, S5)', () => {
+  assert.deepEqual(qaChecksProblems(qaDoc()).filter((x) => !isSelectionProblem(x)), []);
+  assert.deepEqual(qaDocProblems(qaDoc()).filter((x) => /aggregation/.test(x)), []);
+});
+
+test('negative: a §6 copy that retries assertion failures is flagged (REQ-016)', () => {
+  const doc = qaDoc();
+  const checks = qaSection(doc, 6);
+  const broken = doc.replace(checks, checks.replace(/environment errors only/gi, 'any failure').replace(/without retry/gi, 'after its retries'));
+  assert.deepEqual(qaChecksProblems(broken), ['§6 lacks environment errors only', '§6 lacks assertion failure not retried']);
+});
+
+test('§6: a method other than GET/HEAD/OPTIONS needs mutates: true with testDataPrefix and cleanup; cleanup runs before and after regardless of the result; a cleanup failure does not change the verdict (REQ-015)', () => {
+  assert.deepEqual(qaChecksProblems(qaDoc()).filter((x) => MUTATION_ITEM.test(x)), []);
+});
+
+test('negative: a §6 copy allowing an unmarked POST is flagged (REQ-015 S2)', () => {
+  const doc = qaDoc();
+  const checks = qaSection(doc, 6);
+  const broken = doc.replace(checks, checks.replaceAll('GET, HEAD or OPTIONS', 'GET, HEAD, OPTIONS or POST'));
+  assert.deepEqual(qaChecksProblems(broken), ['§6 lacks non-mutating methods GET, HEAD, OPTIONS']);
+});
+
+test('§3: runtime criteria come from the plan marker; selection is table features plus path-matched features; an uncovered criterion is a gap (REQ-013)', () => {
+  assert.deepEqual(qaChecksProblems(qaDoc()).filter(isSelectionProblem), []);
+});
+
+const QA_DOC_HEADINGS = ['0. Who reads what', '1. Enabling', '2. Verification map schema v1', '3. Runtime criteria and selection', '4. Deploy confirmation', '5. Preflight', '6. Running checks', '7. Redaction', '8. Verdicts', '9. Report', '10. Environment preconditions'];
+const QA_DOC_BUDGET = { words: 2400, chars: 18000 };
+
+/** Missing or out-of-order §0-§10 headings and budget overruns of qa-verification.md. */
+function qaOutlineProblems(text) {
+  const p = [];
+  const headings = text.split('\n').filter((l) => /^##\s+\d+\.\s/.test(l)).map((l) => l.replace(/^##\s+/, ''));
+  for (const h of QA_DOC_HEADINGS) {
+    if (!headings.includes(h)) p.push(`no heading "${h}"`);
+  }
+  const present = headings.filter((h) => QA_DOC_HEADINGS.includes(h));
+  if (JSON.stringify(present) !== JSON.stringify(QA_DOC_HEADINGS.filter((h) => present.includes(h)))) p.push('headings out of order');
+  const words = text.split(/\s+/).filter(Boolean).length;
+  if (words > QA_DOC_BUDGET.words) p.push(`qa-verification.md has ${words} words (max ${QA_DOC_BUDGET.words})`);
+  if (text.length > QA_DOC_BUDGET.chars) p.push(`qa-verification.md has ${text.length} chars (max ${QA_DOC_BUDGET.chars})`);
+  return p;
+}
+
+test('qa-verification.md has sections §0-§10 and stays within 2,400 words / 18,000 chars', () => {
+  assert.deepEqual(qaOutlineProblems(qaDoc()), []);
+});
+
+test('§10 says the plugin does not guarantee prod isolation and names QA-only credentials and an egress allowlist as the guarantee the environment owns (REQ-003 S2)', () => {
+  assert.deepEqual(preconditionProblems(qaSection(qaDoc(), 10)), []);
+  assert.deepEqual(overclaimProblems(qaDoc()), []);
+});
+
+test('negative: a qa-verification copy claiming the plugin guarantees prod is never reached is flagged (REQ-003 S3)', () => {
+  const doc = qaDoc();
+  const claim = 'The plugin guarantees that prod is never reached.';
+  const withClaim = `${doc}\n${claim}`;
+  assert.deepEqual(overclaimProblems(withClaim), [`line ${withClaim.split('\n').length}: ${claim}`]);
+  const preconditions = qaSection(doc, 10);
+  assert.ok(preconditions.includes('does not guarantee'), 'no "does not guarantee" in §10');
+  const boasting = doc.replace(preconditions, preconditions.replaceAll('does not guarantee', 'guarantees'));
+  assert.ok(overclaimProblems(boasting).length > 0, 'an isolation guarantee in §10 is not flagged');
+  assert.deepEqual(preconditionProblems(qaSection(boasting, 10)), ['preconditions lack "does not guarantee"']);
+});
+
+test('negative: a qa-verification copy over the word budget is flagged', () => {
+  const doc = qaDoc();
+  const docWords = doc.split(/\s+/).filter(Boolean).length;
+  const padded = `${doc}${' a'.repeat(Math.max(1, QA_DOC_BUDGET.words + 1 - docWords))}`;
+  const words = padded.split(/\s+/).filter(Boolean).length;
+  assert.deepEqual(qaOutlineProblems(padded), [`qa-verification.md has ${words} words (max ${QA_DOC_BUDGET.words})`]);
+});
+
+// ---- qa-verify single source: the map schema, statusCommand exit contract and deploy recipe live only in qa-verification.md ----
+
+const QA_REF = `\${CLAUDE_PLUGIN_ROOT}/${QA_DOC}`;
+// Coordinator skills name the doc in plain-path form (no ${...} tokens there), so they are not READ_REF readers.
+const QA_DOC_READERS = ['agents/qa-verifier.md', 'agents/archivist.md', 'agents/verifier.md', 'agents/planner.md', 'agents/initializer.md'];
+// Block signatures, not single key names, because readers such as qa-verifier.md must still name a key or two (its mutating-check rule).
+const QA_SCHEMA_BLOCK_KEYS = ['baseUrls', 'allowedHosts', 'denyPatterns', 'statusCommand', 'versionProbe', 'requireChecks', 'testDataPrefix', 'timeoutMinutes'];
+const STATUS_EXIT_CONTRACT_RE = /exit (code )?2[^.\n]*(pending|not found)/i;
+const DEPLOY_RECIPE_MARKERS = ['merge-base --is-ancestor', 'mergeCommit'];
+
+/** Runtime md files (other than qa-verification.md) that restate its schema block, statusCommand exit contract or deploy recipe. */
+function qaDuplicates(files, readFile) {
+  return files.filter((f) => f !== QA_DOC).flatMap((f) => {
+    const t = readFile(f);
+    const p = [];
+    const keysPerBlock = mdBlocks(t).map((b) => QA_SCHEMA_BLOCK_KEYS.filter((k) => new RegExp(`\\b${k}\\b`).test(b)).length);
+    const most = Math.max(0, ...keysPerBlock);
+    if (most >= 3) p.push(`${f}: names ${most} schema keys in one block`);
+    if (STATUS_EXIT_CONTRACT_RE.test(t)) p.push(`${f}: restates the statusCommand exit contract`);
+    if (DEPLOY_RECIPE_MARKERS.every((m) => t.includes(m))) p.push(`${f}: restates the deploy recipe`);
+    return p;
+  });
+}
+
+/** Blank-line paragraphs, with each fenced block kept whole. */
+function mdBlocks(text) {
+  const blocks = [];
+  let current = [];
+  let inFence = false;
+  for (const line of text.split('\n')) {
+    if (line.trimStart().startsWith('```')) inFence = !inFence;
+    if (!inFence && line.trim() === '') {
+      if (current.length) blocks.push(current.join('\n'));
+      current = [];
+    } else {
+      current.push(line);
+    }
+  }
+  if (current.length) blocks.push(current.join('\n'));
+  return blocks;
+}
+
+/** QA contract readers whose READ_REF to qa-verification.md is missing or does not resolve. */
+function qaRefProblems(files, readFile) {
+  return files.flatMap((f) => {
+    const refs = [...new Set(extractReadRefs(readFile(f)).map((r) => r.path))];
+    const unresolved = refs.filter((r) => r.includes('qa-verification') && !exists(r)).map((r) => `${f}: unresolved READ_REF ${r}`);
+    return refs.includes(QA_DOC) ? unresolved : [`${f}: no READ_REF to ${QA_DOC}`, ...unresolved];
+  });
+}
+
+test('the map schema and the statusCommand exit table live only in qa-verification.md (REQ-004 S1)', () => {
+  assert.deepEqual(qaDuplicates(listRuntimeMd(), read), []);
+});
+
+test('negative: a qa-verifier copy that inlines the statusCommand 0/1/2 table is flagged (REQ-004 S2)', () => {
+  const agent = read('agents/qa-verifier.md');
+  const exitTable = 'statusCommand exit codes:\n\n| exit | meaning |\n|---|---|\n| exit 0 | deployed |\n| exit 1 | failed |\n| exit 2 | pending or not found |\n';
+  const schemaBlock = '```yaml\nenvironment:\n  baseUrls: {app: https://qa.example.invalid}\n  allowedHosts: [qa.example.invalid]\n  denyPatterns: {hosts: ["*prod*"]}\n```\n';
+  const recipe = 'Accept a run whose SHA passes `git merge-base --is-ancestor`; after a squash merge use `gh pr view --json mergeCommit`.\n';
+  assert.deepEqual(qaDuplicates(['agents/qa-verifier.md'], () => agent), []);
+  assert.deepEqual(qaDuplicates(['agents/qa-verifier.md'], () => `${agent}\n${exitTable}`), ['agents/qa-verifier.md: restates the statusCommand exit contract']);
+  assert.deepEqual(qaDuplicates(['agents/qa-verifier.md'], () => `${agent}\n${schemaBlock}`), ['agents/qa-verifier.md: names 3 schema keys in one block']);
+  assert.deepEqual(qaDuplicates(['agents/qa-verifier.md'], () => `${agent}\n${recipe}`), ['agents/qa-verifier.md: restates the deploy recipe']);
+});
+
+test('agents that use the QA contract carry the qa-verification.md READ_REF; a copy pointing at qa-verification.mdx is unresolved (REQ-004 S3)', () => {
+  assert.deepEqual(qaRefProblems(QA_DOC_READERS, read), []);
+  const mdx = read('agents/qa-verifier.md').replaceAll(QA_REF, `${QA_REF}x`);
+  assert.deepEqual(qaRefProblems(['agents/qa-verifier.md'], () => mdx), [
+    `agents/qa-verifier.md: no READ_REF to ${QA_DOC}`,
+    `agents/qa-verifier.md: unresolved READ_REF ${QA_DOC}x`,
+  ]);
 });

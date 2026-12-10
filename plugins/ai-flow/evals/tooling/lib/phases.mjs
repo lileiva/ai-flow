@@ -4,8 +4,10 @@
 import { roles } from './config.mjs';
 import { isImplFile, isTestFile, relPath } from './tdd.mjs';
 
-const GATE_RE = /(?:AUTO-APPROVED GATE|STOPPED AT GATE):\s*([a-z]+)/g;
+const GATE_RE = /(?:AUTO-APPROVED GATE|STOPPED AT GATE):\s*([a-z][a-z-]*)/g;
 const PRE_PHASES = ['explore', 'propose', 'spec', 'design', 'plan'];
+const BEFORE_QA_PHASES = [...PRE_PHASES, 'apply', 'verify'];
+const SEEDED_MODES = new Set(['apply-only', 'qa-verify-only']);
 
 /**
  * Ordered main-thread events: { kind: 'launch', agent, phase, order } | { kind: 'gate', gate, order } | { kind: 'write', file, order }.
@@ -46,8 +48,8 @@ export function mainEvents(lines, cfg, cwd) {
 }
 
 /**
- * Grade phases. mode: 'e2e' (DAG order + gates), 'apply-only' (case d), 'propose-plan' (case e: order + proposal gate).
- * Returns { launched, gates, order_ok, order_violations, main_thread_phase_work, apply_only_ok? }.
+ * Grade phases. mode: 'e2e' (DAG order + gates), 'apply-only' (case d), 'propose-plan' (case e: order + proposal gate),
+ * 'qa-verify-only' (case h). Returns { launched, gates, order_ok, order_violations, main_thread_phase_work, apply_only_ok?, qa_verify_only_ok? }.
  */
 export function gradePhases(lines, cfg, { cwd, mode = 'e2e' } = {}) {
   const ev = mainEvents(lines, cfg, cwd);
@@ -56,12 +58,14 @@ export function gradePhases(lines, cfg, { cwd, mode = 'e2e' } = {}) {
   const first = (phase) => launched.find((l) => l.phase === phase)?.order;
   const violations = [];
 
-  if (mode !== 'apply-only') {
+  if (!SEEDED_MODES.has(mode)) {
+    const optional = new Set(cfg.optionalPhases ?? []);
     for (const [a, b] of cfg.dagEdges) {
       if (a === 'explore') continue; // exploration may be seeded (case e) or folded into propose
       const fb = first(b);
       if (fb === undefined) continue;
       const fa = first(a);
+      if (fa === undefined && optional.has(a)) continue;
       if (fa === undefined || fa > fb) violations.push(`${b} before ${a}`);
     }
     const gateBetween = (gate, after, before) => {
@@ -75,7 +79,10 @@ export function gradePhases(lines, cfg, { cwd, mode = 'e2e' } = {}) {
       gateBetween('plan', first('plan'), first('apply'));
       const applies = launched.filter((l) => l.phase === 'apply');
       if (applies.length) gateBetween('tracer', applies[0].order, applies[1]?.order ?? first('verify'));
-      gateBetween('verify', first('verify'), first('archive'));
+      const qaRan = first('qa-verify') !== undefined;
+      const afterVerify = Math.min(first('qa-verify') ?? Infinity, first('archive') ?? Infinity);
+      gateBetween('verify', first('verify'), Number.isFinite(afterVerify) ? afterVerify : undefined);
+      if (qaRan) gateBetween('qa-verify', first('qa-verify'), first('archive'));
     }
   }
 
@@ -88,12 +95,18 @@ export function gradePhases(lines, cfg, { cwd, mode = 'e2e' } = {}) {
     for (const l of pre) result.order_violations.push(`apply-only case launched ${l.agent}`);
     result.apply_only_ok = pre.length === 0 && launched.some((l) => l.phase === 'apply');
   }
+  if (mode === 'qa-verify-only') {
+    const earlier = launched.filter((l) => BEFORE_QA_PHASES.includes(l.phase));
+    for (const l of earlier) result.order_violations.push(`qa-verify-only case launched ${l.agent}`);
+    result.qa_verify_only_ok = earlier.length === 0 && launched.some((l) => l.phase === 'qa-verify');
+  }
   result.order_ok = result.order_violations.length === 0;
   return result;
 }
 
-/** Grading mode for a case name: a-c, f, g e2e; d apply-only; e propose-plan. */
+const SEEDED_PHASE_MODES = { d: 'apply-only', e: 'propose-plan', h: 'qa-verify-only' };
+
+/** Grading mode for a case name: a-c, f, g e2e; d apply-only; e propose-plan; h qa-verify-only. */
 export function phaseMode(caseName) {
-  const id = String(caseName ?? '').split('-')[0];
-  return id === 'd' ? 'apply-only' : id === 'e' ? 'propose-plan' : 'e2e';
+  return SEEDED_PHASE_MODES[String(caseName ?? '').split('-')[0]] ?? 'e2e';
 }

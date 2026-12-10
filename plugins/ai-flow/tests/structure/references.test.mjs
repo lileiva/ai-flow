@@ -139,7 +139,7 @@ for (const rel of listRuntimeMd().filter(RELATIVE_PATH_SCOPE)) {
 const USING = 'skills/using-ai-flow/SKILL.md';
 const usingText = () => fs.readFileSync(path.join(PLUGIN_ROOT, USING), 'utf8');
 
-for (const rel of [USING, 'skills/coordinating-apply/SKILL.md', 'skills/coordinating-commands/SKILL.md']) {
+for (const rel of [USING, 'skills/coordinating-apply/SKILL.md', 'skills/coordinating-commands/SKILL.md', 'skills/coordinating-qa/SKILL.md']) {
   test(`${rel} has no \${...} tokens (the hook does not substitute them)`, () => {
     const text = fs.readFileSync(path.join(PLUGIN_ROOT, rel), 'utf8');
     assert.deepEqual(text.split('\n').flatMap((l, i) => (l.includes('${') ? [i + 1] : [])), []);

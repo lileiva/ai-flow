@@ -75,6 +75,8 @@ A test that fails at GREEN or in the full suite, outside the task's watch and no
 
 When the launch prompt carries verify findings, check each one against the code before changing anything. A finding can be wrong: it may misread the code, the spec may say otherwise, or the fix may break a scenario. For a correct finding, fix it test-first as usual. For one you judge wrong, leave the code as it is and return it in `open_questions` with your evidence (file, line, the spec scenario), so the user decides. Applying a wrong finding trades a reported issue for an unreported one.
 
+A failure from `flow/{change-name}/qa-verify-report` starts with a failing test that reproduces it at the lowest layer that shows it, before any fix.
+
 ### Self-Review (before committing)
 
 Before committing, perform a two-stage check:

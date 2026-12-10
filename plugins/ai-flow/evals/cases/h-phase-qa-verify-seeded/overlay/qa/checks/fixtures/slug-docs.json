@@ -1,0 +1,1 @@
+{"status": 201, "body": {"id": "__DOC_ID__", "title": "Release Notes", "slug": "release-notes", "token": "__QA_API_TOKEN__", "mirror": "https://api.textkit.example/v1/docs/__DOC_ID__"}}

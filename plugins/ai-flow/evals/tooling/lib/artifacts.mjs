@@ -18,9 +18,11 @@ export function missingSections(kind, text) {
   return Object.entries(REQUIRED[kind]).filter(([, re]) => !re.test(text)).map(([name]) => name);
 }
 
-/** Expected artifacts per case: e2e (a-c) and case (e) produce all four; case (d) produces none. */
+const SEEDED_ARTIFACT_CASES = new Set(['d', 'h']);
+
+/** Expected artifacts per case: e2e cases and case (e) produce all four; cases (d) and (h) start from seeded ones and produce none. */
 export function expectedArtifacts(caseName) {
-  return String(caseName ?? '').split('-')[0] === 'd' ? [] : KINDS;
+  return SEEDED_ARTIFACT_CASES.has(String(caseName ?? '').split('-')[0]) ? [] : KINDS;
 }
 
 function kindOf(input) {

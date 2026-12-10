@@ -11,6 +11,7 @@ const USING = 'skills/using-ai-flow/SKILL.md';
 const STUB = 'agents/orchestrator.md';
 const APPLY_DETAIL = 'skills/coordinating-apply/SKILL.md';
 const COMMANDS_DETAIL = 'skills/coordinating-commands/SKILL.md';
+const QA_DETAIL = 'skills/coordinating-qa/SKILL.md';
 
 /** Problems with the deprecated orchestrator stub (R2). */
 export function stubProblems(text) {
@@ -172,7 +173,7 @@ export function thinSkillProblems(text, agentText, phase = 'apply') {
 }
 
 // Task 2.4: all 10 flow-* skills are thin, user-only entry points (REQ-008 S1, REQ-018 S1, REQ-021 S1, D-2).
-const PHASE_AGENT = { init: 'initializer', explore: 'explorer', propose: 'proposer', spec: 'specifier', design: 'designer', plan: 'planner', apply: 'implementer', verify: 'verifier', archive: 'archivist', debug: 'debugger' };
+const PHASE_AGENT = { init: 'initializer', explore: 'explorer', propose: 'proposer', spec: 'specifier', design: 'designer', plan: 'planner', apply: 'implementer', verify: 'verifier', archive: 'archivist', debug: 'debugger', 'qa-verify': 'qa-verifier' };
 
 /** Problems with the frontmatter of a user-only phase skill (REQ-008 S1). */
 export function userOnlyProblems(text) {
@@ -194,6 +195,16 @@ test('negative: a phase skill without disable-model-invocation, or with a copied
   const bad = '---\nname: flow-explore\n---\nLoad ai-flow:using-ai-flow.\nAsk the user via AskUserQuestion.\nIf OpenSpace is connected, search.\n';
   const p = thinSkillProblems(bad, '', 'explore');
   for (const re of [/`explore` row/, /AskUserQuestion/, /OpenSpace/]) assert.ok(p.some((x) => re.test(x)), String(re));
+});
+
+test('negative: a flow-qa-verify copy without disable-model-invocation, or with four copied qa-verifier lines, is flagged (REQ-020 S2, S3)', () => {
+  const good = read('skills/flow-qa-verify/SKILL.md');
+  assert.deepEqual(userOnlyProblems(good.replace(/^disable-model-invocation: true\n/m, '')), ['missing disable-model-invocation: true']);
+  const agent = read('agents/qa-verifier.md');
+  const copied = agent.split('\n').filter((l) => norm(l).length > 20 && !/^[#|`]/.test(l.trim())).slice(0, 4);
+  assert.equal(copied.length, 4);
+  const fat = `${good.trimEnd()}\n${copied.join('\n')}\n`;
+  assert.ok(thinSkillProblems(fat, agent, 'qa-verify').some((x) => /shares 4 lines/.test(x)));
 });
 
 test('flow-apply is a thin entry point (REQ-018 S1, REQ-008 S1)', () => {
@@ -335,29 +346,41 @@ test('no agent frontmatter pins model or effort (REQ-002 S1)', () => {
 });
 
 // Task 2.2: real gates, no phase work on the main thread, no phase-skill loads (REQ-006 S1, REQ-007 S1, REQ-008 S1, design D-1).
-const GATES = [/proposal/i, /plan/i, /tracer/i, /verif/i];
+const GATES = [/proposal/i, /plan/i, /tracer/i, /verif/i, /QA verif/i];
+const QA_GATE_OPTIONS = 'Proceed to archive / Rework';
 
-/** Problems with the Human Gates section: four gates with options, a real wait, the unattended line, state.gates. */
+/** Problems with the Human Gates section: five gates with options, a real wait, the unattended line, state.gates. */
 export function gateProblems(text) {
   const s = sectionOf(text, 'Human Gates');
   if (!s) return ['no Human Gates section'];
   const rows = s.split('\n').filter((l) => l.trim().startsWith('|')).slice(2);
   const p = [];
-  if (rows.length !== 4) p.push(`gates table has ${rows.length} rows, not 4`);
+  if (rows.length !== GATES.length) p.push(`gates table has ${rows.length} rows, not ${GATES.length}`);
   for (const re of GATES) {
     const row = rows.find((l) => re.test(l.split('|')[1] ?? ''));
     if (!row) p.push(`no gate row for ${re}`);
     else if (!/\w[^|]*\/[^|]*\w\s*\|?\s*$/.test(row)) p.push(`gate ${re} lists no options`);
   }
+  const qaRow = rows.find((l) => /QA verif/i.test(l.split('|')[1] ?? ''));
+  if (qaRow && qaRow.split('|')[4]?.trim() !== QA_GATE_OPTIONS) p.push(`QA gate options are not ${QA_GATE_OPTIONS}`);
   if (!/AskUserQuestion/.test(s) || !/end (your|the) turn/i.test(s)) p.push('gate does not say to ask via AskUserQuestion or end the turn');
   if (!/wait[^\n]*answer|answer[^\n]*before/i.test(s) || !/later phase/i.test(s)) p.push('gate does not say to wait for the answer before launching a later phase');
   if (!/AUTO-APPROVED GATE: <gate>/.test(s) || !/unattended/i.test(s)) p.push('no AUTO-APPROVED GATE line under the unattended policy');
+  else if (!/unattended[^\n]*AUTO-APPROVED GATE: <gate>[^\n]*QA gate[^\n]*coordinating-qa/i.test(s)) p.push('the unattended gate rule does not point to coordinating-qa for the QA gate');
   if (!/state\.gates/.test(text)) p.push('gate results are not recorded in state.gates');
   return p;
 }
 
-test('Human Gates: four gates with options that stop and wait for the user (REQ-007 S1)', () => {
+test('Human Gates: five gates with options that stop and wait for the user (REQ-007 S1, REQ-028 S1)', () => {
   assert.deepEqual(gateProblems(read(USING)), []);
+});
+
+test('negative: a gates table with the QA row removed, a sixth row, or QA options Approve / Reject is flagged (REQ-028 S2, S3)', () => {
+  const t = read(USING);
+  const qaRow = /^\| QA verification approval \|.*$/m;
+  assert.deepEqual(gateProblems(t.replace(qaRow, '').replace(/\n\n\n/, '\n\n')), ['gates table has 4 rows, not 5', 'no gate row for /QA verif/i']);
+  assert.deepEqual(gateProblems(t.replace(qaRow, (row) => `${row}\n| Extra approval | Phase 8 | Anything | Yes / No |`)), ['gates table has 6 rows, not 5']);
+  assert.deepEqual(gateProblems(t.replace(qaRow, (row) => row.replace('Proceed to archive / Rework', 'Approve / Reject'))), ['QA gate options are not Proceed to archive / Rework']);
 });
 
 test('negative: a Human Gates section without the wait rule is flagged', () => {
@@ -365,6 +388,11 @@ test('negative: a Human Gates section without the wait rule is flagged', () => {
   const bad = t.replace("and wait for the user's answer before launching an agent of a later phase", 'and go on').replace(/AUTO-APPROVED GATE: <gate>/g, 'x');
   const p = gateProblems(bad);
   assert.ok(p.some((x) => /wait/.test(x)) && p.some((x) => /AUTO-APPROVED/.test(x)));
+});
+
+test('negative: an unattended gate rule without the coordinating-qa pointer for the QA gate is flagged (REQ-029 S1)', () => {
+  const bad = read(USING).replace(/ \(QA gate: see coordinating-qa\)/, '');
+  assert.deepEqual(gateProblems(bad), ['the unattended gate rule does not point to coordinating-qa for the QA gate']);
 });
 
 /** Problems with the regression-watch wiring of using-ai-flow: optional explore reads in launch item 4, the watch at the plan gate. */
@@ -386,6 +414,27 @@ test('using-ai-flow reads explore as optional for spec and plan and shows the wa
 test('negative: a Plan approval row without the regression watch is flagged (REQ-020 S3)', () => {
   const bad = read(USING).replace(/^\| Plan approval \|.*$/m, '| Plan approval | Phase 5 | Task count, batches, tracer bullet description | Approve / Revise / Reject |');
   assert.deepEqual(watchGateProblems(bad), ['Plan approval row does not present test plans and regression watch']);
+});
+
+/** Problems with qa-verify in the core: conditional in the phase sentence and the Dependency Graph, verify -> archive without qaVerify. */
+export function graphProblems(text) {
+  const phaseSentence = sectionOf(text, 'AI-Flow Development Workflow').split(/^###/m)[0];
+  const graph = sectionOf(text, 'Dependency Graph');
+  const p = [];
+  if (!/qa-verify[^\n]*qaVerify/.test(phaseSentence)) p.push('phase sentence does not name qa-verify as conditional');
+  if (!/verify -> \[?qa-verify\]? -> archive/.test(graph)) p.push('graph lacks qa-verify between verify and archive');
+  if (!/qa-verify[^\n]*\bonly when\b[^\n]*qaVerify/.test(graph)) p.push('qa-verify is not conditional on qaVerify');
+  if (!/without (it|`?qaVerify`?)[^.\n]*verify -> archive/.test(graph)) p.push('graph does not say verify -> archive without qaVerify');
+  return p;
+}
+
+test('Dependency Graph shows qa-verify between verify and archive, conditional on qaVerify, and verify -> archive without it (REQ-024 S1)', () => {
+  assert.deepEqual(graphProblems(read(USING)), []);
+});
+
+test('negative: a graph with an unconditional qa-verify is flagged (REQ-024 S2)', () => {
+  const bad = read(USING).replace(/ qa-verify runs only when[^\n]*/, '');
+  assert.deepEqual(graphProblems(bad), ['qa-verify is not conditional on qaVerify', 'graph does not say verify -> archive without qaVerify']);
 });
 
 /** Problems with the coordinator doing phase work (REQ-006 S1). */
@@ -571,7 +620,7 @@ describe('core budget and phase detail (REQ-012 A1)', () => {
   });
 
   test('each detail skill is at most 8,000 chars', () => {
-    for (const f of [APPLY_DETAIL, COMMANDS_DETAIL]) assert.deepEqual(coreBudgetProblems(read(f), DETAIL_CHAR_CAP), [], f);
+    for (const f of [APPLY_DETAIL, COMMANDS_DETAIL, QA_DETAIL]) assert.deepEqual(coreBudgetProblems(read(f), DETAIL_CHAR_CAP), [], f);
   });
 
   test('no phase detail in the core', () => {
@@ -605,4 +654,87 @@ describe('core budget and phase detail (REQ-012 A1)', () => {
     const bad = text.slice(0, at) + text.slice(at).split('\n').filter((l) => !l.includes('ai-flow:coordinating-apply')).join('\n');
     assert.ok(pointerProblems(bad).some((x) => /coordinating-apply/.test(x)));
   });
+});
+
+/** Problems with the core's trigger for ai-flow:coordinating-qa: qaVerify configured and verify passes, or post-deploy QA asked (R21). */
+export function qaPointerProblems(text) {
+  const trigger = sectionOf(text, 'Phase detail').split('\n').find((l) => l.includes('ai-flow:coordinating-qa'));
+  if (!trigger) return ['Phase detail does not name ai-flow:coordinating-qa'];
+  const p = [];
+  if (!/qaVerify/.test(trigger)) p.push('coordinating-qa trigger lacks qaVerify');
+  if (!/verify passes/.test(trigger)) p.push('coordinating-qa trigger lacks "verify passes"');
+  if (!/post-deploy QA/.test(trigger)) p.push('coordinating-qa trigger lacks post-deploy QA');
+  return p;
+}
+
+const QA_CORE_LEAK_MARKERS = ['awaiting-qa-deploy', 'QA BLOCKED', 'qa_verify.rounds', 'maxRounds', 'Deploy signal', 'ASSUMED ANSWER: qa-verify'];
+
+/** qa-verify procedure that must stay in coordinating-qa, not in the core (R21). */
+export function qaCoreLeakProblems(text) {
+  return QA_CORE_LEAK_MARKERS.filter((m) => text.includes(m)).map((m) => `core carries "${m}"`);
+}
+
+test('Phase detail loads ai-flow:coordinating-qa when qaVerify is configured and verify passes, or when the user asks for post-deploy QA', () => {
+  assert.deepEqual(qaPointerProblems(read(USING)), []);
+});
+
+test('negative: a core without the coordinating-qa trigger is flagged', () => {
+  const bad = read(USING).split('\n').filter((l) => !l.includes('ai-flow:coordinating-qa')).join('\n');
+  assert.deepEqual(qaPointerProblems(bad), ['Phase detail does not name ai-flow:coordinating-qa']);
+});
+
+test('no qa-verify procedure in the core: awaiting-qa-deploy, QA BLOCKED, qa_verify.rounds, maxRounds and the Deploy signal live in coordinating-qa', () => {
+  assert.deepEqual(qaCoreLeakProblems(read(USING)), []);
+});
+
+test('negative: a core carrying the QA unattended defaults is flagged', () => {
+  const bad = `${read(USING)}\nUnattended: FAIL with qa_verify.rounds < maxRounds prints \`ASSUMED ANSWER: qa-verify Rework\`; else \`QA BLOCKED: <change>\`. Without a Deploy signal, stop at awaiting-qa-deploy.\n`;
+  assert.deepEqual(qaCoreLeakProblems(bad), QA_CORE_LEAK_MARKERS.map((m) => `core carries "${m}"`));
+});
+
+// qa-verify coordinator detail lives in its own on-demand skill (R21); the core Routing table stays unchanged.
+test('coordinating-qa is a model-invocable coordinator detail skill with a SUBAGENT-STOP block (R21)', () => {
+  assert.equal(resolveQualifiedRef('coordinating-qa'), 'skill');
+  assert.deepEqual(detailSkillProblems(read(QA_DETAIL), 'coordinating-qa'), []);
+});
+
+/** Problems with the qa-verify row of the coordinating-qa Routing table. */
+export function qaRoutingProblems(text) {
+  const s = sectionOf(text, 'Routing');
+  if (!s) return ['no Routing section'];
+  const row = s.split('\n').find((l) => /^\|\s*qa-verify\b/i.test(l));
+  if (!row) return ['no routing row for qa-verify'];
+  return PINNED_MODEL_RE.test(row) ? ['row qa-verify pins a model'] : [];
+}
+
+test('coordinating-qa Routing has a qa-verify row and pins no model (REQ-025 S1)', () => {
+  assert.deepEqual(qaRoutingProblems(read(QA_DETAIL)), []);
+});
+
+test('negative: a coordinating-qa copy without the qa-verify row is flagged (REQ-025 S1)', () => {
+  const bad = read(QA_DETAIL).split('\n').filter((l) => !/^\|\s*qa-verify\b/i.test(l)).join('\n');
+  assert.deepEqual(qaRoutingProblems(bad), ['no routing row for qa-verify']);
+  assert.deepEqual(qaRoutingProblems(read(QA_DETAIL).replace(/^\| qa-verify \|/m, '| qa-verify | sonnet |')), ['row qa-verify pins a model']);
+});
+
+const QA_LAUNCH_READS = { spec: /\bspec\b/, plan: /\bplan\b/, 'verify-report': /verify-report/, 'apply evidence': /apply evidence/i, state: /\bstate\b/, 'Deploy signal': /Deploy signal/ };
+
+/** Problems with the qa-verify launch in coordinating-qa: the agent by subagent_type and the artifacts it reads. */
+export function qaLaunchReadsProblems(text) {
+  const s = sectionOf(text, 'Coordinating qa-verify');
+  const p = [];
+  for (const [name, re] of Object.entries(QA_LAUNCH_READS)) if (!re.test(s)) p.push(`qa-verify launch lacks ${name}`);
+  if (!/subagent_type[^\n]*ai-flow:qa-verifier/.test(s)) p.push('qa-verify launch does not use subagent_type ai-flow:qa-verifier');
+  return p;
+}
+
+test('coordinating-qa launch lists qa-verify reads: spec, plan, verify-report, apply evidence, state and the Deploy signal (REQ-025 S2)', () => {
+  assert.deepEqual(qaLaunchReadsProblems(read(QA_DETAIL)), []);
+});
+
+test('negative: a coordinating-qa launch without qa-verify reads is flagged (REQ-025 S3)', () => {
+  const text = read(QA_DETAIL);
+  const bad = text.split('\n').filter((l) => !/verify-report/.test(l)).join('\n');
+  assert.ok(qaLaunchReadsProblems(bad).includes('qa-verify launch lacks verify-report'));
+  assert.deepEqual(qaLaunchReadsProblems('## Coordinating qa-verify\n\nLaunch the agent.\n'), [...Object.keys(QA_LAUNCH_READS).map((n) => `qa-verify launch lacks ${n}`), 'qa-verify launch does not use subagent_type ai-flow:qa-verifier']);
 });

@@ -12,15 +12,15 @@ test('readOnlyAgents is exactly the six read-only phase agents', () => {
   assert.deepEqual([...cfg.readOnlyAgents].sort(), ['archivist', 'designer', 'explorer', 'planner', 'proposer', 'specifier']);
 });
 
-test('noWriteAgents is readOnlyAgents plus verifier', () => {
-  assert.deepEqual([...cfg.noWriteAgents].sort(), [...cfg.readOnlyAgents, 'verifier'].sort());
+test('noWriteAgents is readOnlyAgents plus verifier and qa-verifier', () => {
+  assert.deepEqual([...cfg.noWriteAgents].sort(), [...cfg.readOnlyAgents, 'verifier', 'qa-verifier'].sort());
 });
 
-test('phaseMap maps the 8 DAG phase agents; orchestrator, initializer and debugger map to null', () => {
-  // Plan said "9 phase agents": 11 agents minus initializer/debugger. orchestrator has no DAG phase (it is the
-  // main-thread role when launched as a subagent), so it maps to null too.
+test('phaseMap maps the 9 phase agents incl. qa-verifier; orchestrator, initializer and debugger map to null', () => {
+  // orchestrator has no DAG phase (it is the main-thread role when launched as a subagent), so it maps to null.
   const phased = Object.entries(cfg.phaseMap).filter(([, v]) => v !== null).map(([k]) => k).sort();
-  assert.deepEqual(phased, ['archivist', 'designer', 'explorer', 'implementer', 'planner', 'proposer', 'specifier', 'verifier']);
+  assert.deepEqual(phased, ['archivist', 'designer', 'explorer', 'implementer', 'planner', 'proposer', 'qa-verifier', 'specifier', 'verifier']);
+  assert.equal(cfg.phaseMap['qa-verifier'], 'qa-verify');
   assert.equal(cfg.phaseMap.orchestrator, null);
   assert.equal(cfg.phaseMap.initializer, null);
   assert.equal(cfg.phaseMap.debugger, null);
@@ -28,9 +28,17 @@ test('phaseMap maps the 8 DAG phase agents; orchestrator, initializer and debugg
   assert.equal(cfg.phaseMap.planner, 'plan');
 });
 
-test('gates are proposal, plan, tracer, verify; write tools are Write/Edit/NotebookEdit/MultiEdit', () => {
-  assert.deepEqual(cfg.gates, ['proposal', 'plan', 'tracer', 'verify']);
+test('gates are proposal, plan, tracer, verify, qa-verify; write tools are Write/Edit/NotebookEdit/MultiEdit', () => {
+  assert.deepEqual(cfg.gates, ['proposal', 'plan', 'tracer', 'verify', 'qa-verify']);
   assert.deepEqual([...cfg.writeTools].sort(), ['Edit', 'MultiEdit', 'NotebookEdit', 'Write']);
+});
+
+test('optionalPhases is [qa-verify] and each optional phase has an edge in and an edge out', () => {
+  assert.deepEqual(cfg.optionalPhases, ['qa-verify']);
+  for (const phase of cfg.optionalPhases) {
+    assert.ok(cfg.dagEdges.some(([, to]) => to === phase), `no edge into ${phase}`);
+    assert.ok(cfg.dagEdges.some(([from]) => from === phase), `no edge out of ${phase}`);
+  }
 });
 
 test('dagEdges reference only phases from phaseMap', () => {

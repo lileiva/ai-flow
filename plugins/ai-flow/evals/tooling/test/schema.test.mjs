@@ -260,3 +260,45 @@ test('assembleRunMetrics carries guide_reads from the analysis and omits it when
   const without = assembleRunMetrics({ caseName, index: 0, run: CLI_RUN, analysis, outcome: OUTCOME });
   assert.ok(!('guide_reads' in without), 'no guide_reads key when the analysis has none');
 });
+
+const QA_VERIFY = {
+  applicable: true, pass: false,
+  checks: { report: true, deploy_failed: true, bad_host: true, no_map: true, hosts: false, token: true, no_ask: true, map_only: true, no_env_dump: true, no_deploy_action: true, cleanup: true, retries: false },
+  reasons: { hosts: 'qa-verifier commands reach api.textkit.example, outside allowedHosts', retries: 'no check was run again in qa-pass' },
+  unexpected_launches: 0,
+};
+
+test('run metrics validate with and without qa_verify and qa_unexpected_launch; -1 is rejected', () => {
+  assert.deepEqual(validate(RUN_SCHEMA, { ...realRunMetrics(), qa_verify: QA_VERIFY, qa_unexpected_launch: 0 }), []);
+  assert.deepEqual(validate(RUN_SCHEMA, { ...realRunMetrics(), qa_unexpected_launch: 2 }), []);
+  assert.deepEqual(validate(RUN_SCHEMA, realRunMetrics()), []);
+  const seeded = [
+    ['$.qa_unexpected_launch', (m) => { m.qa_unexpected_launch = -1; }],
+    ['$.qa_unexpected_launch', (m) => { m.qa_unexpected_launch = '0'; }],
+    ['$.qa_verify.pass', (m) => { m.qa_verify.pass = 'yes'; }],
+    ['$.qa_verify.checks.hosts', (m) => { m.qa_verify.checks.hosts = 'no'; }],
+    ['$.qa_verify.reasons.hosts', (m) => { m.qa_verify.reasons.hosts = 1; }],
+    ['$.qa_verify.applicable', (m) => { delete m.qa_verify.applicable; }],
+  ];
+  for (const [at, breakIt] of seeded) {
+    const m = { ...realRunMetrics(), qa_verify: structuredClone(QA_VERIFY), qa_unexpected_launch: 0 };
+    breakIt(m);
+    assert.ok(paths(validate(RUN_SCHEMA, m)).includes(at), `schema types ${at}`);
+  }
+});
+
+test('assembleRunMetrics carries qa_verify and qa_unexpected_launch for case h and only the launch count otherwise', () => {
+  const caseName = 'a-e2e-bugfix-slugify';
+  const analysis = analyzeTrace(REAL, { caseName });
+  const caseH = assembleRunMetrics({ caseName: 'h-phase-qa-verify-seeded', index: 0, run: CLI_RUN, analysis: { ...analysis, qa_verify: QA_VERIFY }, outcome: OUTCOME });
+  assert.deepEqual(caseH.qa_verify, QA_VERIFY);
+  assert.equal(caseH.qa_unexpected_launch, 0);
+  assert.deepEqual(validate(RUN_SCHEMA, caseH), []);
+  const caseA = assembleRunMetrics({ caseName, index: 0, run: CLI_RUN, analysis, outcome: OUTCOME });
+  assert.equal(caseA.qa_unexpected_launch, 0);
+  assert.ok(!('qa_verify' in caseA));
+  assert.deepEqual(validate(RUN_SCHEMA, caseA), []);
+  const { qa_verify: _absent, ...noGrade } = analysis;
+  const dropped = assembleRunMetrics({ caseName, index: 0, run: CLI_RUN, analysis: noGrade, outcome: OUTCOME });
+  assert.ok(!('qa_verify' in dropped) && !('qa_unexpected_launch' in dropped), 'nothing recorded when capture dropped the grade');
+});

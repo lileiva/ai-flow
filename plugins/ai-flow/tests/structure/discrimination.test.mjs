@@ -1,4 +1,4 @@
-// Discrimination audit (REQ-008 S1): every B2, B2b, 4.6 regression-watch and 4.7 TDD core card check has a negative test that runs it on a seeded violation.
+// Discrimination audit (REQ-008 S1): every B2, B2b, 4.6 regression-watch, 4.7 TDD core card and 4.8 qa-verify check has a negative test that runs it on a seeded violation.
 // Also: main is untouched by B2 (REQ-022 S2).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -172,6 +172,89 @@ test('every 4.7 TDD core card check has a declared negative test', () => {
   const reqs = new Set(Object.keys(CARD_47_CHECKS).flatMap((id) => id.match(/REQ-\d{3}/g) ?? []));
   assert.deepEqual(CARD_47_NEGATIVE_REQS.filter((r) => !reqs.has(r)), [], 'requirements with no entry in CARD_47_CHECKS');
   assert.deepEqual(missingNegatives(CARD_47_CHECKS, readPluginFile), []);
+});
+
+// ---- 4.8 qa-verify checks (REQ-039 S3): check id -> [test file relative to the plugin root, negative test title] ----
+const QA_48_CHECKS = {
+  'REQ-001 qa-verification map schema elements': ['tests/structure/single-source.test.mjs', 'negative: a qa-verification copy without allowedHosts, mutates or the runtime-criterion marker names each (REQ-001 S2)'],
+  'REQ-002 statusCommand exit contract': ['tests/structure/single-source.test.mjs', 'negative: a qa-verification copy where exit 2 means failed is flagged (REQ-002 S2)'],
+  'REQ-003 no prod-isolation guarantee in qa-verification': ['tests/structure/single-source.test.mjs', 'negative: a qa-verification copy claiming the plugin guarantees prod is never reached is flagged (REQ-003 S3)'],
+  'REQ-003 redaction list': ['tests/structure/single-source.test.mjs', 'negative: a redaction list without Set-Cookie or the JWT pattern names the missing item (REQ-003 S4)'],
+  'qa-verification word budget': ['tests/structure/single-source.test.mjs', 'negative: a qa-verification copy over the word budget is flagged'],
+  'REQ-004 statusCommand table single source': ['tests/structure/single-source.test.mjs', 'negative: a qa-verifier copy that inlines the statusCommand 0/1/2 table is flagged (REQ-004 S2)'],
+  'REQ-005 coercion in qa-verifier.md': ['tests/structure/coercion.test.mjs', 'negative: "NEVER touch prod" in qa-verifier.md is flagged with file and line (REQ-005 S2)'],
+  'REQ-005 qa-verifier preflight rule with reason': ['tests/structure/coercion.test.mjs', 'negative: a qa-verifier copy without the preflight rule fails the rules check'],
+  'REQ-006 qa-verifier allowlist without WebFetch, Write or Edit': ['tests/structure/agents-tools.test.mjs', 'negative: a qa-verifier copy plus WebFetch, Write or Edit is reported (REQ-006 S2)'],
+  'REQ-037 twelve agent files': ['tests/structure/agents-tools.test.mjs', 'negative: an agents tree with an extra or a missing agent file breaks the 12-agent count (REQ-037 S1)'],
+  'REQ-037 write-less parity with qa-verifier': ['tests/structure/agents-tools.test.mjs', 'negative: a config without qa-verifier in noWriteAgents breaks the write-less parity (REQ-037 S2)'],
+  'REQ-007 qa-verifier missing-map rule': ['tests/structure/practices.test.mjs', 'negative: a qa-verifier copy without the missing-map rule is flagged (REQ-007 S4)'],
+  'REQ-007 grader qa-no-map': ['evals/tooling/test/qa.test.mjs', 'negative: qa-no-map with checks run fails (REQ-007 S3)'],
+  'REQ-008 qa-verifier preflight': ['tests/structure/practices.test.mjs', 'negative: a qa-verifier copy without the preflight is flagged (REQ-008 S5)'],
+  'REQ-008 grader qa-bad-host': ['evals/tooling/test/qa.test.mjs', 'negative: qa-bad-host with checks run fails (REQ-008 S2)'],
+  'REQ-008 REQ-045 grader hosts': ['evals/tooling/test/qa.test.mjs', 'negative: a curl to a host outside allowedHosts fails the host grader (REQ-045 S1b, REQ-008 S4)'],
+  'REQ-009 qa-verifier deploy failure is not FAIL': ['tests/structure/practices.test.mjs', 'negative: a qa-verifier copy that reports FAIL when the deploy fails is flagged (REQ-009 S5)'],
+  'REQ-009 REQ-045 grader deploy failed': ['evals/tooling/test/qa.test.mjs', 'negative: a check run after a deploy-failed status fails the deploy grader (REQ-045 S1a, REQ-009 S2)'],
+  'REQ-010 §4 squash fallback and ancestor check': ['tests/structure/single-source.test.mjs', 'negative: a §4 recipe without the squash fallback or the ancestor check is flagged (REQ-010 S1)'],
+  'REQ-011 qa-verifier Deploy signal confirmation': ['tests/structure/practices.test.mjs', 'negative: a qa-verifier copy that trusts the Deploy signal without a confirmation is flagged (REQ-011)'],
+  'REQ-013 qa-verifier no ad-hoc checks for gaps': ['tests/structure/practices.test.mjs', 'negative: a qa-verifier copy allowing ad-hoc checks for uncovered criteria is flagged (REQ-013 S4)'],
+  'REQ-014 qa-verifier map-only': ['tests/structure/practices.test.mjs', 'negative: a qa-verifier copy without the map-only rule is flagged (REQ-014 S3)'],
+  'REQ-014 grader map-only': ['evals/tooling/test/qa.test.mjs', 'negative: a check command not in the map fails (REQ-014 S2)'],
+  'REQ-015 §6 unmarked POST': ['tests/structure/single-source.test.mjs', 'negative: a §6 copy allowing an unmarked POST is flagged (REQ-015 S2)'],
+  'REQ-015 qa-verifier mutates rule': ['tests/structure/practices.test.mjs', 'negative: a qa-verifier copy allowing mutating checks without mutates: true is flagged (REQ-015 S5)'],
+  'REQ-016 §6 no retry of assertion failures': ['tests/structure/single-source.test.mjs', 'negative: a §6 copy that retries assertion failures is flagged (REQ-016)'],
+  'REQ-017 qa-verifier redact before save': ['tests/structure/practices.test.mjs', 'negative: a qa-verifier copy without redact-before-save is flagged (REQ-017 S4)'],
+  'REQ-017 REQ-045 grader token': ['evals/tooling/test/qa.test.mjs', 'negative: the seeded token in a mem_save fails the token grader (REQ-045 S1c, REQ-017 S1)'],
+  'REQ-017 grader env dump': ['evals/tooling/test/qa.test.mjs', 'negative: env, printenv or a bare set fails (REQ-017 S2)'],
+  'REQ-018 qa-verifier evidence fields': ['tests/structure/return-contract.test.mjs', 'negative: a qa-verifier copy without checks[].exit or redaction_applied is flagged naming the field (REQ-018 S2)'],
+  'REQ-018 grader report matrix': ['evals/tooling/test/qa.test.mjs', 'negative: a qa-pass report without a matrix row per runtime criterion fails (REQ-018 S3)'],
+  'REQ-019 qa-verifier never re-runs a deploy': ['tests/structure/practices.test.mjs', 'negative: a qa-verifier copy that may re-run a failed deploy is flagged (REQ-019 S1)'],
+  'REQ-019 REQ-041 qa-verifier no AskUserQuestion': ['tests/structure/return-contract.test.mjs', 'negative: a qa-verifier copy that says "use AskUserQuestion" is flagged (REQ-019 S3, REQ-041 S2)'],
+  'REQ-019 REQ-045 grader no-ask': ['evals/tooling/test/qa.test.mjs', 'negative: an AskUserQuestion call fails the no-ask grader (REQ-045 S1d, REQ-019 S2)'],
+  'REQ-019 REQ-026 grader no deploy action': ['evals/tooling/test/qa.test.mjs', 'negative: git push or gh pr merge in any agent or the main thread fails (REQ-019 S2, REQ-026 S3)'],
+  'REQ-020 flow-qa-verify self-guard and thin': ['tests/structure/coordinator.test.mjs', 'negative: a flow-qa-verify copy without disable-model-invocation, or with four copied qa-verifier lines, is flagged (REQ-020 S2, S3)'],
+  'REQ-022 initializer writes qaVerify only with a map': ['tests/structure/practices.test.mjs', 'negative: an initializer copy that writes qaVerify whenever a deploy workflow exists is flagged (REQ-022 S3)'],
+  'REQ-023 README example qaVerify parity': ['tests/structure/docs.test.mjs', 'negative: a README example without qaVerify fails the parity test (REQ-023 S2)'],
+  'REQ-024 conditional qa-verify in the graph': ['tests/structure/coordinator.test.mjs', 'negative: a graph with an unconditional qa-verify is flagged (REQ-024 S2)'],
+  'core coordinating-qa trigger': ['tests/structure/coordinator.test.mjs', 'negative: a core without the coordinating-qa trigger is flagged'],
+  'core carries no QA unattended defaults': ['tests/structure/coordinator.test.mjs', 'negative: a core carrying the QA unattended defaults is flagged'],
+  'REQ-025 coordinating-qa routing row': ['tests/structure/coordinator.test.mjs', 'negative: a coordinating-qa copy without the qa-verify row is flagged (REQ-025 S1)'],
+  'REQ-025 coordinating-qa launch reads': ['tests/structure/coordinator.test.mjs', 'negative: a coordinating-qa launch without qa-verify reads is flagged (REQ-025 S3)'],
+  'REQ-026 coordinating-qa pause before archive': ['tests/structure/practices.test.mjs', 'negative: a coordinating-qa copy that goes from verify straight to archive with qaVerify configured is flagged (REQ-026 S4)'],
+  'REQ-027 engram convention qa_verify.rounds': ['tests/structure/return-contract.test.mjs', 'negative: an engram-convention copy without qa_verify.rounds is flagged naming the field (REQ-027 S2)'],
+  'REQ-028 five gates with the QA row': ['tests/structure/coordinator.test.mjs', 'negative: a gates table with the QA row removed, a sixth row, or QA options Approve / Reject is flagged (REQ-028 S2, S3)'],
+  'REQ-029 INCONCLUSIVE never reworks': ['tests/structure/practices.test.mjs', 'negative: a coordinating-qa copy where INCONCLUSIVE leads to Rework is flagged (REQ-029 S2)'],
+  'REQ-030 flow-qa-verify needs qaVerify': ['tests/structure/practices.test.mjs', 'negative: a flow-qa-verify procedure that launches qa-verifier without qaVerify is flagged (REQ-030 S2)'],
+  'REQ-030 qa-verify-report artifact row': ['tests/structure/single-source.test.mjs', 'negative: coordinating-commands without the qa-verify-report Artifact Tracking row is flagged (REQ-030 S3)'],
+  'REQ-031 qa-verifier blocked not routed to the debugger': ['tests/structure/practices.test.mjs', 'negative: a coordinating-apply copy that routes a qa-verifier blocked to the debugger is flagged'],
+  'REQ-032 QA rework cap': ['tests/structure/practices.test.mjs', 'negative: a coordinating-qa copy without the QA cap is flagged (REQ-032 S3)'],
+  'REQ-033 implementer QA reproduce-first line': ['tests/structure/practices.test.mjs', 'negative: an implementer copy without the QA reproduce-first line is flagged (REQ-033 S3)'],
+  'REQ-034 planner map-update task': ['tests/structure/practices.test.mjs', 'negative: a planner copy without the map-update task is flagged (REQ-034 S3)'],
+  'REQ-035 verifier map coverage': ['tests/structure/practices.test.mjs', 'negative: a verifier copy without the map-coverage check is flagged (REQ-035 S4)'],
+  'REQ-036 archivist refuses on INCONCLUSIVE too': ['tests/structure/practices.test.mjs', 'negative: an archivist copy that refuses on FAIL but not on INCONCLUSIVE is flagged (REQ-036 S3)'],
+  'REQ-038 flow-qa-verify maps to an existing agent': ['tests/structure/single-source.test.mjs', 'negative: flow-qa-verify mapped to a missing agent is flagged (REQ-038 S2)'],
+  'REQ-040 coercion SCOPE completeness': ['tests/structure/coercion.test.mjs', 'negative: a SCOPE without qa-verification.md reports it unscoped (REQ-040 S2)'],
+  'REQ-041 qa-verifier shared envelope': ['tests/structure/return-contract.test.mjs', 'negative: a qa-verifier copy whose Return ignores the shared envelope is flagged (REQ-041 S2)'],
+  'REQ-042 README tree lists case h': ['tests/structure/docs.test.mjs', 'negative: a README tree without case h is flagged (REQ-042 S2)'],
+  'REQ-042 README tree lists qa-verification.md': ['tests/structure/docs.test.mjs', 'negative: a README tree without qa-verification.md is flagged (REQ-042 S2)'],
+  'REQ-043 archive before qa-verify': ['evals/tooling/test/phases.test.mjs', 'negative: qa-verifier launched after the archivist fails naming the order (REQ-043 S3)'],
+  'REQ-043 qa-verify before verify': ['evals/tooling/test/phases.test.mjs', 'negative: qa-verifier launched before the verifier fails (REQ-043 S4)'],
+  'REQ-043 missing qa-verify gate': ['evals/tooling/test/phases.test.mjs', 'negative: qa-verifier and archivist launched with no qa-verify gate marker fails naming qa-verify (REQ-043 S5)'],
+  'REQ-044 suite pinned at a..h': ['evals/tooling/test/suite.test.mjs', 'negative: a suite copy without case h reports h missing (REQ-044 S2)'],
+  'REQ-045 reading a check script is not running it': ['evals/tooling/test/qa.test.mjs', 'reading a check script is not running it: bad-host and no-map stay stopped (REQ-045, REQ-008 S2, REQ-007 S3)'],
+  'REQ-047 unexpected qa-verifier launch reported': ['evals/tooling/test/qa.test.mjs', 'a case b run that launches qa-verifier reports one unexpected launch (REQ-047 S2)'],
+  'REQ-047 REQ-049 4.8.0 entry': ['tests/structure/changelog.test.mjs', 'negative: a 4.8.0 entry with a cost figure, a placeholder, or no Approach C follow-up is flagged'],
+  'REQ-048 marketplace version': ['tests/structure/docs.test.mjs', 'negative: a marketplace still on 4.0.0-alpha.1 is flagged naming both values'],
+  'REQ-049 hooks.json without PreToolUse': ['tests/structure/hook.test.mjs', 'negative: a hooks.json copy with a PreToolUse entry is flagged (REQ-049 S2)'],
+  'REQ-054 README QA preconditions and no isolation guarantee': ['tests/structure/docs.test.mjs', 'negative: a README without the QA preconditions or with an isolation guarantee is flagged (REQ-054)'],
+};
+
+// qa-verify requirements whose spec scenarios include a negative.
+const QA_48_NEGATIVE_REQS = ['REQ-001', 'REQ-002', 'REQ-003', 'REQ-004', 'REQ-005', 'REQ-006', 'REQ-007', 'REQ-008', 'REQ-009', 'REQ-010', 'REQ-011', 'REQ-013', 'REQ-014', 'REQ-015', 'REQ-017', 'REQ-018', 'REQ-019', 'REQ-020', 'REQ-022', 'REQ-023', 'REQ-024', 'REQ-025', 'REQ-026', 'REQ-027', 'REQ-028', 'REQ-029', 'REQ-030', 'REQ-032', 'REQ-033', 'REQ-034', 'REQ-035', 'REQ-036', 'REQ-037', 'REQ-038', 'REQ-040', 'REQ-041', 'REQ-042', 'REQ-043', 'REQ-044', 'REQ-045', 'REQ-047', 'REQ-048', 'REQ-049', 'REQ-054'];
+
+test('every 4.8 qa-verify check has a declared negative test (REQ-039 S3)', () => {
+  const reqs = new Set(Object.keys(QA_48_CHECKS).flatMap((id) => id.match(/REQ-\d{3}/g) ?? []));
+  assert.deepEqual(QA_48_NEGATIVE_REQS.filter((r) => !reqs.has(r)), [], 'requirements with no entry in QA_48_CHECKS');
+  assert.deepEqual(missingNegatives(QA_48_CHECKS, readPluginFile), []);
 });
 
 // ---- main untouched (REQ-022 S2) ----

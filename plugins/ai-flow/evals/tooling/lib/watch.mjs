@@ -51,7 +51,7 @@ function braceSpans(text) {
 }
 
 /** The last JSON object in a hand-back or a save: a json fence first, else a bare object. null when none parses. */
-function lastJsonObject(text) {
+export function lastJsonObject(text) {
   const fences = [...String(text ?? '').matchAll(/```(?:json)?[ \t]*\n([\s\S]*?)```/g)].map((m) => m[1]);
   for (const candidate of [...fences.reverse(), ...braceSpans(String(text ?? '')).reverse()]) {
     try {

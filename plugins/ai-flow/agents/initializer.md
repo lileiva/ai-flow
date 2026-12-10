@@ -48,13 +48,16 @@ After detecting the stack and persistence, create `.ai-flow.json` at the project
 ```json
 {
   "testRunner": "npm test",
-  "relatedTestsCommand": "npx vitest related --run {files}"
+  "relatedTestsCommand": "npx vitest related --run {files}",
+  "qaVerify": {"map": "qa/verification-map.yaml", "maxRounds": 2}
 }
 ```
 
 Omit `testRunner` when no test runner is detected (write `{}`). If `.ai-flow.json` already exists, add only the missing keys, keep existing values, and report what you added in the return contract.
 
 Write `relatedTestsCommand` only when the detected runner has a related-tests mode that takes a plain file list: vitest (`npx vitest related --run {files}`) or jest (`npx jest --findRelatedTests {files}`). `{files}` stands for the space-separated changed paths, and the planner uses the command for tier 1 of the regression watch. Omit `relatedTestsCommand` for any other runner, because a command that cannot take that list would select the wrong tests.
+
+Detect deploy workflows (`.github/workflows/deploy*.yml`, or the deploy jobs of the CI provider you found) and name them in the summary. Write `qaVerify` only when a verification map file exists (`**/verification-map.{yaml,yml,json}`): qaVerify.map is its repo path and qaVerify.maxRounds is 2. A deploy workflow alone is not enough, because the qa-verify phase runs only the checks a map defines. Do not generate or create a map; the project owns it and ships it with the change that needs it. Keep an existing `qaVerify` value as it is. The key is described in §1 of `${CLAUDE_PLUGIN_ROOT}/skills/_shared/qa-verification.md`.
 
 ## Engram Convention
 
