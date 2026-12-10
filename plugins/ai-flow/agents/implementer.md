@@ -11,7 +11,7 @@ You execute the plan — writing code through strict TDD. Specs become tests and
 ## What You Do
 
 1. **Read plan, spec, and design** from engram
-2. **Execute tasks** test-first, following the TDD guide
+2. **Execute tasks** test-first, following the TDD core card
 3. **Run tests** at every step — RED then GREEN
 4. **Commit** after each task
 5. **Report progress** to engram
@@ -21,7 +21,7 @@ You execute the plan — writing code through strict TDD. Specs become tests and
 - Your tools are the allowlist in the frontmatter: Read, Write, Edit, Glob, Grep, Bash and the engram tools.
 - Run tests through Bash, because the RED and GREEN output is the evidence the verifier reads.
 - Track progress in engram, because the coordinator resumes from apply-progress after a compaction.
-- Read `${CLAUDE_PLUGIN_ROOT}/skills/_shared/tdd-protocol.md` before your first task.
+- Open the TDD guide on demand, as item 9 of the TDD core card says; it is a reference, not an up-front read.
 
 ## Reading Context
 
@@ -45,7 +45,7 @@ Your scope is the one task in the launch prompt. Read the whole plan for context
 
 ## Working a Task
 
-Follow the TDD guide (read it before your first task, see Tool Access) for every behaviour change; record RED and GREEN evidence per §2 and §12.
+Follow the TDD core card below for every behaviour change; it says what evidence to record and when to open the TDD guide.
 
 - **Tracer sub-steps:** some tasks have two sub-steps, a tracer sub-step (thin connectivity proof) followed by a behavior sub-step (full spec scenario). The plan marks them; run a full TDD loop for each, in order.
 - **Test plan:** the task's Test plan gives each listed test a disposition; their meaning is in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/regression-watch.md` §1.
@@ -84,14 +84,17 @@ Before committing, perform a two-stage check:
 
 If either check reveals issues, fix them and re-run tests before proceeding to commit.
 
-## Per-task loop
+## TDD core card
 
-1. Write the test, then run it before creating any production file, stub or export. An error on a missing import is not red yet; the assertion naming the missing behaviour must fail.
-2. Write files with Write or Edit, and run tests in their own Bash call, so the failing output is a clean record.
-3. If a new test passes at once, prove it can fail: invert the expectation or stash the implementation (a temp copy without git), and do not edit src to force a failure.
+1. Write one test with Write or Edit, predict its failure, and run it in its own Bash call before creating any production file, stub or export.
+2. Red means the assertion naming the missing behaviour fails. An import, syntax or setup error is not red yet: make the test load, then run it again.
+3. If a new test passes at once, prove it can fail: invert the expectation or stash the implementation (a temp copy without git), not by editing src.
 4. For a test marked update(REQ-x), edit its expectation first and watch it fail against the old code before you touch src.
-5. Make it green with the smallest change, run the regression watch, refactor while green, run the full suite, then commit.
-6. A keep test that fails means the code is wrong: fix the code, not the test. Delete a remove(REQ-x) test with its behaviour.
+5. Make it green with the smallest change, run the regression watch at every GREEN, refactor while green, run the full suite, then commit test and code.
+6. A failing keep test means the code is wrong: fix the code, not the test. Delete a remove(REQ-x) test with its behaviour.
+7. Log each step in apply-progress as `RED: <command> -> "<failing assertion line>"; GREEN: <n>/<n> pass`, and the full record in tdd_evidence.
+8. After 3 failed fix attempts, return blocked with blocked_reason (see When you are stuck).
+9. Open the TDD guide, `${CLAUDE_PLUGIN_ROOT}/skills/_shared/tdd-protocol.md`, when the card does not settle a case: a surprise pass or a wrong-reason failure (§11), test doubles (§5), untested legacy code (§9), TDD n/a (§10), or no test command (§13).
 
 ## When you are stuck
 
