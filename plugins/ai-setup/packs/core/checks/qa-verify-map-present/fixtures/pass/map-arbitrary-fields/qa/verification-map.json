@@ -1,0 +1,4 @@
+{
+  "anything": "goes",
+  "nested": [1, "two", {"three": true}]
+}

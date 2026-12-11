@@ -15,6 +15,7 @@ type Func func(fs.FS, model.Options) model.Result
 
 var checks = map[string]Func{
 	"core/agent-instructions-present":             core.AgentInstructionsPresent,
+	"core/qa-verify-map-present":                  core.QAVerifyMapPresent,
 	"github-actions/ci-on-pull-request":           githubactions.CIOnPullRequest,
 	"github-actions/codeowners-present":           githubactions.CodeownersPresent,
 	"github-actions/post-deploy-smoke":            githubactions.PostDeploySmoke,
