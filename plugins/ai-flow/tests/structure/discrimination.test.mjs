@@ -347,9 +347,13 @@ const TRUST_410_CHECKS = {
   '2.5 REQ-064 next-gate approval': ['tests/structure/verification-trust.test.mjs', 'negative: a coordinating-apply copy without next-gate approval of flaky entries is flagged (REQ-064 S4)'],
   '2.6 REQ-065 rerun rule': ['tests/structure/verification-trust.test.mjs', 'negative: a verifier copy without the pass-after-rerun rule is flagged (REQ-065 S2)'],
   '3.1 REQ-066 Retro key': ['tests/structure/practices.test.mjs', 'negative: a Retro item without key: is flagged (REQ-066 S2)'],
+  '3.2 REQ-067 ledger fields and statuses': ['tests/structure/verification-trust.test.mjs', 'negative: an archivist copy missing a status or a ledger field is flagged naming it (REQ-067 S3)'],
+  '3.2 REQ-068 threshold and recommended option': ['tests/structure/verification-trust.test.mjs', 'negative: an archivist copy without the threshold or recommending approval is flagged (REQ-068 S4)'],
+  '3.2 REQ-069 unseen prune': ['tests/structure/verification-trust.test.mjs', 'negative: an archivist copy without the unseen-changes prune rule is flagged (REQ-069 S2)'],
+  '3.2 REQ-070 bootstrap': ['tests/structure/verification-trust.test.mjs', 'negative: an archivist copy without the one-time bootstrap is flagged (REQ-070 S1)'],
 };
 
-const TRUST_410_NEGATIVE_REQS = ['REQ-055', 'REQ-056', 'REQ-057', 'REQ-058', 'REQ-059', 'REQ-060', 'REQ-061', 'REQ-062', 'REQ-063', 'REQ-064', 'REQ-065', 'REQ-066', 'REQ-077'];
+const TRUST_410_NEGATIVE_REQS = ['REQ-055', 'REQ-056', 'REQ-057', 'REQ-058', 'REQ-059', 'REQ-060', 'REQ-061', 'REQ-062', 'REQ-063', 'REQ-064', 'REQ-065', 'REQ-066', 'REQ-067', 'REQ-068', 'REQ-069', 'REQ-070', 'REQ-077'];
 
 test('every 4.10 trustworthy-verification check has a declared negative test (REQ-078 S1)', () => {
   const reqs = new Set(Object.keys(TRUST_410_CHECKS).flatMap((id) => id.match(/REQ-\d{3}/g) ?? []));
