@@ -546,3 +546,36 @@ test('negative: the attempt cap stated in two sentences, or an implementer copy 
   assert.notEqual(numbered[implementerFile], files[implementerFile]);
   assert.deepEqual(attemptCapSources(numbered), [`${implementerFile} states a number beside the attempt cap`]);
 });
+
+const debuggerText = read('agents/debugger.md');
+const DEBUGGER_FLAKY_POLICY = [
+  ['test order', /test order|order dependence/i],
+  ['shared state', /shared state/i],
+  ['time', /\btime\b|\bclock\b/i],
+  ['concurrency', /concurren/i],
+  ['network', /network/i],
+  ['raising the reproduction rate', /rais[^.]*reproduction rate/i],
+  ['root cause before any quarantine', /root cause[^.]*before any quarantine/i],
+  ['sleep is not a fix', /sleep[^.]*not a fix/i],
+  ['retry or rerun until it passes is not a fix', /(retry|rerun)[^.]*until it passes[^.]*not a fix/i],
+  ['flaky proposals in the debug artifact', /`flaky` proposals[^.]*debug artifact/i],
+];
+const flakyProcessParagraphs = (debuggerMd) =>
+  withoutFences(sectionText(debuggerMd, 'Process')).split(/\n\s*\n/).filter((paragraph) => /flaky/i.test(paragraph)).join('\n\n');
+
+/** The debugger's Process roots a flaky test out before any quarantine and never fixes it by waiting or rerunning. */
+function debuggerFlakyProblems(debuggerMd) {
+  const policy = flakyProcessParagraphs(debuggerMd);
+  return DEBUGGER_FLAKY_POLICY.filter(([, re]) => !re.test(policy)).map(([item]) => `debugger flaky policy lacks ${item}`);
+}
+
+test('the debugger root-causes a flaky test (order, shared state, time, concurrency, network, repro rate) before any quarantine and rejects sleep and retry (REQ-063 S1, S2)', () => {
+  assert.deepEqual(debuggerFlakyProblems(debuggerText), []);
+});
+
+test('negative: a debugger copy without the flaky root-cause list is flagged (REQ-063 S4)', () => {
+  const policy = flakyProcessParagraphs(debuggerText);
+  const copy = debuggerText.replace(policy, '');
+  assert.notEqual(copy, debuggerText);
+  assert.deepEqual(debuggerFlakyProblems(copy), DEBUGGER_FLAKY_POLICY.map(([item]) => `debugger flaky policy lacks ${item}`));
+});
