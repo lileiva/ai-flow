@@ -176,6 +176,19 @@ func TestWalkLexicographicSkipsHeavyDirs(t *testing.T) {
 	}
 }
 
+func TestWalkSkipsNestedRepositories(t *testing.T) {
+	root := repoWith(t,
+		".git/HEAD", "src/a.ts",
+		".claude/worktrees/feature/.git", ".claude/worktrees/feature/src/a.ts",
+		"third_party/lib/.git/HEAD", "third_party/lib/b.ts",
+	)
+	got := walkPaths(t, repofs.Open(root))
+	want := []string{"src/a.ts"}
+	if !slices.Equal(got, want) {
+		t.Errorf("Walk = %q, want %q", got, want)
+	}
+}
+
 func TestWalkExtraExcludes(t *testing.T) {
 	fsys := repofs.Open(repoWith(t, "src/a.ts", "src/a.gen.ts", "generated/x.ts", "libs/legacy/y.ts", "libs/core/z.ts"))
 	got := walkPaths(t, fsys, "generated", "src/*.gen.ts", "libs/legacy")
