@@ -22,6 +22,8 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer, env []string)
 	switch args[0] {
 	case "audit":
 		return runAudit(args[1:], stdout, stderr, env)
+	case "report":
+		return runReport(args[1:], stdout, stderr)
 	case "builtin":
 		return runBuiltin(args[1:], stdout, stderr, env)
 	case "yaml2json":
