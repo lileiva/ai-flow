@@ -5,7 +5,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"slices"
 	"strings"
 	"text/tabwriter"
@@ -105,17 +104,6 @@ func parseList(args []string, stderr io.Writer) (listOptions, bool) {
 		return opts, false
 	}
 	return opts, true
-}
-
-func checkRepoDir(repo string) error {
-	info, err := os.Stat(repo)
-	if err != nil {
-		return err
-	}
-	if !info.IsDir() {
-		return fmt.Errorf("%s: not a directory", repo)
-	}
-	return nil
 }
 
 func list(repo string, all []packs.Pack, cfg config.Config) listing {
