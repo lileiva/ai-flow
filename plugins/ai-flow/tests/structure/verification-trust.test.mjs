@@ -35,6 +35,12 @@ test('verifier Test Diff Check holds one marker fence (REQ-056 S1)', () => {
   assert.deepEqual(markerFence(verifier).problems, []);
 });
 
+test('negative: a verifier copy without the marker fence is flagged (REQ-056 S5)', () => {
+  const copy = verifier.replace(/^```bash\n[\s\S]*?^```\n/m, '');
+  assert.notEqual(copy, verifier);
+  assert.deepEqual(markerFence(copy).problems, ['no marker fence in Test Diff Check']);
+});
+
 const POSITIVE_MARKER_LINES = [
   "+  it.skip('parses dates', () => {",
   '+    @pytest.mark.skipif(sys.platform == "win32", reason="posix only")',
