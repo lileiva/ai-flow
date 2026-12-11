@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "core/qa-verify-map-present",
+  "title": "QA verification map for ai-flow",
+  "description": "Skips when the repository has no .ai-flow.json. Otherwise passes when .ai-flow.json names, in qaVerify.map, a verification map inside the repository that parses as YAML or JSON. The map's schema belongs to ai-flow and is not validated here.",
+  "layer": "post-deploy-verify",
+  "weight": 1,
+  "run": ["ai-setup", "builtin", "core/qa-verify-map-present"],
+  "requires": []
+}

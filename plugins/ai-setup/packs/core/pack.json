@@ -4,6 +4,6 @@
   "version": "0.1.0",
   "description": "Checks every repository gets, whatever its stack: instructions for coding agents and the QA verification map.",
   "detect": { "always": true },
-  "checks": ["agent-instructions-present"],
+  "checks": ["agent-instructions-present", "qa-verify-map-present"],
   "recipes": []
 }
