@@ -1,0 +1,80 @@
+name: ai-setup
+description: Audits the repository offline, writes the report to the job summary and fails when the score drops below the committed baseline.
+inputs:
+  working-directory:
+    description: Repository to audit, relative to the workspace.
+    default: .
+  baseline:
+    description: Baseline file, relative to the workspace. Empty uses the repository's .ai-setup.json baseline, else <working-directory>/.ai-setup/baseline.json.
+    default: ''
+  ratchet:
+    description: Set to 'true' to fail the job when the score drops below the baseline or misses the configured threshold.
+    default: 'true'
+outputs:
+  total:
+    description: Offline total score from 0 to 10 with two decimals, or null when no layer is covered.
+    value: ${{ steps.audit.outputs.total }}
+  coverage:
+    description: Layers the offline score covers, as covered/of (for example 8/8).
+    value: ${{ steps.audit.outputs.coverage }}
+  regression:
+    description: true when the ratchet found a regression or a threshold miss, false when it passed, empty when it did not run or could not compare.
+    value: ${{ steps.ratchet.outputs.regression }}
+# The binary is fetched by scripts/ai-setup, the launcher the skills use, so it
+# is verified against this ref's release/checksums.json before it ever runs.
+runs:
+  using: composite
+  steps:
+    - id: version
+      shell: bash
+      run: |
+        version=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' "$GITHUB_ACTION_PATH/release/checksums.json")
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.tool_cache }}/ai-setup
+        key: ai-setup-${{ steps.version.outputs.version }}-${{ runner.os }}-${{ runner.arch }}
+    - id: audit
+      shell: bash
+      env:
+        AI_SETUP_CACHE_DIR: ${{ runner.tool_cache }}/ai-setup
+        WD: ${{ inputs.working-directory }}
+      run: |
+        report=$RUNNER_TEMP/ai-setup.json
+        sh "$GITHUB_ACTION_PATH/scripts/ai-setup" audit "$WD" --offline --json "$report" --md "$RUNNER_TEMP/ai-setup.md"
+        total=$(sh "$GITHUB_ACTION_PATH/scripts/ai-setup" query .score.offline.total "$report")
+        covered=$(sh "$GITHUB_ACTION_PATH/scripts/ai-setup" query .score.offline.coverage.covered "$report")
+        of=$(sh "$GITHUB_ACTION_PATH/scripts/ai-setup" query .score.offline.coverage.of "$report")
+        {
+          echo "total=$total"
+          echo "coverage=$covered/$of"
+        } >> "$GITHUB_OUTPUT"
+    - if: always()
+      shell: bash
+      run: |
+        if [ -f "$RUNNER_TEMP/ai-setup.md" ]; then
+          cat "$RUNNER_TEMP/ai-setup.md" >> "$GITHUB_STEP_SUMMARY"
+        fi
+    - id: ratchet
+      if: inputs.ratchet == 'true'
+      shell: bash
+      env:
+        AI_SETUP_CACHE_DIR: ${{ runner.tool_cache }}/ai-setup
+        WD: ${{ inputs.working-directory }}
+        BASELINE: ${{ inputs.baseline }}
+      run: |
+        baseline=()
+        if [ -n "$BASELINE" ]; then
+          baseline=(--baseline "$BASELINE")
+        fi
+        status=0
+        sh "$GITHUB_ACTION_PATH/scripts/ai-setup" ratchet "$WD" --report "$RUNNER_TEMP/ai-setup.json" "${baseline[@]}" > "$RUNNER_TEMP/ai-setup-ratchet.md" || status=$?
+        {
+          echo
+          cat "$RUNNER_TEMP/ai-setup-ratchet.md"
+        } >> "$GITHUB_STEP_SUMMARY"
+        case $status in
+          0) echo "regression=false" >> "$GITHUB_OUTPUT" ;;
+          1) echo "regression=true" >> "$GITHUB_OUTPUT" ;;
+        esac
+        exit "$status"
