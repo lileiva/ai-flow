@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "core/agent-instructions-present",
+  "title": "Agent instructions at the repository root",
+  "description": "Passes when the repository root has a CLAUDE.md or AGENTS.md with some text in it, so coding agents start from the project's own instructions. Files in subdirectories do not count.",
+  "layer": "agent-context",
+  "weight": 1,
+  "run": ["ai-setup", "builtin", "core/agent-instructions-present"],
+  "requires": []
+}
