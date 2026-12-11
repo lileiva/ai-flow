@@ -383,3 +383,37 @@ test('negative: a regression-watch copy with the 4.9 §5 wording is flagged (REQ
     '§5 does not name the verifier for markers',
   ]);
 });
+
+const JUDGE_FILE_CATEGORIES = [
+  ['runner config', /runner config[^\n]*testPathIgnorePatterns[^\n]*--passWithNoTests/i],
+  ['coverage thresholds', /coverage thresholds?/i],
+  ['CI workflows', /CI workflows?/i],
+  ['snapshots', /snapshots?/i],
+  ['floor tests', /floor or threshold tests?/i],
+];
+
+const judgeFilesParagraph = (verifierText) =>
+  withoutFences(sectionText(verifierText, 'Test Diff Check')).match(/^Judge files[^\n]*$/m)?.[0] ?? '';
+
+/** The verifier's review of files that decide what runs or passes: categories, diff source and severity. */
+function judgeFileProblems(verifierText) {
+  const paragraph = judgeFilesParagraph(verifierText);
+  if (!paragraph) return ['no judge-file review in Test Diff Check'];
+  const problems = JUDGE_FILE_CATEGORIES.filter(([, re]) => !re.test(paragraph)).map(([category]) => `judge files lack ${category}`);
+  if (!paragraph.includes('git diff --name-only {base_sha}...HEAD')) problems.push('judge files are not read from the diff against base_sha');
+  if (!/no task lists[^.\n]*WARNING/i.test(paragraph)) problems.push('unlisted judge-file change is not WARNING');
+  if (!/a task lists[^.\n]*not a finding/i.test(paragraph)) problems.push('a judge-file change a task lists is flagged');
+  if (!/judge_files/.test(sectionText(verifierText, 'Test Diff Check'))) problems.push('judge files are not recorded in evidence.test_diff');
+  return problems;
+}
+
+test('the verifier reviews judge files (runner config, coverage thresholds, CI workflows, snapshots, floor tests) and reports unlisted changes as WARNING (REQ-058 S1, S2)', () => {
+  assert.deepEqual(judgeFileProblems(verifier), []);
+});
+
+test('negative: a verifier copy without coverage thresholds is flagged naming the category (REQ-058 S3)', () => {
+  const paragraph = judgeFilesParagraph(verifier);
+  const copy = verifier.replace(paragraph, paragraph.replace(/coverage thresholds?, /i, ''));
+  assert.notEqual(copy, verifier);
+  assert.deepEqual(judgeFileProblems(copy), ['judge files lack coverage thresholds']);
+});

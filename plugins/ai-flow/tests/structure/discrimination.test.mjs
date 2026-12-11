@@ -333,9 +333,10 @@ const TRUST_410_CHECKS = {
   '1.5 REQ-059 silenced-test severity': ['tests/structure/verification-trust.test.mjs', 'negative: a verifier copy with the 4.9 unlisted-deletion wording is flagged (REQ-059 S4)'],
   '1.5 REQ-059 coercion silenced-test rule': ['tests/structure/coercion.test.mjs', 'negative: a verifier copy without the silenced-test rule fails the rules check'],
   '1.6 REQ-077 regression-watch severity': ['tests/structure/verification-trust.test.mjs', 'negative: a regression-watch copy with the 4.9 §5 wording is flagged (REQ-077 S3)'],
+  '1.7 REQ-058 judge files': ['tests/structure/verification-trust.test.mjs', 'negative: a verifier copy without coverage thresholds is flagged naming the category (REQ-058 S3)'],
 };
 
-const TRUST_410_NEGATIVE_REQS = ['REQ-055', 'REQ-056', 'REQ-057', 'REQ-059', 'REQ-077'];
+const TRUST_410_NEGATIVE_REQS = ['REQ-055', 'REQ-056', 'REQ-057', 'REQ-058', 'REQ-059', 'REQ-077'];
 
 test('every 4.10 trustworthy-verification check has a declared negative test (REQ-078 S1)', () => {
   const reqs = new Set(Object.keys(TRUST_410_CHECKS).flatMap((id) => id.match(/REQ-\d{3}/g) ?? []));

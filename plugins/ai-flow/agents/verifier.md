@@ -63,7 +63,9 @@ git diff {base_sha}...HEAD -U0 -- <test paths> | grep -E '^\+(.*[^[:alnum:]_.])?
 
 Count check: compare this run's executed, skipped and todo counts with those in the apply baseline. Skipped or todo rising above the baseline is a finding unless an approved quarantine explains it. Executed falling below the baseline executed minus the cases of tests with a remove disposition is a finding, unless the drop matches a `count_delta` the implementer recorded in tdd_evidence for a shrunk parametrized table. Increases in executed are fine. Count findings are WARNING, because parametrized and generated tests make counts fuzzy. Skip a count that is null in the baseline and say so.
 
-Record `evidence.test_diff` as `{base, tasks_checked, keep_edits, unlisted_edits, counts}`, with counts as `{baseline, head, expected_delta, finding}`.
+Judge files decide what runs and what passes, so review their changes by reading the diff: list changed files with `git diff --name-only {base_sha}...HEAD` and read the diff of runner config (testPathIgnorePatterns, vitest include or exclude, pytest addopts or -k, --passWithNoTests), coverage thresholds, CI workflows, snapshots, and floor or threshold tests. A judge-file change that no task lists in the plan is WARNING, because it can change what the suite proves with no decision behind it. A change a task lists is not a finding.
+
+Record `evidence.test_diff` as `{base, tasks_checked, keep_edits, unlisted_edits, counts, judge_files}`, with counts as `{baseline, head, expected_delta, finding}` and judge_files as `{path, listed_by}`.
 
 ## Spec Compliance Matrix
 
@@ -150,7 +152,8 @@ Return the shared envelope from `${CLAUDE_PLUGIN_ROOT}/skills/_shared/persistenc
     "commands": [{"cmd": "bash plugins/ai-flow/tests/run.sh", "exit": 0}],
     "tdd_evidence_checked": ["1.1", "1.2"],
     "test_diff": {"base": "<sha> | inferred: <sha> | unavailable: <error>", "tasks_checked": ["1.1", "1.2"], "keep_edits": [], "unlisted_edits": [],
-      "counts": {"baseline": {"executed": 412, "skipped": 3, "todo": 1}, "head": {"executed": 416, "skipped": 3, "todo": 1}, "expected_delta": 0, "finding": "ok | WARNING"}},
+      "counts": {"baseline": {"executed": 412, "skipped": 3, "todo": 1}, "head": {"executed": 416, "skipped": 3, "todo": 1}, "expected_delta": 0, "finding": "ok | WARNING"},
+      "judge_files": [{"path": "jest.config.js", "listed_by": "1.3 | null"}]},
     "qa_map": {"map": "qa/verification-map.yaml", "max_rounds": 2, "features": ["booking-smoke"], "uncovered": []},
     "head_sha": "<sha>",
     "branch": "<branch>"
