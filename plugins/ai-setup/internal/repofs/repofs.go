@@ -88,8 +88,9 @@ func deniedName(base string) bool {
 }
 
 // Walk calls fn with the slash-separated path of every file in fsys, in
-// lexical order, skipping dependency, build and VCS directories and every
-// path that matches one of the excludes globs (path.Match syntax).
+// lexical order, skipping dependency, build and VCS directories, nested
+// repositories (worktrees, clones, submodules) and every path that matches one
+// of the excludes globs (path.Match syntax).
 func Walk(fsys fs.FS, excludes []string, fn func(path string) error) error {
 	for _, pattern := range excludes {
 		if _, err := path.Match(pattern, ""); err != nil {
@@ -101,7 +102,7 @@ func Walk(fsys fs.FS, excludes []string, fn func(path string) error) error {
 			return err
 		}
 		if d.IsDir() {
-			if skippedDirs[d.Name()] || excluded(p, excludes) {
+			if skippedDirs[d.Name()] || excluded(p, excludes) || p != "." && isRepository(fsys, p) {
 				return fs.SkipDir
 			}
 			return nil
@@ -111,6 +112,20 @@ func Walk(fsys fs.FS, excludes []string, fn func(path string) error) error {
 		}
 		return fn(p)
 	})
+}
+
+// isRepository reports whether dir holds a .git entry, a directory for a clone
+// or a file for a worktree or submodule. Git never tracks such a directory as
+// part of the enclosing repository. The listing is read because opening .git
+// itself is denied. A listing error is left to WalkDir, which reports it.
+func isRepository(fsys fs.FS, dir string) bool {
+	entries, _ := fs.ReadDir(fsys, dir)
+	for _, e := range entries {
+		if e.Name() == ".git" {
+			return true
+		}
+	}
+	return false
 }
 
 func excluded(p string, excludes []string) bool {
