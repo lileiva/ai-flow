@@ -61,15 +61,36 @@ cleanup_reports() {
 }
 trap cleanup_reports EXIT
 
+byte_count() {
+  local n
+  n="$(wc -c <"$1" 2>/dev/null | tr -d ' ')"
+  echo "${n:-0}"
+}
+
+# Summary lines for a suite that left no summary: exit code (with the signal name when killed), report and
+# stderr sizes, then the last 20 lines of each non-empty file prefixed `  | `.
+crash_report() {
+  local name="$1" rc="$2" report="$3" stderr="${4:-}" status="exit ${rc}" sizes file line
+  [ "$rc" -gt 128 ] && status+=" signal $(kill -l $((rc - 128)) 2>/dev/null)"
+  sizes="report $(byte_count "$report") bytes"
+  [ -n "$stderr" ] && sizes+=", stderr $(byte_count "$stderr") bytes"
+  SUMMARY+=("${name}: CRASHED (no summary) ${status}")
+  SUMMARY+=("${name}: ${sizes}")
+  for file in "$report" "$stderr"; do
+    [ -s "$file" ] || continue
+    while IFS= read -r line; do SUMMARY+=("  | ${line}"); done < <(tail -n 20 "$file")
+  done
+}
+
 # Parse a node:test summary (spec `ℹ tests N` or TAP `# tests N`) from a report file and record the suite result.
-# Usage: record_suite <name> <exit-status> <report-file>; sets <NAME>_N.
+# Usage: record_suite <name> <exit-status> <report-file> [<stderr-file>]; sets <NAME>_N.
 record_suite() {
-  local name="$1" rc="$2" report="$3" n p f
+  local name="$1" rc="$2" report="$3" stderr="${4:-}" n p f
   n="$(grep -sE '^(#|ℹ) tests [0-9]+' "$report" | tail -1 | awk '{print $3}')"
   p="$(grep -sE '^(#|ℹ) pass [0-9]+' "$report" | tail -1 | awk '{print $3}')"
   f="$(grep -sE '^(#|ℹ) fail [0-9]+' "$report" | tail -1 | awk '{print $3}')"
   if [ -z "$n" ]; then
-    SUMMARY+=("${name}: CRASHED (no summary) exit ${rc}")
+    crash_report "$name" "$rc" "$report" "$stderr"
     FAILED=$((FAILED + 1))
     STATUS=1
     KEEP_REPORTS=1
@@ -130,7 +151,7 @@ set +f
 node --test --test-reporter=tap --test-reporter-destination="$RUN_DIR/structure.tap" "${GLOBS[@]}" 2>"$RUN_DIR/structure.err"
 STRUCTURE_RC=$?
 cat "$RUN_DIR/structure.tap" "$RUN_DIR/structure.err" 2>/dev/null
-record_suite structure "$STRUCTURE_RC" "$RUN_DIR/structure.tap"
+record_suite structure "$STRUCTURE_RC" "$RUN_DIR/structure.tap" "$RUN_DIR/structure.err"
 
 # --- evals tooling ---
 echo "=== evals ==="
