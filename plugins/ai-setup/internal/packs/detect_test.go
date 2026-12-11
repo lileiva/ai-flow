@@ -163,10 +163,15 @@ func TestDetectTypescriptNode(t *testing.T) {
 			}
 		})
 	}
-	if i := slices.IndexFunc(ts.Checks, func(c packs.Check) bool { return c.ID == "typescript-node/coverage-threshold-configured" }); i < 0 {
-		t.Errorf("typescript-node checks = %+v, want typescript-node/coverage-threshold-configured", ts.Checks)
-	} else if ts.Checks[i].Layer != model.LayerCoverage {
-		t.Errorf("layer = %q, want %q", ts.Checks[i].Layer, model.LayerCoverage)
+	for id, layer := range map[string]model.Layer{
+		"typescript-node/coverage-threshold-configured": model.LayerCoverage,
+		"typescript-node/escape-hatch-count":            model.LayerEscapes,
+	} {
+		if i := slices.IndexFunc(ts.Checks, func(c packs.Check) bool { return c.ID == id }); i < 0 {
+			t.Errorf("typescript-node checks = %+v, want %s", ts.Checks, id)
+		} else if ts.Checks[i].Layer != layer {
+			t.Errorf("%s layer = %q, want %q", id, ts.Checks[i].Layer, layer)
+		}
 	}
 }
 

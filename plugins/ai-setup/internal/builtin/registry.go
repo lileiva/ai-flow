@@ -25,6 +25,7 @@ var checks = map[string]Func{
 	"github-actions/qa-deploy-gated-on-ci":          githubactions.QADeployGatedOnCI,
 	"github-actions/secret-scanning-in-ci":          githubactions.SecretScanningInCI,
 	"typescript-node/coverage-threshold-configured": tsnode.CoverageThresholdConfigured,
+	"typescript-node/escape-hatch-count":            tsnode.EscapeHatchCount,
 }
 
 // Lookup returns the builtin check registered under id.

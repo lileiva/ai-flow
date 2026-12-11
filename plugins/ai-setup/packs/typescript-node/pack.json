@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "name": "typescript-node",
   "version": "0.1.0",
-  "description": "Checks for TypeScript projects on Node.js: coverage thresholds in the test configuration.",
+  "description": "Checks for TypeScript projects on Node.js: coverage thresholds in the test configuration and escape hatches in the sources.",
   "detect": {
     "all": [{ "exists": "package.json" }],
     "any": [
@@ -11,6 +11,6 @@
       { "jsonHas": { "file": "package.json", "anyOf": ["dependencies.typescript", "devDependencies.typescript"] } }
     ]
   },
-  "checks": ["coverage-threshold-configured"],
+  "checks": ["coverage-threshold-configured", "escape-hatch-count"],
   "recipes": []
 }

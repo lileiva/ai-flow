@@ -1,8 +1,10 @@
 package tsnode_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -186,5 +188,83 @@ func TestEscapeHatchCount_BrokenSourceLinkIsError(t *testing.T) {
 
 	if got.Status != model.StatusError || !strings.Contains(got.Summary, "main.ts") || strings.Contains(got.Summary, root) {
 		t.Fatalf("got %+v, want error naming main.ts without the absolute path", got)
+	}
+}
+
+func TestEscapeHatchCount_HalfScoreAtOption(t *testing.T) {
+	files := repo(map[string]string{"src/log.ts": sourceWithEscapes(10)})
+
+	assertScore(t, tsnode.EscapeHatchCount(files, model.Options{"halfScoreAt": float64(10)}), 0.5)
+	assertScore(t, tsnode.EscapeHatchCount(files, model.Options{"halfScoreAt": float64(1)}), float64(1)/float64(11))
+}
+
+func TestEscapeHatchCount_HalfScoreAtMustBeAPositiveInteger(t *testing.T) {
+	files := repo(map[string]string{"src/log.ts": sourceWithEscapes(1)})
+	for _, v := range []any{"50", float64(0), float64(-3), float64(12.5), float64(1000001)} {
+		got := tsnode.EscapeHatchCount(files, model.Options{"halfScoreAt": v})
+
+		if got.Status != model.StatusError || !strings.Contains(got.Summary, "option halfScoreAt") {
+			t.Errorf("halfScoreAt %v: got %+v, want an error naming the option", v, got)
+		}
+	}
+}
+
+func TestEscapeHatchCount_ExcludeOptionSkipsMatchingPaths(t *testing.T) {
+	files := repo(map[string]string{
+		"src/add.ts":                    cleanSource,
+		"src/generated/api.ts":          sourceWithEscapes(4),
+		"tools/codegen/templates/x.ts":  sourceWithEscapes(1),
+		"tools/codegen/templates/y.cjs": sourceWithEscapes(1),
+	})
+
+	got := tsnode.EscapeHatchCount(files, model.Options{"exclude": []any{"src/generated", "tools/*/templates"}})
+
+	if got.Status != model.StatusPass {
+		t.Fatalf("status = %q, want %q (evidence %v)", got.Status, model.StatusPass, got.Evidence)
+	}
+}
+
+func TestEscapeHatchCount_ExcludeOptionMustBeAListOfGlobs(t *testing.T) {
+	files := repo(map[string]string{"src/add.ts": cleanSource})
+	for _, v := range []any{"src/generated", []any{"src", float64(1)}, []any{"src/["}} {
+		got := tsnode.EscapeHatchCount(files, model.Options{"exclude": v})
+
+		if got.Status != model.StatusError || !strings.Contains(got.Summary, "exclude") {
+			t.Errorf("exclude %v: got %+v, want an error naming the option", v, got)
+		}
+	}
+}
+
+func TestEscapeHatchCount_TopTenFilesOrdering(t *testing.T) {
+	files := map[string]string{"src/clean.ts": cleanSource}
+	for i, n := range []int{1, 3, 2, 3, 1, 1, 5, 1, 2, 1, 1, 4} {
+		files[fmt.Sprintf("src/f%02d.ts", i)] = "import x from './x';\n" + sourceWithEscapes(n)
+	}
+
+	got := escapeCheck(files)
+
+	want := []model.Evidence{
+		{Path: ".", Message: "25 eslint-disable"},
+		{Path: "src/f06.ts", Line: 2, Message: "5 escape hatches"},
+		{Path: "src/f11.ts", Line: 2, Message: "4 escape hatches"},
+		{Path: "src/f01.ts", Line: 2, Message: "3 escape hatches"},
+		{Path: "src/f03.ts", Line: 2, Message: "3 escape hatches"},
+		{Path: "src/f02.ts", Line: 2, Message: "2 escape hatches"},
+		{Path: "src/f08.ts", Line: 2, Message: "2 escape hatches"},
+		{Path: "src/f00.ts", Line: 2, Message: "1 escape hatch"},
+		{Path: "src/f04.ts", Line: 2, Message: "1 escape hatch"},
+		{Path: "src/f05.ts", Line: 2, Message: "1 escape hatch"},
+		{Path: "src/f07.ts", Line: 2, Message: "1 escape hatch"},
+	}
+	if !slices.Equal(got.Evidence, want) {
+		t.Errorf("evidence =\n%+v\nwant\n%+v", got.Evidence, want)
+	}
+}
+
+func TestEscapeHatchCount_SingleEscapeSummary(t *testing.T) {
+	got := escapeCheck(map[string]string{"src/log.ts": sourceWithEscapes(1)})
+
+	if got.Summary != "1 escape hatch in source files" {
+		t.Errorf("summary = %q, want %q", got.Summary, "1 escape hatch in source files")
 	}
 }
