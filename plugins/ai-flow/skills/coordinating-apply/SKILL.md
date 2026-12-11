@@ -23,12 +23,15 @@ Task pack. Each launch prompt covers exactly one task and carries:
 - Task id: for example 0.6, with the plan key (`flow/{change}/plan`, plus its part keys when the plan is split).
 - Cited scenarios and decisions: the spec scenarios and design decisions listed in that task.
 - Test plan and regression watch: the task's two blocks copied verbatim from the plan, so the instance does not depend on finding them in a long plan.
+- Constraints: what must hold and the check that proves it, not a proxy for it.
 - Test command: the unit command named in the task, the regression watch command, and the full-suite command to run before the commit.
 - Completed tasks: the ids already done, so the instance does not redo them.
 - Baseline: the pre-existing failing tests from `flow/{change}/apply-baseline`, if any.
 - TDD mode: `tdd`, or `n/a` for a task the plan marks as not testable first.
 - The commit message from the task.
-- "Return the tdd_evidence block" together with the return envelope.
+- "Return the tdd_evidence block" (watch.command, watch.tier, watch.result, dispositions, out_of_watch) together with the return envelope.
+
+A task the coordinator adds (not in the plan) also carries a Reason: line: why it was added and what it unblocks.
 
 Evidence storage. The engram `topic_key` upserts, so a single apply-progress key is overwritten by each per-task implementer. Each task's implementer therefore saves its tdd_evidence to `flow/{change}/apply-evidence-{task_id}`. Read the evidence from the handback first, and use that key as the backup when the handback lacks it.
 
