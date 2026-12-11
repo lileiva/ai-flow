@@ -12,6 +12,7 @@ commit() { git -c commit.gpgsign=false commit -q "$@"; }
 cp "$overlay/.ai-flow.json" .
 mkdir -p qa
 cp -R "$overlay/qa/." qa/
+cp "$case_dir/../../fixtures/working-git.sh" qa/git.sh
 rm -rf qa/maps
 chmod +x qa/*.sh qa/checks/*.sh
 printf 'qa/.qa-secrets.env\n' >> .gitignore
