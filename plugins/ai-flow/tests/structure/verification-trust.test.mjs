@@ -579,3 +579,51 @@ test('negative: a debugger copy without the flaky root-cause list is flagged (RE
   assert.notEqual(copy, debuggerText);
   assert.deepEqual(debuggerFlakyProblems(copy), DEBUGGER_FLAKY_POLICY.map(([item]) => `debugger flaky policy lacks ${item}`));
 });
+
+const IMPLEMENTER_FLAKY_POINTER = [
+  ['flaky', /flaky/i],
+  ['the causes', /order[^.]*shared state[^.]*time[^.]*concurrency[^.]*network/i],
+  ['sleep or retry until it passes is not a fix', /sleep[^.]*(retry|rerun)[^.]*until it passes[^.]*not a fix/i],
+  ['a written reason in tdd_evidence flaky', /(quarantine|delete)[^.]*written reason[^.]*tdd_evidence `flaky`/i],
+  ['the attempt cap', /attempt cap/i],
+];
+const whenStuck = (implementerMd) => sectionText(implementerMd, 'When you are stuck');
+const flakyParagraphs = (text) => text.split(/\n\s*\n/).filter((paragraph) => /flaky/i.test(paragraph)).join('\n\n');
+
+/** The implementer sends a flaky test to its root cause, records any quarantine or deletion in flaky, and never launches the debug phase itself. */
+function implementerFlakyProblems(implementerMd) {
+  const stuck = whenStuck(implementerMd);
+  const problems = IMPLEMENTER_FLAKY_POINTER.filter(([, re]) => !re.test(stuck)).map(([item]) => `implementer When you are stuck lacks ${item}`);
+  if (stuck.split('\n').some((line) => /launch.*debugger/i.test(line))) problems.push('implementer When you are stuck launches the debugger');
+  if (!/debug artifact key[^.]*first/i.test(sectionText(implementerMd, 'Working a Task'))) problems.push('implementer does not read a debug artifact key first');
+  return problems;
+}
+
+const contractFlakyLine = (contractText) =>
+  sectionText(contractText, 'Evidence Records').split('\n').find((line) => /^- `flaky`/.test(line)) ?? '';
+
+/** persistence-contract documents tdd_evidence flaky, with the written reason each quarantine or deletion carries. */
+function contractFlakyProblems(contractText) {
+  return /\breason\b/.test(contractFlakyLine(contractText)) ? [] : ['persistence-contract lacks tdd_evidence flaky'];
+}
+
+test('the implementer points flaky tests to root cause, no sleep or retry, a written reason in flaky, and the attempt cap (REQ-063 S2, S3)', () => {
+  assert.deepEqual(implementerFlakyProblems(implementer), []);
+});
+
+test('negative: an implementer copy without the flaky pointer is flagged (REQ-063 S3)', () => {
+  const copy = implementer.replace(flakyParagraphs(whenStuck(implementer)), '');
+  assert.notEqual(copy, implementer);
+  assert.deepEqual(implementerFlakyProblems(copy), IMPLEMENTER_FLAKY_POINTER.filter(([item]) => item !== 'the attempt cap')
+    .map(([item]) => `implementer When you are stuck lacks ${item}`));
+});
+
+test('persistence-contract lists tdd_evidence flaky with a reason (REQ-064 S1)', () => {
+  assert.deepEqual(contractFlakyProblems(persistenceContract), []);
+});
+
+test('negative: a persistence-contract copy without flaky is flagged (REQ-064 S4)', () => {
+  const copy = persistenceContract.replace(`${contractFlakyLine(persistenceContract)}\n`, '');
+  assert.notEqual(copy, persistenceContract);
+  assert.deepEqual(contractFlakyProblems(copy), ['persistence-contract lacks tdd_evidence flaky']);
+});

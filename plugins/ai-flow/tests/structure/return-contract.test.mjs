@@ -11,7 +11,7 @@ const IMPLEMENTER = fs.readFileSync(path.join(PLUGIN_ROOT, 'agents/implementer.m
 const EVIDENCE_FIELDS = [
   'task', 'mode', 'test_files', 'red.command', 'red.failing', 'red.after_test_write',
   'red_before_impl', 'green.summary', 'na_reason', 'verify_command', 'dispositions',
-  'watch.command', 'watch.tier', 'watch.result', 'out_of_watch', 'count_delta',
+  'watch.command', 'watch.tier', 'watch.result', 'out_of_watch', 'count_delta', 'flaky',
 ];
 
 const TEMP_COPY_WITHOUT_GIT = /temp(orary)? copy[^.\n]*git|git[^.\n]*temp(orary)? copy/i;
@@ -63,6 +63,13 @@ test('negative: an implementer Return without count_delta is flagged (REQ-057 S2
   const bad = IMPLEMENTER.replace(/count_delta/g, 'delta');
   assert.notEqual(bad, IMPLEMENTER);
   assert.deepEqual(checkImplementer(bad), ['Return Contract missing tdd_evidence field count_delta']);
+});
+
+test('negative: an implementer Return without flaky is flagged (REQ-064 S1)', () => {
+  const ret = section(IMPLEMENTER, 'Return Contract');
+  const bad = IMPLEMENTER.replace(ret, ret.replace(/flaky/g, 'unstable'));
+  assert.notEqual(bad, IMPLEMENTER);
+  assert.deepEqual(checkImplementer(bad), ['Return Contract missing tdd_evidence field flaky']);
 });
 
 test('implementer has a TDD core card of at most 240 words with its rules (REQ-001 S1)', () => {
