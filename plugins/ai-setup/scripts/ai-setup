@@ -1,7 +1,10 @@
 #!/bin/sh
-# Runs this plugin's release of the ai-setup binary, downloading it on first
-# use. AI_SETUP_BIN, when set, names a binary to run directly, with no
-# download and no checksum lookup.
+# Runs this plugin's release of the ai-setup binary. On first use it downloads
+# the binary and checks its sha256 against release/checksums.json, which ships
+# with the plugin: a SHA256SUMS downloaded from the same release would come
+# from the same place as the binary and prove nothing. Verified binaries are
+# cached. AI_SETUP_BIN, when set, names a binary to run directly, with no
+# download and no checksum check.
 set -eu
 
 if [ -n "${AI_SETUP_BIN:-}" ]; then
@@ -25,9 +28,23 @@ case $(uname -m) in
 x86_64) arch=amd64 ;;
 esac
 asset=ai-setup_${version}_${os}_${arch}
+expected=$(sed -n "s/^    \"$asset\": \"\([0-9a-f]*\)\",$/\1/p" "$sums")
 
-bin=$CLAUDE_PLUGIN_DATA/bin/$version/$asset
-mkdir -p "$(dirname -- "$bin")"
-curl -o "$bin" "https://github.com/lileiva/ai-flow/releases/download/ai-setup--v$version/$asset"
-chmod +x "$bin"
+cache=${AI_SETUP_CACHE_DIR:-${CLAUDE_PLUGIN_DATA:+$CLAUDE_PLUGIN_DATA/bin}}
+cache=${cache:-${XDG_CACHE_HOME:-$HOME/.cache}/ai-setup/bin}
+bin=$cache/$version/$asset
+if [ ! -f "$bin" ]; then
+	mkdir -p "$cache/$version"
+	base=${AI_SETUP_DOWNLOAD_BASE:-https://github.com/lileiva/ai-flow/releases/download}
+	url=$base/ai-setup--v$version/$asset
+	tmp=$(mktemp "$cache/$version/.dl.XXXXXX")
+	curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$tmp" "$url"
+	actual=$(sha256sum "$tmp" | sed 's/ .*//')
+	if [ "$actual" != "$expected" ]; then
+		rm -f "$tmp"
+		fail "checksum mismatch for $url"
+	fi
+	chmod 755 "$tmp"
+	mv -f "$tmp" "$bin"
+fi
 exec "$bin" "$@"
