@@ -70,6 +70,60 @@ export function scanText(text, rules) {
   return findings;
 }
 
+const GENERIC_RULE_IDS = new Set(GENERIC_RULES.map((rule) => rule.id));
+const nonEmptyString = (value) => typeof value === 'string' && value.trim() !== '';
+
+function allowlistEntryProblem(entry) {
+  if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) return 'is not an object';
+  if (!nonEmptyString(entry.reason)) return 'needs a non-empty reason';
+  if (!GENERIC_RULE_IDS.has(entry.rule)) return 'names a rule that is not a generic rule (local and private hits are fixed in content)';
+  if (!nonEmptyString(entry.path)) return 'needs a path';
+  if (entry.line !== undefined && !(Number.isInteger(entry.line) && entry.line > 0)) return 'has a line that is not a positive integer';
+  if (entry.match !== undefined && !nonEmptyString(entry.match)) return 'has an empty match';
+  return null;
+}
+
+/**
+ * Parses allowlist JSON `{ "entries": [{ rule, path, line?, match?, reason }] }`.
+ * Errors name the entry by its 1-based index, never its content.
+ */
+export function parseAllowlist(json) {
+  let data;
+  try {
+    data = JSON.parse(json);
+  } catch {
+    return { entries: [], errors: ['allowlist is not valid JSON'] };
+  }
+  if (!Array.isArray(data?.entries)) return { entries: [], errors: ['allowlist needs an "entries" array'] };
+  const errors = [];
+  data.entries.forEach((entry, index) => {
+    const problem = allowlistEntryProblem(entry);
+    if (problem) errors.push(`allowlist entry ${index + 1} ${problem}`);
+  });
+  return { entries: errors.length ? [] : data.entries, errors };
+}
+
+export function isAllowlisted(entries, { path: rel, line, rule }, lineText) {
+  return entries.some(
+    (entry) =>
+      entry.rule === rule &&
+      entry.path === rel &&
+      (entry.line === undefined || entry.line === line) &&
+      (entry.match === undefined || lineText.includes(entry.match)),
+  );
+}
+
+function loadAllowlist(root, explicitFile, cwd) {
+  const file = explicitFile ? path.resolve(cwd, explicitFile) : path.join(root, 'scripts', 'public-hygiene-allow.json');
+  let json;
+  try {
+    json = fs.readFileSync(file, 'utf8');
+  } catch {
+    return explicitFile ? { entries: [], errors: ['allowlist file given with --allowlist is not readable'] } : { entries: [], errors: [] };
+  }
+  return parseAllowlist(json);
+}
+
 export const USAGE =`usage: node scripts/public-hygiene.mjs [--root <dir>] [--base <ref>] [--no-commits] [--allowlist <file>] [--help]
   --root <dir>        work tree to scan (default: the git work tree containing the current directory)
   --base <ref>        commit messages in merge-base(HEAD, <ref>)..HEAD are scanned (default: origin/main)
@@ -119,6 +173,11 @@ export function main(argv, env, { cwd = process.cwd(), stdout = process.stdout, 
     return 2;
   }
   const root = top.stdout.trim();
+  const allowlist = loadAllowlist(root, options.allowlist, cwd);
+  if (allowlist.errors.length > 0) {
+    stderr.write(allowlist.errors.map((message) => `public-hygiene: ${message}\n`).join(''));
+    return 2;
+  }
   let scanned = 0;
   let findings = 0;
   for (const rel of listTrackedFiles(root)) {
@@ -127,7 +186,9 @@ export function main(argv, env, { cwd = process.cwd(), stdout = process.stdout, 
     const text = readTextFile(file);
     if (text === null) continue;
     scanned += 1;
+    const lines = text.split('\n');
     for (const { line, rule } of scanText(text, GENERIC_RULES)) {
+      if (isAllowlisted(allowlist.entries, { path: rel, line, rule }, lines[line - 1])) continue;
       stdout.write(`${rel}:${line}: ${rule}\n`);
       findings += 1;
     }
