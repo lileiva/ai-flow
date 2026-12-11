@@ -122,6 +122,28 @@ func TestLoadReadsCheckTimeout(t *testing.T) {
 	}
 }
 
+func TestLoadReadsCheckWeight(t *testing.T) {
+	cases := []struct {
+		name  string
+		check string
+		want  int
+	}{
+		{"absent defaults to 1", validCheck, 1},
+		{"weight", strings.Replace(validCheck, `"layer":"ci"`, `"layer":"ci","weight":3`, 1), 3},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := packs.Load(manifests(validPack, c.check))
+			if err != nil {
+				t.Fatalf("Load() error = %v", err)
+			}
+			if weight := findPack(t, got, "demo").Checks[0].Weight; weight != c.want {
+				t.Errorf("Weight = %d, want %d", weight, c.want)
+			}
+		})
+	}
+}
+
 func TestLoadReadsCheckRequires(t *testing.T) {
 	check := strings.Replace(validCheck, `"layer":"ci"`, `"layer":"ci","requires":["gh","network"]`, 1)
 

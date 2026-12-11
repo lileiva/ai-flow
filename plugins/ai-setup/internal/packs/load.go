@@ -46,6 +46,7 @@ type Check struct {
 	// default.
 	Timeout  time.Duration
 	Requires []string
+	Weight   int
 }
 
 type packDoc struct {
@@ -61,7 +62,11 @@ type checkDoc struct {
 	Run            []string `json:"run"`
 	TimeoutSeconds int      `json:"timeoutSeconds"`
 	Requires       []string `json:"requires"`
+	Weight         int      `json:"weight"`
 }
+
+// defaultWeight is the weight of a check whose manifest sets none.
+const defaultWeight = 1
 
 // LoadEmbedded returns the official packs compiled into the binary.
 func LoadEmbedded() ([]Pack, error) {
@@ -153,7 +158,7 @@ func load(fsys fs.FS, root, source string) ([]Pack, error) {
 		for _, name := range doc.Checks {
 			checkDir := path.Join(dir, "checks", name)
 			cm := path.Join(checkDir, "check.json")
-			var cd checkDoc
+			cd := checkDoc{Weight: defaultWeight}
 			if err := decode(fsys, cm, root, contracts.CheckManifestV1, &cd); err != nil {
 				return nil, err
 			}
@@ -167,6 +172,7 @@ func load(fsys fs.FS, root, source string) ([]Pack, error) {
 				Dir:      checkDir,
 				Timeout:  time.Duration(cd.TimeoutSeconds) * time.Second,
 				Requires: cd.Requires,
+				Weight:   cd.Weight,
 			})
 		}
 		packs = append(packs, p)
