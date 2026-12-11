@@ -22,6 +22,8 @@ function runSh(env = {}, { cwd = PLUGIN_ROOT } = {}) {
   };
   for (const k of Object.keys(merged)) if (merged[k] === undefined) delete merged[k];
   const res = spawnSync('bash', [RUN_SH], { cwd, env: merged, encoding: 'utf8' });
+  const kept = res.stdout.match(/^reports kept in (.+)$/m);
+  if (kept && env.AIFLOW_TESTS_KEEP_REPORTS !== '1') fs.rmSync(kept[1], { recursive: true, force: true });
   const lines = res.stdout.trimEnd().split('\n');
   return { ...res, lines, last: lines.at(-1) };
 }
@@ -30,6 +32,23 @@ test('run.sh is 100755 in the git index and ends with an executed line', () => {
   assert.equal(gitMode('plugins/ai-flow/tests/run.sh'), '100755');
   const r = runSh();
   assert.match(r.last, /^executed: \d+/, r.stdout + r.stderr);
+});
+
+const lastTapCount = (tap, key) => Number(tap.match(new RegExp(`^# ${key} (\\d+)$`, 'gm')).at(-1).split(' ')[2]);
+
+test('run.sh reads the structure summary from the TAP file the reporter wrote (REQ-001 S1)', () => {
+  const r = runSh({ AIFLOW_TESTS_KEEP_REPORTS: '1' });
+  const kept = r.stdout.match(/reports kept in (.+)/);
+  assert.match(r.stdout, /reports kept in (.+)/);
+  try {
+    const tap = fs.readFileSync(path.join(kept[1], 'structure.tap'), 'utf8');
+    const structureN = Number(r.last.match(/\(structure (\d+),/)[1]);
+    assert.equal(lastTapCount(tap, 'tests'), structureN);
+    assert.equal(lastTapCount(tap, 'tests'), 2);
+    assert.match(r.last, new RegExp(`passed: ${lastTapCount(tap, 'pass') + 3} failed: ${lastTapCount(tap, 'fail')} `));
+  } finally {
+    fs.rmSync(kept[1], { recursive: true, force: true });
+  }
 });
 
 // ---- Behavior ----
