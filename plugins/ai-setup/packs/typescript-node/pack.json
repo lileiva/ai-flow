@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "name": "typescript-node",
+  "version": "0.1.0",
+  "description": "Checks for TypeScript projects on Node.js: coverage thresholds in the test configuration.",
+  "detect": {
+    "all": [{ "exists": "package.json" }],
+    "any": [
+      { "exists": "tsconfig.json" },
+      { "exists": "tsconfig.base.json" },
+      { "jsonHas": { "file": "package.json", "anyOf": ["dependencies.typescript", "devDependencies.typescript"] } }
+    ]
+  },
+  "checks": ["coverage-threshold-configured"],
+  "recipes": []
+}
