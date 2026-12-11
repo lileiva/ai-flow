@@ -41,7 +41,7 @@ Watch questions. The cause of an implementer `needs_input` is its question id pr
 
 The batch 0 tracer gate follows the last tracer task: present what was built and the test results, and wait for the user's answer before launching tasks from later batches.
 
-Workspace isolation: before launching the first apply task, consider suggesting a git worktree to keep the main workspace clean. If `superpowers:using-git-worktrees` is available, reference that skill. Otherwise, suggest `git worktree add ../worktree-{change-name} -b apply/{change-name}` as a one-liner. This is optional. If the user declines or does not respond, proceed normally.
+Workspace isolation is optional: before the first task, suggest a git worktree (`superpowers:using-git-worktrees` when available, else `git worktree add ../worktree-{change-name} -b apply/{change-name}`); if the user declines or does not answer, go on.
 
 ## Blocked routing
 
