@@ -888,3 +888,23 @@ test('negative: a core copy padded to cap minus 99 is flagged by the headroom ch
   assert.notEqual(padded, core);
   assert.deepEqual(coreHeadroomProblems(padded), ['core headroom 99 < 100']);
 });
+
+/** The rule-proposal line must stay apart from the REQ-018 line, which needsInputQualifierProblems finds by ASSUMED ANSWER. */
+function ruleProposalProblems(text) {
+  const line = h3Section(text, 'Handling returns')
+    .split('\n')
+    .find((l) => /rule proposals/i.test(l) && /after archive/i.test(l) && !l.includes('ASSUMED ANSWER'));
+  if (!line) return ['no rule-proposal rule after archive'];
+  const neverApprovedUnattended = /unattended/i.test(line) && /approve none/i.test(line) && /stay proposed/i.test(line);
+  return neverApprovedUnattended ? [] : ['rule proposals may be approved unattended'];
+}
+
+test('after archive the coordinator asks rule proposals and never approves them unattended (REQ-068 S2)', () => {
+  assert.deepEqual(ruleProposalProblems(core), []);
+});
+
+test('negative: a core rule-proposal bullet that allows unattended approval is flagged (REQ-068 S4)', () => {
+  const copy = core.replace('approve none (they stay proposed)', 'take the recommended option');
+  assert.notEqual(copy, core);
+  assert.deepEqual(ruleProposalProblems(copy), ['rule proposals may be approved unattended']);
+});
