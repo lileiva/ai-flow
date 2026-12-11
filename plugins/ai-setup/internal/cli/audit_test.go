@@ -12,10 +12,13 @@ const auditUsageLine = "usage: ai-setup audit <repo>"
 
 type auditReport struct {
 	Checks []struct {
-		ID      string `json:"id"`
-		Status  string `json:"status"`
-		Summary string `json:"summary"`
+		ID            string   `json:"id"`
+		Status        string   `json:"status"`
+		Score         *float64 `json:"score"`
+		Summary       string   `json:"summary"`
+		Justification string   `json:"justification"`
 	} `json:"checks"`
+	Warnings []string `json:"warnings"`
 }
 
 func decodeReport(t *testing.T, b []byte) auditReport {

@@ -32,7 +32,8 @@ func runAudit(args []string, stdout, stderr io.Writer) int {
 	if !ok {
 		return exitUsage
 	}
-	if _, err := config.Load(opts.repo, opts.config); err != nil {
+	cfg, err := config.Load(opts.repo, opts.config)
+	if err != nil {
 		fmt.Fprintf(stderr, "ai-setup: config: %v\n", err)
 		return exitUsage
 	}
@@ -41,7 +42,7 @@ func runAudit(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "ai-setup: loading packs: %v\n", err)
 		return exitUsage
 	}
-	r := audit(opts, all)
+	r := audit(opts, all, cfg)
 	if err := writeOutput(opts.jsonOut, jsonx.Marshal(r), stdout); err != nil {
 		fmt.Fprintf(stderr, "ai-setup: writing report: %v\n", err)
 		return exitUsage
@@ -80,7 +81,7 @@ func parseAudit(args []string, stderr io.Writer) (auditOptions, bool) {
 	return opts, true
 }
 
-func audit(opts auditOptions, all []packs.Pack) report.Report {
+func audit(opts auditOptions, all []packs.Pack, cfg config.Config) report.Report {
 	// Abs fails only when the working directory has been removed, which
 	// leaves nothing to audit.
 	abs, _ := filepath.Abs(opts.repo)
@@ -97,6 +98,10 @@ func audit(opts auditOptions, all []packs.Pack) report.Report {
 			if !opts.only.allows(c.ID) {
 				continue
 			}
+			if justification, disabled := cfg.Justification(c.ID); disabled {
+				r.Checks = append(r.Checks, report.DisabledCheck(c.ID, justification))
+				continue
+			}
 			res := runner.RunOne(context.Background(), runner.Spec{
 				CheckID:  c.ID,
 				Argv:     c.Run,
@@ -105,11 +110,25 @@ func audit(opts auditOptions, all []packs.Pack) report.Report {
 				Offline:  opts.offline,
 				Timeout:  c.Timeout,
 				Requires: c.Requires,
+				Options:  cfg.OptionsFor(c.ID),
 			})
 			r.Checks = append(r.Checks, report.NewCheck(c.ID, res))
 		}
 	}
+	r.Warnings = append(r.Warnings, cfg.Warnings(loadedIDs(all))...)
 	return r
+}
+
+// loadedIDs returns the names of every loaded pack and the ids of their
+// checks, detected or not.
+func loadedIDs(all []packs.Pack) (packNames, checkIDs []string) {
+	for _, p := range all {
+		packNames = append(packNames, p.Name)
+		for _, c := range p.Checks {
+			checkIDs = append(checkIDs, c.ID)
+		}
+	}
+	return packNames, checkIDs
 }
 
 // stdoutPath as an output path means standard output.

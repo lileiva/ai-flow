@@ -114,3 +114,114 @@ func TestNoAiFlowJSONRequired(t *testing.T) {
 		t.Errorf("core/qa-verify-map-present status = %q, want %q without .ai-flow.json", got, "skip")
 	}
 }
+
+const secretScanningCheck = "github-actions/secret-scanning-in-ci"
+
+func TestDisabledCheckReportedDisabled(t *testing.T) {
+	repo := repoWithUnclassifiedDeploy(t)
+	writeRepoFile(t, repo, ".ai-setup.json", `{"schemaVersion": 1, "disable": [
+		{"check": "`+secretScanningCheck+`", "justification": "Doppler"}
+	]}`)
+
+	report := auditToFile(t, repo)
+
+	for _, c := range report.Checks {
+		if c.ID != secretScanningCheck {
+			continue
+		}
+		if c.Status != "disabled" || c.Justification != "Doppler" || c.Score != nil {
+			t.Errorf("%s = status %q, justification %q, score %v; want disabled, %q, null",
+				c.ID, c.Status, c.Justification, c.Score, "Doppler")
+		}
+		return
+	}
+	t.Fatalf("checks = %+v, want an entry for %s", report.Checks, secretScanningCheck)
+}
+
+func TestDisabledCheckIsNotRun(t *testing.T) {
+	repo := t.TempDir()
+	writeRepoFile(t, repo, ".ai-setup.json", `{"schemaVersion": 1, "disable": [
+		{"check": "marker/touch", "justification": "covered elsewhere"}
+	]}`)
+
+	report := auditToFile(t, repo, "--packs-dir", absPath(t, "testdata/marker-packs"))
+
+	assertCheckStatus(t, report, "marker/touch", "disabled")
+	if _, err := os.Stat(filepath.Join(repo, "ran.marker")); err == nil {
+		t.Errorf("marker/touch left ran.marker, want a disabled check not to run")
+	}
+}
+
+func TestDisableBlankJustificationExits2(t *testing.T) {
+	got := auditWithRepoConfig(t, `{"schemaVersion": 1, "disable": [
+		{"check": "`+secretScanningCheck+`", "justification": "  "}
+	]}`)
+
+	assertConfigRejected(t, got, "/disable/0/justification")
+}
+
+func assertWarning(t *testing.T, report auditReport, want string) {
+	t.Helper()
+	for _, w := range report.Warnings {
+		if strings.Contains(w, want) {
+			return
+		}
+	}
+	t.Errorf("warnings = %q, want one naming %q", report.Warnings, want)
+}
+
+func TestDisableUnknownIDWarns(t *testing.T) {
+	repo := t.TempDir()
+	writeRepoFile(t, repo, ".ai-setup.json", `{"schemaVersion": 1, "disable": [{"check": "nope/x", "justification": "typo"}]}`)
+
+	assertWarning(t, auditToFile(t, repo), `"nope/x"`)
+}
+
+func TestUnknownWeightCheckWarns(t *testing.T) {
+	repo := t.TempDir()
+	writeRepoFile(t, repo, ".ai-setup.json", `{"schemaVersion": 1, "weights": {"checks": {"core/gone": 2}}}`)
+
+	assertWarning(t, auditToFile(t, repo), `"core/gone"`)
+}
+
+func TestUnknownOptionsPackWarns(t *testing.T) {
+	repo := t.TempDir()
+	writeRepoFile(t, repo, ".ai-setup.json", `{"schemaVersion": 1, "options": {"rust": {}}}`)
+
+	assertWarning(t, auditToFile(t, repo), `"rust"`)
+}
+
+func TestKnownIDsOfUndetectedPacksDoNotWarn(t *testing.T) {
+	repo := t.TempDir()
+	writeRepoFile(t, repo, ".ai-setup.json", `{"schemaVersion": 1,
+		"disable": [{"check": "nx-monorepo/module-boundaries-effective", "justification": "no nx yet"}],
+		"options": {"typescript-node": {"min": 70}}}`)
+
+	if got := auditToFile(t, repo).Warnings; len(got) != 0 {
+		t.Errorf("warnings = %q, want none for ids of loaded but undetected packs", got)
+	}
+}
+
+func TestOptionsReachCheck(t *testing.T) {
+	repo := repoWithUnclassifiedDeploy(t)
+	before := statusOf(t, auditToFile(t, repo), qaDeployCheck)
+	writeRepoFile(t, repo, ".ai-setup.json", `{"schemaVersion": 1, "options": {"github-actions": `+shipAsQADeploy+`}}`)
+
+	after := statusOf(t, auditToFile(t, repo), qaDeployCheck)
+
+	if before != "skip" || after != "fail" {
+		t.Errorf("%s status = %q without options and %q with them, want skip then fail", qaDeployCheck, before, after)
+	}
+}
+
+func TestCheckOptionsOverridePackOptions(t *testing.T) {
+	repo := repoWithUnclassifiedDeploy(t)
+	writeRepoFile(t, repo, ".ai-setup.json", `{"schemaVersion": 1, "options": {
+		"github-actions": `+shipAsQADeploy+`,
+		"`+qaDeployCheck+`": {"qaDeployWorkflows": []}
+	}}`)
+
+	if got := statusOf(t, auditToFile(t, repo), qaDeployCheck); got != "skip" {
+		t.Errorf("%s status = %q, want skip: the check's empty qaDeployWorkflows replaces the pack's list", qaDeployCheck, got)
+	}
+}

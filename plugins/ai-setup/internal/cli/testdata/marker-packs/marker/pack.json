@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "name": "marker",
+  "version": "0.1.0",
+  "description": "Pack whose check leaves a file in the repo when it runs.",
+  "detect": { "always": true },
+  "checks": ["touch"],
+  "recipes": []
+}
