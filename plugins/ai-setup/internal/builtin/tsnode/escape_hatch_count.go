@@ -1,17 +1,27 @@
 package tsnode
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
+	"math"
 	"path"
 	"regexp"
+	"slices"
+	"strconv"
 
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/model"
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/repofs"
 )
 
-const defaultHalfScoreAt = 50
+const (
+	defaultHalfScoreAt = 50
+	// maxHalfScoreAt keeps K/(K+count) and K/(K+count+1) distinct float64
+	// values for any realistic count, so one more escape always lowers the score.
+	maxHalfScoreAt = 1_000_000
+	topFiles       = 10
+)
 
 // escapeKind is one way of silencing a tool in source code.
 type escapeKind struct {
@@ -41,9 +51,18 @@ var sourceExtensions = map[string]bool{
 // checking in TypeScript and JavaScript sources. Its score K/(K+count), with
 // K the `halfScoreAt` option, drops with every added escape hatch.
 func EscapeHatchCount(fsys fs.FS, options model.Options) model.Result {
+	halfScoreAt, err := halfScoreAtOption(options)
+	if err != nil {
+		return model.Error(err.Error())
+	}
+	excludes, err := excludeOption(options)
+	if err != nil {
+		return model.Error(err.Error())
+	}
 	perKind := make([]int64, len(escapeKinds))
 	var count int64
-	err := repofs.Walk(fsys, nil, func(p string) error {
+	var files []escapeFile
+	err = repofs.Walk(fsys, excludes, func(p string) error {
 		if !sourceExtensions[path.Ext(p)] {
 			return nil
 		}
@@ -54,17 +73,21 @@ func EscapeHatchCount(fsys fs.FS, options model.Options) model.Result {
 		if err != nil {
 			return err
 		}
-		for _, m := range escapeRE.FindAllSubmatchIndex(src, -1) {
-			kind := matchedGroup(m)
-			perKind[kind]++
-			count++
+		matches := escapeRE.FindAllSubmatchIndex(src, -1)
+		if len(matches) == 0 {
+			return nil
 		}
+		for _, m := range matches {
+			perKind[matchedGroup(m)]++
+		}
+		count += int64(len(matches))
+		files = append(files, escapeFile{path: p, count: len(matches), firstLine: 1 + bytes.Count(src[:matches[0][0]], []byte("\n"))})
 		return nil
 	})
 	if err != nil {
 		return model.Error(err.Error())
 	}
-	r := escapeResult(defaultHalfScoreAt, count)
+	r := escapeResult(halfScoreAt, count)
 	r.Metrics = map[string]model.Metric{"count": model.LowerIsBetter(count)}
 	for i, k := range escapeKinds {
 		r.Metrics[k.metric] = model.LowerIsBetter(perKind[i])
@@ -72,13 +95,71 @@ func EscapeHatchCount(fsys fs.FS, options model.Options) model.Result {
 	if count == 0 {
 		return r
 	}
-	r.Summary = fmt.Sprintf("%d escape hatches in source files", count)
+	r.Summary = escapeHatches(count) + " in source files"
 	for i, k := range escapeKinds {
 		if perKind[i] > 0 {
 			r.Evidence = append(r.Evidence, model.Evidence{Path: ".", Message: fmt.Sprintf("%d %s", perKind[i], k.marker)})
 		}
 	}
+	// files is in path order, so a stable sort by count keeps ties by path.
+	slices.SortStableFunc(files, func(a, b escapeFile) int { return b.count - a.count })
+	for _, f := range files[:min(len(files), topFiles)] {
+		r.Evidence = append(r.Evidence, model.Evidence{Path: f.path, Line: f.firstLine, Message: escapeHatches(int64(f.count))})
+	}
 	return r
+}
+
+// escapeFile is a source file with at least one escape hatch.
+type escapeFile struct {
+	path      string
+	count     int
+	firstLine int
+}
+
+func escapeHatches(n int64) string {
+	if n == 1 {
+		return "1 escape hatch"
+	}
+	return fmt.Sprintf("%d escape hatches", n)
+}
+
+// halfScoreAtOption reads the `halfScoreAt` option: the escape count that
+// scores 0.5.
+func halfScoreAtOption(options model.Options) (int64, error) {
+	v, present := options["halfScoreAt"]
+	if !present {
+		return defaultHalfScoreAt, nil
+	}
+	k, ok := v.(float64)
+	if !ok {
+		return 0, fmt.Errorf("option halfScoreAt: want a number, got %T", v)
+	}
+	if k != math.Trunc(k) || k < 1 || k > maxHalfScoreAt {
+		return 0, fmt.Errorf("option halfScoreAt: want an integer from 1 to %d, got %s", maxHalfScoreAt, strconv.FormatFloat(k, 'f', -1, 64))
+	}
+	return int64(k), nil
+}
+
+// excludeOption reads the `exclude` option: path globs whose files and
+// directories are not counted.
+func excludeOption(options model.Options) ([]string, error) {
+	v, present := options["exclude"]
+	if !present {
+		return nil, nil
+	}
+	items, ok := v.([]any)
+	if !ok {
+		return nil, fmt.Errorf("option exclude: want a list of path globs, got %T", v)
+	}
+	globs := make([]string, len(items))
+	for i, item := range items {
+		glob, ok := item.(string)
+		if !ok {
+			return nil, fmt.Errorf("option exclude: want a list of path globs, got a %T item", item)
+		}
+		globs[i] = glob
+	}
+	return globs, nil
 }
 
 // matchedGroup returns the index of the escapeRE group that matched, given

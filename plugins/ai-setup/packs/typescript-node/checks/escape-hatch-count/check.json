@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "typescript-node/escape-hatch-count",
+  "title": "Escape hatches in the sources",
+  "description": "Counts istanbul, c8 and v8 ignore hints, eslint-disable comments and @ts-expect-error, @ts-ignore and @ts-nocheck directives in TypeScript and JavaScript sources. Scores K/(K+count), with K the halfScoreAt option (default 50), so every added escape hatch lowers the score. Files under node_modules, dist, other build directories and the exclude option's globs are ignored.",
+  "layer": "escapes",
+  "weight": 1,
+  "run": ["ai-setup", "builtin", "typescript-node/escape-hatch-count"],
+  "requires": []
+}
