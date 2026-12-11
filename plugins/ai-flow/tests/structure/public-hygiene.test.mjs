@@ -74,6 +74,72 @@ test('negative: a directory outside a git work tree exits 2 with a diagnostic (R
   assert.match(r.stderr, /not inside a git work tree/);
 });
 
+// Split literals keep this file clean under its own scan (the self-scan of the repo).
+const USERS = '/Use' + 'rs/';
+const HOME_DIR = '/ho' + 'me/';
+const WIN_USERS = 'C:\\Use' + 'rs\\';
+const SYNTHETIC_USER = 'zq-synthetic-user';
+
+test('negative: a tracked home path is reported as path:line: home-path and the path text is not printed (REQ-008 S2, REQ-009 S1)', () => {
+  const repo = tempRepo({
+    'docs/a.md': `# A\n\nsee ${USERS}${SYNTHETIC_USER}/src\n`,
+    'docs/b.md': `x\n${HOME_DIR}${SYNTHETIC_USER}/x\n${WIN_USERS}${SYNTHETIC_USER}\\x\n`,
+  });
+  const r = runCli(repo);
+  assert.equal(r.status, 1, r.out);
+  assert.deepEqual(findingLines(r.stdout), ['docs/a.md:3: home-path', 'docs/b.md:2: home-path', 'docs/b.md:3: home-path']);
+  assert.ok(!r.out.includes(SYNTHETIC_USER), 'matched text printed');
+});
+
+test('negative: a non-reserved email is reported with the email rule (REQ-009 S2)', () => {
+  const address = 'someone' + '@' + 'zq-synthetic.io';
+  const repo = tempRepo({ 'a.md': `contact ${address}\n` });
+  const r = runCli(repo);
+  assert.equal(r.status, 1, r.out);
+  assert.deepEqual(findingLines(r.stdout), ['a.md:1: email']);
+  assert.ok(!r.out.includes(address), 'matched text printed');
+});
+
+test('reserved-domain emails pass (REQ-009 S3)', () => {
+  const repo = tempRepo({ 'a.md': 'a@example.com\nb@foo.test\nc@x.invalid\n' });
+  const r = runCli(repo);
+  assert.equal(r.status, 0, r.out);
+  assert.deepEqual(findingLines(r.stdout), []);
+});
+
+test('negative: a CLI limit reset line with an Area/Location zone is reported (REQ-009 S4)', () => {
+  const zone = 'Europe/' + 'Zq_Synthetic';
+  const repo = tempRepo({ 'a.md': `ok\nYou've hit your limit · resets 5pm (${zone})\n` });
+  const r = runCli(repo);
+  assert.equal(r.status, 1, r.out);
+  assert.deepEqual(findingLines(r.stdout), ['a.md:2: limit-timezone']);
+  assert.ok(!r.out.includes(zone), 'matched text printed');
+});
+
+test('placeholder home paths pass (REQ-009 S5)', () => {
+  const repo = tempRepo({ 'a.md': `${USERS}<you>/project\n${HOME_DIR}user/x\n${HOME_DIR}cwd\nthe workspace is <kept>${HOME_DIR}cwd.\n` });
+  const r = runCli(repo);
+  assert.equal(r.status, 0, r.out);
+  assert.deepEqual(findingLines(r.stdout), []);
+});
+
+test('negative: home-slug, temp-path, claude-tmp and credential samples are each reported with their rule id', () => {
+  const samples = {
+    'slug.md': ['home-slug', `/tmp/x/-Use${'rs-'}${SYNTHETIC_USER}-src/s`],
+    'temp.md': ['temp-path', `/private/var/${'folders/'}zq/zq_synthetic/T/x`],
+    'tmp.md': ['claude-tmp', `/private/tmp/claude-${'501'}/x`],
+    'key.md': ['credential', `token sk-ant-${'api03-'}ZqSyntheticZqSyntheticZqSynthetic`],
+    'pem.md': ['credential', `-----BEGIN ${'PRIVATE KEY'}-----`],
+  };
+  const repo = tempRepo(Object.fromEntries(Object.entries(samples).map(([file, [, text]]) => [file, `${text}\n`])));
+  const r = runCli(repo);
+  assert.equal(r.status, 1, r.out);
+  const expected = Object.entries(samples).map(([file, [rule]]) => `${file}:1: ${rule}`).sort();
+  assert.deepEqual(findingLines(r.stdout).sort(), expected);
+  for (const [, text] of Object.values(samples)) assert.ok(!r.out.includes(text), 'matched text printed');
+  assert.ok(!r.out.includes('ZqSynthetic'), 'credential text printed');
+});
+
 const importSpecifiers = (source) =>
   [...source.matchAll(/^\s*import\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]|\bimport\(\s*['"]([^'"]+)['"]\s*\)/gm)].map(
     (m) => m[1] ?? m[2],

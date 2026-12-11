@@ -24,7 +24,53 @@ export function readTextFile(file) {
   return buf.toString('utf8');
 }
 
-export const USAGE = `usage: node scripts/public-hygiene.mjs [--root <dir>] [--base <ref>] [--no-commits] [--allowlist <file>] [--help]
+// Rule sources are written (escaped slashes, character classes, split strings) so this file
+// does not match its own rules.
+const HOME_PLACEHOLDERS = new Set(['user', 'cwd', 'me', 'runner']);
+const RESERVED_EMAIL_DOMAIN = /(?:^|\.)example\.(?:com|net|org)$|\.(?:example|invalid|test|localhost)$/i;
+const ALLOWED_EMAILS = new Set(['noreply' + '@' + 'anthropic.com']);
+
+export const GENERIC_RULES = Object.freeze([
+  {
+    id: 'home-path',
+    re: /(?<![\w.-])\/(?:Users|home)\/([A-Za-z0-9][\w-]*(?:\.[\w-]+)*)|\b[A-Za-z]:\\Users\\([A-Za-z0-9][\w-]*(?:[. ][\w-]+)*)/,
+    ignore: (m) => HOME_PLACEHOLDERS.has(m[1] ?? m[2]),
+  },
+  { id: 'home-slug', re: /-Users-[A-Za-z0-9._]+-/ },
+  { id: 'temp-path', re: /\/private\/var\/folders\// },
+  { id: 'claude-tmp', re: /tmp[/-]claude-\d+[/-]/ },
+  {
+    id: 'email',
+    re: /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})/,
+    ignore: (m) => RESERVED_EMAIL_DOMAIN.test(m[1]) || ALLOWED_EMAILS.has(m[0].toLowerCase()),
+  },
+  // Same pattern as evals/tooling/lib/scrub.mjs LIMIT_TIMEZONE, copied: this CLI imports no plugin code.
+  { id: 'limit-timezone', re: /(\bresets [^()\n"]*\()(?!UTC\))[A-Z][A-Za-z_]+(?:\/[A-Za-z0-9_+-]+)+(?=\))/ },
+  {
+    id: 'credential',
+    re: /\bsk-ant-[A-Za-z0-9_-]{20,}|\bghp_[A-Za-z0-9]{36}|\bgithub_pat_[A-Za-z0-9_]{22,}|\bAKIA[0-9A-Z]{16}\b|-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----/,
+  },
+]);
+
+function hasHit(rule, text) {
+  if (!rule.ignore) return rule.re.test(text);
+  const flags = rule.re.flags.includes('g') ? rule.re.flags : `${rule.re.flags}g`;
+  for (const m of text.matchAll(new RegExp(rule.re.source, flags))) if (!rule.ignore(m)) return true;
+  return false;
+}
+
+/** Findings as [{ line, rule }] ordered by line, then rule order. Whole text first, lines only on a hit. */
+export function scanText(text, rules) {
+  const hitRules = rules.filter((rule) => hasHit(rule, text));
+  if (hitRules.length === 0) return [];
+  const findings = [];
+  text.split('\n').forEach((lineText, index) => {
+    for (const rule of hitRules) if (hasHit(rule, lineText)) findings.push({ line: index + 1, rule: rule.id });
+  });
+  return findings;
+}
+
+export const USAGE =`usage: node scripts/public-hygiene.mjs [--root <dir>] [--base <ref>] [--no-commits] [--allowlist <file>] [--help]
   --root <dir>        work tree to scan (default: the git work tree containing the current directory)
   --base <ref>        commit messages in merge-base(HEAD, <ref>)..HEAD are scanned (default: origin/main)
   --no-commits        scan tracked files only, not commit messages
@@ -74,14 +120,20 @@ export function main(argv, env, { cwd = process.cwd(), stdout = process.stdout, 
   }
   const root = top.stdout.trim();
   let scanned = 0;
+  let findings = 0;
   for (const rel of listTrackedFiles(root)) {
     const file = path.join(root, rel);
     if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) continue;
-    if (readTextFile(file) === null) continue;
+    const text = readTextFile(file);
+    if (text === null) continue;
     scanned += 1;
+    for (const { line, rule } of scanText(text, GENERIC_RULES)) {
+      stdout.write(`${rel}:${line}: ${rule}\n`);
+      findings += 1;
+    }
   }
-  stderr.write(`public-hygiene: 0 findings, ${scanned} files scanned\n`);
-  return 0;
+  stderr.write(`public-hygiene: ${findings} findings, ${scanned} files scanned\n`);
+  return findings > 0 ? 1 : 0;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
