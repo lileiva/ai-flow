@@ -19,12 +19,13 @@ import (
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/runner"
 )
 
-const auditUsage = "usage: ai-setup audit <repo> [--offline] [--json <file|->] [--check <id>]... [--packs-dir <dir>]... [--config <file>]"
+const auditUsage = "usage: ai-setup audit <repo> [--offline] [--json <file|->] [--md <file|->] [--check <id>]... [--packs-dir <dir>]... [--config <file>]"
 
 type auditOptions struct {
 	repo     string
 	offline  bool
 	jsonOut  string
+	mdOut    string
 	only     checkFilter
 	packDirs stringList
 	config   string
@@ -51,9 +52,21 @@ func runAudit(args []string, stdout, stderr io.Writer, env []string) int {
 		return exitUsage
 	}
 	r := audit(opts, all, cfg, at)
-	if err := writeOutput(opts.jsonOut, jsonx.Marshal(r), stdout); err != nil {
-		fmt.Fprintf(stderr, "ai-setup: writing report: %v\n", err)
-		return exitUsage
+	outputs := []struct {
+		path string
+		data []byte
+	}{
+		{opts.jsonOut, jsonx.Marshal(r)},
+		{opts.mdOut, report.Markdown(r)},
+	}
+	for _, out := range outputs {
+		if out.path == "" {
+			continue
+		}
+		if err := writeOutput(out.path, out.data, stdout); err != nil {
+			fmt.Fprintf(stderr, "ai-setup: writing report: %v\n", err)
+			return exitUsage
+		}
 	}
 	return 0
 }
@@ -69,7 +82,8 @@ func parseAudit(args []string, stderr io.Writer) (auditOptions, bool) {
 		fs.PrintDefaults()
 	}
 	fs.BoolVar(&opts.offline, "offline", false, "run only checks that need no network")
-	fs.StringVar(&opts.jsonOut, "json", stdoutPath, "write the JSON report to `file` (- for stdout)")
+	fs.StringVar(&opts.jsonOut, "json", "", "write the JSON report to `file` (- for stdout; the default without --md)")
+	fs.StringVar(&opts.mdOut, "md", "", "also write the Markdown report to `file` (- for stdout)")
 	fs.Var(opts.only, "check", "run only the check with this `id` (repeatable)")
 	fs.Var(&opts.packDirs, "packs-dir", "also load third-party packs from `dir` (repeatable)")
 	fs.StringVar(&opts.config, "config", "", "read the config from `file` instead of <repo>/"+config.FileName)
@@ -85,6 +99,9 @@ func parseAudit(args []string, stderr io.Writer) (auditOptions, bool) {
 		fmt.Fprintf(stderr, "ai-setup: unexpected argument %q\n", fs.Arg(0))
 		fs.Usage()
 		return opts, false
+	}
+	if opts.jsonOut == "" && opts.mdOut == "" {
+		opts.jsonOut = stdoutPath
 	}
 	return opts, true
 }
