@@ -1,4 +1,4 @@
-// Discrimination audit (REQ-008 S1): every B2, B2b, 4.6 regression-watch, 4.7 TDD core card, 4.8 qa-verify and 4.9 structural-lessons check has a negative test that runs it on a seeded violation.
+// Discrimination audit (REQ-008 S1): every B2, B2b, 4.6 regression-watch, 4.7 TDD core card, 4.8 qa-verify, 4.9 structural-lessons and 4.10 trustworthy-verification check has a negative test that runs it on a seeded violation.
 // Also: main is untouched by B2 (REQ-022 S2).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -320,6 +320,19 @@ test('every 4.9 structural-lessons check has a declared negative test (REQ-028 S
   assert.deepEqual(missingNegatives(STRUCTURAL_49_CHECKS, readPluginFile), []);
 });
 
+// ---- 4.10 trustworthy-verification checks (REQ-078): check id -> [test file relative to the plugin root, negative test title] ----
+const TRUST_410_CHECKS = {
+  '0.1 REQ-056 marker fence': ['tests/structure/verification-trust.test.mjs', 'negative: a verifier copy without the marker fence is flagged (REQ-056 S5)'],
+};
+
+const TRUST_410_NEGATIVE_REQS = ['REQ-056'];
+
+test('every 4.10 trustworthy-verification check has a declared negative test (REQ-078 S1)', () => {
+  const reqs = new Set(Object.keys(TRUST_410_CHECKS).flatMap((id) => id.match(/REQ-\d{3}/g) ?? []));
+  assert.deepEqual(TRUST_410_NEGATIVE_REQS.filter((r) => !reqs.has(r)), [], 'requirements with no entry in TRUST_410_CHECKS');
+  assert.deepEqual(missingNegatives(TRUST_410_CHECKS, readPluginFile), []);
+});
+
 // ---- shared negatives across registries (REQ-027) ----
 // Registries in release order, each with the directory its paths are relative to (from the plugin root).
 const REGISTRIES = [
@@ -329,6 +342,7 @@ const REGISTRIES = [
   [CARD_47_CHECKS, ''],
   [QA_48_CHECKS, ''],
   [STRUCTURAL_49_CHECKS, ''],
+  [TRUST_410_CHECKS, ''],
 ];
 
 /** Groups of ids naming the same [file, title] where a later id does not supersede an earlier one of its group. */
