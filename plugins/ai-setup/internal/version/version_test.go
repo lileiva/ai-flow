@@ -56,6 +56,53 @@ func TestVersionSync(t *testing.T) {
 	}
 }
 
+// The marketplace is shared with ai-flow: ai-flow keeps the first slot and
+// owns metadata.version, so ai-setup is appended without bumping either.
+func TestMarketplaceEntry(t *testing.T) {
+	data, err := os.ReadFile(pluginRoot + "/../../.claude-plugin/marketplace.json")
+	if err != nil {
+		t.Fatalf("reading marketplace.json: %v", err)
+	}
+	var marketplace struct {
+		Metadata struct {
+			Version string `json:"version"`
+		} `json:"metadata"`
+		Plugins []struct {
+			Name    string `json:"name"`
+			Source  string `json:"source"`
+			Version string `json:"version"`
+		} `json:"plugins"`
+	}
+	if err := json.Unmarshal(data, &marketplace); err != nil {
+		t.Fatalf("decoding marketplace.json: %v", err)
+	}
+	if len(marketplace.Plugins) == 0 {
+		t.Fatalf("marketplace.json lists no plugins")
+	}
+
+	if first := marketplace.Plugins[0].Name; first != "ai-flow" {
+		t.Errorf("first plugin = %q, want \"ai-flow\"", first)
+	}
+	aiFlowVersion := jsonVersion(t, pluginRoot+"/../ai-flow/.claude-plugin/plugin.json")
+	if got := marketplace.Metadata.Version; got != aiFlowVersion {
+		t.Errorf("metadata.version = %q, want ai-flow's %q", got, aiFlowVersion)
+	}
+
+	last := marketplace.Plugins[len(marketplace.Plugins)-1]
+	if last.Name != "ai-setup" {
+		t.Fatalf("last plugin = %q, want \"ai-setup\"", last.Name)
+	}
+	if last.Version != version.Version {
+		t.Errorf("ai-setup marketplace version = %q, want %q", last.Version, version.Version)
+	}
+	if last.Source != "./plugins/ai-setup" {
+		t.Errorf("ai-setup source = %q, want \"./plugins/ai-setup\"", last.Source)
+	}
+	if _, err := os.Stat(pluginRoot + "/../../" + last.Source + "/.claude-plugin/plugin.json"); err != nil {
+		t.Errorf("ai-setup source %q has no plugin manifest: %v", last.Source, err)
+	}
+}
+
 var datedRelease = regexp.MustCompile(`^## \[[^\]]+\] - \d{4}-\d{2}-\d{2}$`)
 
 // Committed checksums mean the version is being released, so its changelog

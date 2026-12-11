@@ -329,6 +329,10 @@ Replace `--candidate` with a run's `summary.json`. A metric regresses when it is
 - Subagents launched by another subagent (for example when the flow is delegated to the `ai-flow:orchestrator` agent) are not in the trace, so their TDD, artifact and tool-use grades are recorded as n/a.
 - As shipped, v3.4.0's SessionStart hook never runs on Unix (`run-hook.cmd` is not executable, exit 126), so its injection is 0 tokens. The baseline records both this as-shipped value and the intended cost measured on temp plugin copies (about 2.8k hook tokens on sonnet). This is fixed in 4.0.0-alpha.2 (the hook now runs), so candidate runs carry the injection and the baseline does not.
 
+## ai-setup
+
+The marketplace also ships ai-setup, a separate plugin that audits how ready a repository is for AI-assisted delivery, scores it per layer out of 10, and keeps the score from going down with a ratchet. It works with or without AI-Flow. Install it with `/plugin install ai-setup --marketplace lileiva/ai-flow` (Claude Code 2.1.275 or later), or with `/plugin install ai-setup@ai-flow` after Step 1 above. See [plugins/ai-setup/README.md](plugins/ai-setup/README.md).
+
 ## License
 
 MIT
