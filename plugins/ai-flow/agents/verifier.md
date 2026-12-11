@@ -60,7 +60,9 @@ git diff {base_sha}...HEAD -U0 -- <test paths> | grep -E '^\+(.*[^[:alnum:]_.])?
 - The update, remove and unlisted findings in §5: WARNING.
 - Each task's watch result in its tdd_evidence: missing is WARNING; a watch failing on a test outside the apply baseline is CRITICAL, because the task broke a test its watch was there to guard.
 
-Record `evidence.test_diff` as `{base, tasks_checked, keep_edits, unlisted_edits}`.
+Count check: compare this run's executed, skipped and todo counts with those in the apply baseline. Skipped or todo rising above the baseline is a finding unless an approved quarantine explains it. Executed falling below the baseline executed minus the cases of tests with a remove disposition is a finding, unless the drop matches a `count_delta` the implementer recorded in tdd_evidence for a shrunk parametrized table. Increases in executed are fine. Count findings are WARNING, because parametrized and generated tests make counts fuzzy. Skip a count that is null in the baseline and say so.
+
+Record `evidence.test_diff` as `{base, tasks_checked, keep_edits, unlisted_edits, counts}`, with counts as `{baseline, head, expected_delta, finding}`.
 
 ## Spec Compliance Matrix
 
@@ -146,7 +148,8 @@ Return the shared envelope from `${CLAUDE_PLUGIN_ROOT}/skills/_shared/persistenc
   "evidence": {
     "commands": [{"cmd": "bash plugins/ai-flow/tests/run.sh", "exit": 0}],
     "tdd_evidence_checked": ["1.1", "1.2"],
-    "test_diff": {"base": "<sha> | inferred: <sha> | unavailable: <error>", "tasks_checked": ["1.1", "1.2"], "keep_edits": [], "unlisted_edits": []},
+    "test_diff": {"base": "<sha> | inferred: <sha> | unavailable: <error>", "tasks_checked": ["1.1", "1.2"], "keep_edits": [], "unlisted_edits": [],
+      "counts": {"baseline": {"executed": 412, "skipped": 3, "todo": 1}, "head": {"executed": 416, "skipped": 3, "todo": 1}, "expected_delta": 0, "finding": "ok | WARNING"}},
     "qa_map": {"map": "qa/verification-map.yaml", "max_rounds": 2, "features": ["booking-smoke"], "uncovered": []},
     "head_sha": "<sha>",
     "branch": "<branch>"

@@ -81,6 +81,12 @@ The coordinator saves `flow/{change-name}/apply-baseline` once, before the first
 - `todo`: todo or pending tests.
 - A count is null when the runner prints none; the verifier then skips that count and says so.
 
+### tdd_evidence
+
+The implementer Return Contract lists every tdd_evidence field. Optional ones:
+
+- `count_delta`: `{executed, reason}`, the expected change in the executed count when a task shrinks a parametrized table; the verifier accepts a drop that matches it.
+
 ## DAG State Persistence
 
 The coordinator owns the DAG state and saves it after each phase transition. The proposer (pending-approval state, after saving the proposal) and the archivist (archived state) also write it. Every writer reads the current state first and upserts the full document:

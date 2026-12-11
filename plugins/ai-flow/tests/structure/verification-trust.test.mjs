@@ -268,3 +268,43 @@ test('negative: a verifier copy that diffs against the commit before the first t
   assert.notEqual(copy, verifier);
   assert.deepEqual(verifierBaseProblems(copy), ['verifier does not read base_sha']);
 });
+
+const COUNT_RULES = [
+  ['count check lacks skipped and todo rising above the baseline', /skipped[^.\n]*todo[^.\n]*(rising|rise|above)[^.\n]*baseline/i],
+  ['count check lacks executed below the baseline minus remove-disposition cases', /executed[^.\n]*(below|falling|drop)[^.\n]*baseline[^.\n]*remove/i],
+  ['count check does not accept increases', /increases?[^.\n]*(fine|acceptable)/i],
+  ['count check does not accept a recorded count_delta', /count_delta/],
+  ['count findings are not WARNING', /WARNING/],
+];
+
+const countCheckParagraph = (verifierText) =>
+  withoutFences(sectionText(verifierText, 'Test Diff Check')).match(/^Count check[^\n]*$/m)?.[0] ?? '';
+
+/** The one-sided, WARNING-only test-count check in the verifier and the implementer's count_delta record. */
+function countCheckProblems(verifierText, implementerText) {
+  const paragraph = countCheckParagraph(verifierText);
+  const verifierProblems = paragraph
+    ? COUNT_RULES.filter(([, re]) => !re.test(paragraph)).map(([problem]) => problem)
+    : ['count check missing'];
+  if (/\bcounts?\b[^.\n]*CRITICAL/i.test(sectionText(verifierText, 'Test Diff Check'))) verifierProblems.push('count drop is CRITICAL');
+  const recordsDelta = /count_delta[^.\n]*parametri[sz]ed|parametri[sz]ed[^.\n]*count_delta/i.test(
+    sectionText(implementerText, 'Return Contract'),
+  );
+  return recordsDelta ? verifierProblems : [...verifierProblems, 'implementer does not record count_delta for a parametrized shrink'];
+}
+
+const implementer = read('agents/implementer.md');
+
+test('the verifier count check is one-sided, accepts a recorded count_delta and is WARNING only (REQ-057 S1-S3)', () => {
+  assert.deepEqual(countCheckProblems(verifier, implementer), []);
+});
+
+test('negative: a verifier copy without the count check or with a CRITICAL count drop is flagged (REQ-057 S4)', () => {
+  const paragraph = countCheckParagraph(verifier);
+  const withoutCheck = verifier.replace(paragraph, '');
+  assert.notEqual(withoutCheck, verifier);
+  assert.deepEqual(countCheckProblems(withoutCheck, implementer), ['count check missing']);
+  const criticalDrop = verifier.replace(paragraph, `${paragraph} An executed count drop is CRITICAL.`);
+  assert.notEqual(criticalDrop, verifier);
+  assert.deepEqual(countCheckProblems(criticalDrop, implementer), ['count drop is CRITICAL']);
+});

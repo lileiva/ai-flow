@@ -148,6 +148,7 @@ Return the shared envelope defined in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/pers
       "watch": {"tier": 2, "command": "...", "result": "9/9 pass", "escalation": "none"},
       "dispositions": [{"test": "path > name", "disposition": "keep | update | remove | create", "req": "REQ-x", "red_seen": true, "amended": false}],
       "out_of_watch": {"test": "path > name", "failing": "the failing assertion line", "changed_files": ["src/..."], "reverted": false},
+      "count_delta": {"executed": -4, "reason": "parametrized table for REQ-x shrank from 10 to 6 cases"},
       "na_reason": "only when mode is n/a",
       "verify_command": "only when mode is n/a"
     }
@@ -155,7 +156,9 @@ Return the shared envelope defined in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/pers
 }
 ```
 
-Fields: task, mode, test_files, red.command, red.failing, red.after_test_write, red_before_impl, green.summary, watch.tier, watch.command, watch.result, dispositions, out_of_watch, na_reason, verify_command.
+Fields: task, mode, test_files, red.command, red.failing, red.after_test_write, red_before_impl, green.summary, watch.tier, watch.command, watch.result, dispositions, out_of_watch, count_delta, na_reason, verify_command.
+
+When a task shrinks a parametrized table, record the expected change in the executed count and its reason in count_delta, so the verifier's count check accepts the drop.
 
 When mode is n/a, give na_reason and verify_command instead of the red and green records. watch and dispositions are required in both modes; watch.result is the result at the final GREEN. out_of_watch comes only with status needs_input for an out-of-watch failure. When status is blocked, add blocked_reason. If you need a decision from the user, return open_questions and do not ask the user yourself.
 
