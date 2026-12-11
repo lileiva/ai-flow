@@ -121,6 +121,37 @@ func TestAuditRunsOnlyDetectedPacks(t *testing.T) {
 	}
 }
 
+func TestAuditWithoutNxJSONOmitsNxPack(t *testing.T) {
+	repo := t.TempDir()
+	for name, content := range map[string]string{
+		"package.json":          `{"name":"app","devDependencies":{"typescript":"^5"}}`,
+		"eslint.config.mjs":     "export default [];\n",
+		"apps/api/project.json": `{"name":"api"}`,
+	} {
+		writeRepoFile(t, repo, name, content)
+	}
+
+	report := auditToFile(t, repo)
+
+	for _, c := range report.Checks {
+		if strings.HasPrefix(c.ID, "nx-monorepo/") {
+			t.Errorf("check %s ran in a repo without nx.json, want no nx-monorepo checks", c.ID)
+		}
+	}
+	statusOf(t, report, "typescript-node/escape-hatch-count")
+}
+
+func writeRepoFile(t *testing.T, repo, name, content string) {
+	t.Helper()
+	p := filepath.Join(repo, filepath.FromSlash(name))
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestAuditWithoutRepoExits2WithUsage(t *testing.T) {
 	got := runIn(t, t.TempDir(), nil, "audit")
 

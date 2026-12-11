@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "nx-monorepo/module-boundaries-effective",
+  "title": "Nx module boundaries are effective",
+  "description": "Fails unless an ESLint configuration enables @nx/enforce-module-boundaries (or the legacy @nrwl/nx rule), no depConstraint lets sourceTag '*' depend on libraries tagged '*', and every project.json declares tags. Reports the metrics untaggedProjects and catchAll. Configurations are read as text, not evaluated.",
+  "layer": "ci",
+  "weight": 1,
+  "run": ["ai-setup", "builtin", "nx-monorepo/module-boundaries-effective"],
+  "requires": []
+}
