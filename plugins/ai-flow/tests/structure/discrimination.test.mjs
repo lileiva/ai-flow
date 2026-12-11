@@ -353,9 +353,13 @@ const TRUST_410_CHECKS = {
   '3.2 REQ-070 bootstrap': ['tests/structure/verification-trust.test.mjs', 'negative: an archivist copy without the one-time bootstrap is flagged (REQ-070 S1)'],
   '3.3 REQ-067 fallback names the ledger': ['tests/structure/verification-trust.test.mjs', 'negative: an engram-fallback copy without flow-lessons is flagged (REQ-067 S2)'],
   '3.4 REQ-071 approved rules only': ['tests/structure/verification-trust.test.mjs', 'negative: a planner copy that applies proposed ledger entries as rules is flagged (REQ-071 S2)'],
+  '4.1 REQ-072 report not proof': ['tests/structure/verification-trust.test.mjs', 'negative: a core copy without the report-not-proof sentence is flagged (REQ-072 S2)'],
+  '4.1 REQ-073 still running': ['tests/structure/verification-trust.test.mjs', 'negative: a core copy without the still-running rule is flagged (REQ-073 S2)'],
+  '4.1 REQ-074 continuation bound': ['tests/structure/verification-trust.test.mjs', 'negative: a core copy without a continuation bound is flagged (REQ-074 S2)'],
+  '4.1 REQ-075 early stops': ['tests/structure/verification-trust.test.mjs', 'negative: a core copy missing the slow-test early stop is flagged naming it (REQ-075 S2)'],
 };
 
-const TRUST_410_NEGATIVE_REQS = ['REQ-055', 'REQ-056', 'REQ-057', 'REQ-058', 'REQ-059', 'REQ-060', 'REQ-061', 'REQ-062', 'REQ-063', 'REQ-064', 'REQ-065', 'REQ-066', 'REQ-067', 'REQ-068', 'REQ-069', 'REQ-070', 'REQ-071', 'REQ-077'];
+const TRUST_410_NEGATIVE_REQS = ['REQ-055', 'REQ-056', 'REQ-057', 'REQ-058', 'REQ-059', 'REQ-060', 'REQ-061', 'REQ-062', 'REQ-063', 'REQ-064', 'REQ-065', 'REQ-066', 'REQ-067', 'REQ-068', 'REQ-069', 'REQ-070', 'REQ-071', 'REQ-072', 'REQ-073', 'REQ-074', 'REQ-075', 'REQ-077'];
 
 test('every 4.10 trustworthy-verification check has a declared negative test (REQ-078 S1)', () => {
   const reqs = new Set(Object.keys(TRUST_410_CHECKS).flatMap((id) => id.match(/REQ-\d{3}/g) ?? []));

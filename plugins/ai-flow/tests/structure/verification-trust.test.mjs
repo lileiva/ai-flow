@@ -805,3 +805,69 @@ test('negative: a planner copy that applies proposed ledger entries as rules is 
   assert.notEqual(copy, planner);
   assert.deepEqual(approvedRulesProblems('agents/planner.md', copy), ['agents/planner.md treats proposed ledger entries as rules']);
 });
+
+const core = read('skills/using-ai-flow/SKILL.md');
+
+/** From `### {title}` to the next `### ` or `## ` heading (sectionText stops only at `## `). */
+function h3Section(text, title) {
+  const start = text.indexOf(`### ${title}\n`);
+  if (start === -1) return '';
+  const rest = text.slice(start + title.length + 5);
+  const end = rest.search(/^#{2,3} /m);
+  return end === -1 ? rest : rest.slice(0, end);
+}
+
+const EARLY_STOPS = [
+  ['long phase', /long phase/i],
+  ['filling context', /filling context/i],
+  ['slow test', /slow test/i],
+  ['should work', /should work/i],
+];
+
+function continuationBound(lines) {
+  const line = lines.find((l) => /unattended/i.test(l) && /at most \d+/.test(l) && /stop and report/.test(l));
+  return line ? Number(line.match(/at most (\d+)/)[1]) : null;
+}
+
+function coreProofProblems(text) {
+  const lines = h3Section(text, 'Handling returns').split('\n');
+  const problems = [];
+  const reportLine = lines.find((l) => /text-only return is a report, not proof/i.test(l));
+  if (!reportLine || !/status/.test(reportLine) || !/evidence/.test(reportLine) || !/exit code/.test(reportLine) || !/artifact key/.test(reportLine)) {
+    problems.push('no report-not-proof rule');
+  }
+  if (!lines.some((l) => /not done while[^.\n]*agent[^.\n]*background command[^.\n]*still run/i.test(l))) problems.push('no still-running rule');
+  const bound = continuationBound(lines);
+  if (!Number.isInteger(bound) || bound < 1) problems.push('no unattended continuation bound');
+  const section = lines.join('\n');
+  for (const [name, re] of EARLY_STOPS) if (!re.test(section)) problems.push(`early stop missing: ${name}`);
+  return problems;
+}
+
+test('Handling returns treats a text return as a report, waits for running agents and commands, bounds unattended continuations and names the early stops (REQ-072 S1, REQ-073 S1, REQ-074 S1, REQ-075 S1)', () => {
+  assert.deepEqual(coreProofProblems(core), []);
+});
+
+test('negative: a core copy without the report-not-proof sentence is flagged (REQ-072 S2)', () => {
+  const copy = core.replace(/A text-only return is a report, not proof:[^.]*\.\s*/, '');
+  assert.notEqual(copy, core);
+  assert.deepEqual(coreProofProblems(copy), ['no report-not-proof rule']);
+});
+
+test('negative: a core copy without the still-running rule is flagged (REQ-073 S2)', () => {
+  const copy = core.replace(/\s*Not done while[^.]*\./, '');
+  assert.notEqual(copy, core);
+  assert.deepEqual(coreProofProblems(copy), ['no still-running rule']);
+});
+
+test('negative: a core copy without a continuation bound is flagged (REQ-074 S2)', () => {
+  const copy = core.replace(/ at most \d+ times,/, '');
+  assert.notEqual(copy, core);
+  assert.deepEqual(coreProofProblems(copy), ['no unattended continuation bound']);
+});
+
+test('negative: a core copy missing the slow-test early stop is flagged naming it (REQ-075 S2)', () => {
+  const copy = core.replace(/,? a slow test/, '');
+  assert.notEqual(copy, core);
+  assert.deepEqual(coreProofProblems(copy), ['early stop missing: slow test']);
+});
