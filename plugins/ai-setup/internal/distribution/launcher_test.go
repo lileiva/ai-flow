@@ -53,13 +53,14 @@ func fakeBinary(t *testing.T, tree launcherTree, exit int) (bin, marker string) 
 }
 
 // stubCurl puts a curl on PATH that logs each call and fails, so any
-// download attempt is both recorded and harmless.
+// download attempt is both recorded and harmless. The testdata stubs follow
+// it, so uname still reports the test platform.
 func stubCurl(t *testing.T, tree launcherTree) (pathEnv, log string) {
 	t.Helper()
 	stubs := filepath.Join(tree.dir, "stubs")
 	log = filepath.Join(tree.dir, "curl.log")
 	writeExecutable(t, filepath.Join(stubs, "curl"), "#!/bin/sh\necho \"$*\" >> '"+log+"'\nexit 1\n")
-	return "PATH=" + stubs + string(os.PathListSeparator) + os.Getenv("PATH"), log
+	return "PATH=" + strings.Join([]string{stubs, absPath(t, stubsDir), os.Getenv("PATH")}, string(os.PathListSeparator)), log
 }
 
 type result struct {
@@ -69,8 +70,20 @@ type result struct {
 
 func runLauncher(t *testing.T, tree launcherTree, env []string, args ...string) result {
 	t.Helper()
+	return run(t, tree, exec.Command("sh", append([]string{tree.launcher}, args...)...), env)
+}
+
+// runLauncherWithUmask runs the launcher from a shell whose umask is umask.
+func runLauncherWithUmask(t *testing.T, tree launcherTree, umask string, env []string, args ...string) result {
+	t.Helper()
+	script := `umask "$1" && shift && exec sh "$@"`
+	argv := append([]string{"-c", script, "sh", umask, tree.launcher}, args...)
+	return run(t, tree, exec.Command("sh", argv...), env)
+}
+
+func run(t *testing.T, tree launcherTree, cmd *exec.Cmd, env []string) result {
+	t.Helper()
 	var stderr bytes.Buffer
-	cmd := exec.Command("sh", append([]string{tree.launcher}, args...)...)
 	cmd.Dir = tree.dir
 	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + tree.dir}, env...)
 	cmd.Stderr = &stderr
