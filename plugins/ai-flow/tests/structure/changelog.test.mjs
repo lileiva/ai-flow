@@ -248,6 +248,43 @@ test('negative: a 4.9.0 entry with a cost figure, without no eval runs, or witho
   assert.deepEqual(entry490Problems(''), ['no 4.9.0 entry']);
 });
 
+// ---- 4.10.0 entry: judge protection, attempt cap and flaky policy, lessons ledger, coordinator wording; no eval runs (REQ-080 S1) ----
+
+const GUARDS_4100 = [
+  ['marker fence or base_sha', /marker[^\n]*(fence|command)|base_sha/i],
+  ['attempt cap', /attempt cap/i],
+  ['flaky policy', /flaky/i],
+  ['lessons ledger', /flow-lessons|lessons ledger/i],
+  ['coordinator wording', /Handling returns|report, not proof/i],
+];
+
+/** What a 4.10.0 entry lacks: the four items, the unattended stop, how it was measured, the 4.11 follow-ups; no cost figures or placeholders. */
+function entry4100Problems(body) {
+  if (!body) return ['no 4.10.0 entry'];
+  const measured = subsection(body, 'Measurement');
+  const followUps = subsection(body, 'Follow-ups');
+  return [
+    ...GUARDS_4100.map(([name, re]) => [`no ${name}`, () => re.test(body)]),
+    ['no unattended stop at the attempt cap', () => /unattended[^\n]*attempt cap|attempt cap[^\n]*unattended/i.test(body)],
+    ['measurement does not name the structural and evals tooling suites', () => /structur/i.test(measured) && /evals tooling/i.test(measured)],
+    ['no "no eval runs"', () => /no eval runs/i.test(measured)],
+    ['cost figure in the entry', () => !/\$\s*\d|cost[^.\n]*\d/i.test(body)],
+    ['placeholder', () => !/TBD|to be (measured|filled)|placeholder/i.test(body)],
+    ['no 4.11 follow-ups', () => /4\.11/.test(followUps)],
+  ].filter(([, ok]) => !ok()).map(([n]) => n);
+}
+
+test('4.10.0 entry names judge protection, the attempt cap and flaky policy, the lessons ledger, coordinator wording and the unattended stop, measured with no eval runs (REQ-080 S1)', () => {
+  assert.deepEqual(entry4100Problems(entry(log(), '4.10.0')), []);
+});
+
+test('negative: a 4.10.0 entry without the unattended stop or with a cost figure is flagged (REQ-080 S1)', () => {
+  const items = 'marker fence over base_sha; the attempt cap; flaky tests; the lessons ledger flow-lessons; Handling returns wording.';
+  const body = `## [4.10.0] - x\n- ${items}\n### Measurement\nThe structural and evals tooling suites passed, no eval runs; cost $2 per run.\n### Follow-ups\n- 4.11: parallel apply.\n`;
+  assert.deepEqual(entry4100Problems(body), ['no unattended stop at the attempt cap', 'cost figure in the entry']);
+  assert.deepEqual(entry4100Problems(''), ['no 4.10.0 entry']);
+});
+
 test('negative: the placeholder Eval comparison is flagged', () => {
   assert.deepEqual(missingEvalSummary('To be filled after the alpha.2 gate.'), ['not a placeholder', 'outcome', 'TDD', 'SessionStart', 'gate SHA']);
 });

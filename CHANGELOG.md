@@ -2,7 +2,35 @@
 
 ## [4.10.0] - 2026-12-11
 
-Trustworthy verification: judge protection, bounded retries with a flaky-test policy, a lessons ledger and coordinator wording on when a phase is done.
+Trustworthy verification: judge protection, bounded retries with a flaky-test policy, a lessons ledger and coordinator wording on when a phase is done. The phases, the DAG, the 12 agents, the five gates and the always-loaded caps are unchanged.
+
+**Unattended runs now stop at the attempt cap.** A task, finding or rework loop that reaches the attempt cap ends the flow with an `ATTEMPT CAP:` line instead of an assumed continue, and a flaky test with no root cause is never quarantined without a user's approval.
+
+### Added
+- **Marker fence in the verifier:** the verifier's Test Diff Check holds one `git diff {base_sha}...HEAD -U0` command piped to `grep -E`, the single source of the skip, focus and todo marker list across JavaScript, Python, Go, Java, Rust and Ruby test styles. The structure suite extracts the pattern and runs it with grep over seeded marker and non-marker lines, and runs the whole command in a temp git repo.
+- **Apply baseline `base_sha` and counts:** the apply baseline records the base commit and the executed, skipped and todo counts, so the verifier diffs against a recorded base instead of inferring it. A one-sided count check reports more skipped or todo tests, or fewer executed tests than the remove dispositions explain, as WARNING; a deliberate shrink of a parametrized table is recorded as `count_delta` in tdd_evidence.
+- **Judge files and spec revision:** the verifier reads changes to runner configuration, coverage thresholds, CI workflows, snapshots and floor tests (WARNING when no task lists them), and warns when the spec changed after Plan approval without a recorded erratum (state `approved_spec`, `spec_errata`).
+- **Attempt ledger** (`coordinating-apply`): state `attempts` counts implementer blocked returns, debugger rounds and verify rework rounds per `{task|finding}|{failing check}` key plus `verify|rework`. The cap is written in one sentence; every other file names it as the attempt cap. At the cap the coordinator stops that loop and reports each attempt.
+- **Flaky policy:** the debugger looks for the root cause first (test order, shared state, time, concurrency, network) and raises the reproduction rate; a sleep or a rerun until it passes is not a fix. A quarantine or deletion needs a written reason in tdd_evidence `flaky` and the user's approval at the next gate; the verifier lists approved quarantines as WARNING and treats a pass only after a rerun as flaky, never PASS.
+- **Lessons ledger** (`flow-lessons/{project-name}`): the archivist keeps one engram ledger of Retro lessons by key, with status proposed, approved, rejected or pruned. A key seen in two or more changes becomes a non-blocking rule proposal (recommended: Keep proposed); entries are pruned when a check enforces them or when unseen for several changes; the first archive bootstraps the ledger once from earlier archive reports. Explorer and planner apply only approved entries.
+- **Registry:** every 4.10 checker has a seeded negative registered in the discrimination audit.
+
+### Changed
+- **Verifier severities:** a test deleted, skipped or focused with no update or remove disposition and no approved quarantine is CRITICAL; an assertion edit to an unlisted test stays WARNING.
+- **regression-watch §1 and §5** agree with the verifier and point to it for the marker list.
+- **Retro items** carry a stable `key:` slug alongside the destination tag.
+- **Core Handling returns** (`using-ai-flow`): a text-only return is a report, not proof, until its status, evidence and artifact keys are checked; a phase is not done while its agent or a background command still runs; unattended, a stopped phase is continued a bounded number of times and the early stops (a long phase, a filling context, a slow test, "it should work") are named; rule proposals are asked after archive and none is approved unattended. The core keeps at least 100 chars of headroom, checked against the budgets table.
+- **coordinating-apply:** Workspace isolation is shorter; the Baseline paragraph records `base_sha`, the counts and `approved_spec`; a flaky paragraph puts quarantines to the user before the verifier runs.
+- **run.sh:** the default structure floor is ratcheted to 90% of the 4.10.0 structure count, rounded down to 10, and its tests read the floor from run.sh.
+
+### Measurement
+4.10.0 was measured by the structural and evals tooling suites (`tests/run.sh`: plugin validation, the structure suite and the evals tooling suite); every change is structural, so there were no eval runs and this is not a baseline comparison. Across the branch the structure suite grew from 889 to 961 tests and the evals tooling suite stayed at 597.
+
+### Follow-ups
+Planned for 4.11 or later:
+- **Parallel apply**, **risk-tiered gates** and a **PR steward**.
+- **Eval baseline runs** for the 4.10 wording (attempt cap, flaky policy, Handling returns), which this release checks only structurally.
+- **Eval worktree race:** tracked as a rule proposal in the lessons ledger rather than fixed here.
 
 ## [4.9.0] - 2026-12-11
 

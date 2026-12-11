@@ -157,7 +157,7 @@ Each phase is executed by a specialized agent. Every agent declares a `tools` al
 | `designer` | 4 | Read-only | Architecture decisions, interfaces, testing strategy |
 | `planner` | 5 | Read-only | Task breakdown with TDD steps in batches |
 | `implementer` | 6 | Full | Writes tests first, then code (RED-GREEN-REFACTOR) |
-| `verifier` | 7 | Read + tests | Spec compliance matrix, quality gate |
+| `verifier` | 7 | Read + tests | Spec compliance matrix, quality gate; checks the test diff for silenced tests, count drops and judge-file changes |
 | `qa-verifier` | 7b | Read + commands | Runs the verification map checks against QA after deploy |
 | `archivist` | 8 | Read + engram | Consolidates artifacts, closes change |
 | `debugger` | Any | Full | Root-cause-first investigation with TDD fix |
@@ -204,6 +204,8 @@ Defined in `plugins/ai-flow/hooks/hooks.json`. One hook runs on `SessionStart`: 
 | Tracer bullet feedback | Phase 6 (batch 0) | Continue / Adjust |
 | Verification approval | Phase 7 | Archive / Rework |
 | QA verification approval | After qa-verify | Archive / Rework |
+
+Retries are bounded: the coordinator counts implementer blocked returns, debugger rounds and verify rework rounds, and at the attempt cap it stops that loop and reports what each attempt tried, also in unattended runs. After archive it asks you the archivist's rule proposals, lessons seen in two or more changes; unattended runs approve none, so they stay proposed.
 
 ## Project Structure
 
