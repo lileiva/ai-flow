@@ -21,10 +21,10 @@ Trustworthy verification: judge protection, bounded retries with a flaky-test po
 - **Retro items** carry a stable `key:` slug alongside the destination tag.
 - **Core Handling returns** (`using-ai-flow`): a text-only return is a report, not proof, until its status, evidence and artifact keys are checked; a phase is not done while its agent or a background command still runs; unattended, a stopped phase is continued a bounded number of times and the early stops (a long phase, a filling context, a slow test, "it should work") are named; rule proposals are asked after archive and none is approved unattended. The core keeps at least 100 chars of headroom, checked against the budgets table.
 - **coordinating-apply:** Workspace isolation is shorter; the Baseline paragraph records `base_sha`, the counts and `approved_spec`; a flaky paragraph puts quarantines to the user before the verifier runs.
-- **run.sh:** the default structure floor is ratcheted to 90% of the 4.10.0 structure count, rounded down to 10, and its tests read the floor from run.sh.
+- **run.sh:** the default structure floor is ratcheted from 800 to 860 (90% of the 4.10.0 structure count, rounded down to 10), and its tests read the floor from run.sh.
 
 ### Measurement
-4.10.0 was measured by the structural and evals tooling suites (`tests/run.sh`: plugin validation, the structure suite and the evals tooling suite); every change is structural, so there were no eval runs and this is not a baseline comparison. Across the branch the structure suite grew from 889 to 961 tests and the evals tooling suite stayed at 597.
+4.10.0 was measured by the structural and evals tooling suites (`tests/run.sh`: plugin validation, the structure suite and the evals tooling suite); every change is structural, so there were no eval runs and this is not a baseline comparison. Across the branch the structure suite grew from 889 to 964 tests and the evals tooling suite stayed at 597; the final run executed 1563 tests (964 structure, 597 evals tooling, 2 validation), 1560 passed, 0 failed (3 skipped).
 
 ### Follow-ups
 Planned for 4.11 or later:
