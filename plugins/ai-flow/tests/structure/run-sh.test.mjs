@@ -193,7 +193,7 @@ test('a suite below its own floor fails naming the count and the floor (REQ-003 
 test('the default structure floor catches a missing structure suite (REQ-003 S2)', () => {
   const r = runSh({ AIFLOW_TESTS_MIN_STRUCTURE: undefined, AIFLOW_TESTS_MIN_EXECUTED: undefined });
   assert.notEqual(r.status, 0);
-  assert.match(r.stdout, /FAIL: structure executed 2 is below its floor 750/);
+  assert.match(r.stdout, /FAIL: structure executed 2 is below its floor 800/);
 });
 
 /** Default floors in run.sh: a structure floor of at least 750 and a total derived from the suite floors. */
