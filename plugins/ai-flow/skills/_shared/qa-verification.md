@@ -29,7 +29,7 @@ environment:
   allowedHosts: [api.qa.example.com]
   denyPatterns: { hosts: ["*prod*"], env: ["*PROD*"], values: [prod, production] }
   health: { url: "{api}/health", expectStatus: 200 }
-  credentials: { env: [QA_API_TOKEN], wrapper: "doppler run --config qa --" }
+  credentials: { env: [QA_API_TOKEN], wrapper: "qa/with-qa-env.sh" }
 deploy:
   provider: command
   branch: development
@@ -71,6 +71,7 @@ features:
 | `pathFilter` | The workflow runs only for some paths, so no run can mean "not applicable". |
 | `statusCommand` | Reports the deploy for `{sha}`; required with provider `command` (§4). |
 | `timeoutMinutes` | Wait limit for the deploy. Default 30. |
+| `pollSeconds` | Seconds between `statusCommand` polls. Default 30. |
 | `versionProbe` | Optional `{url, field}` that must match the deployed SHA. |
 | `requireChecks` | Optional workflows that must have passed for the deployed SHA. |
 | `kind` | `http`, `command` or `n8n`; `n8n` is reserved (§6). |
@@ -237,6 +238,6 @@ The qa-verifier saves `flow/{change-name}/qa-verify-report`, redacted (§7), wit
 
 The plugin does not guarantee that prod is never reached. It checks the map and fails closed (§5), but a command check runs project code, which can call any host it names. Isolation belongs to the environment the project owns, and unattended runs require:
 
-- QA-only credentials, scoped to QA (for example a QA-only Doppler `qa` config), so a stray prod request fails to authenticate.
+- QA-only credentials, scoped to QA (for example a QA-only secrets config), so a stray prod request fails to authenticate.
 - An egress allowlist on the runner, or the sandbox's allowed domains, so prod hosts are unreachable.
 - QA identities that prod rejects.
