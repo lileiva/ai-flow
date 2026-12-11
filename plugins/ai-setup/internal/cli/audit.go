@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/config"
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/jsonx"
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/packs"
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/repofs"
@@ -15,7 +16,7 @@ import (
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/runner"
 )
 
-const auditUsage = "usage: ai-setup audit <repo> [--offline] [--json <file|->] [--check <id>]... [--packs-dir <dir>]..."
+const auditUsage = "usage: ai-setup audit <repo> [--offline] [--json <file|->] [--check <id>]... [--packs-dir <dir>]... [--config <file>]"
 
 type auditOptions struct {
 	repo     string
@@ -23,11 +24,16 @@ type auditOptions struct {
 	jsonOut  string
 	only     checkFilter
 	packDirs stringList
+	config   string
 }
 
 func runAudit(args []string, stdout, stderr io.Writer) int {
 	opts, ok := parseAudit(args, stderr)
 	if !ok {
+		return exitUsage
+	}
+	if _, err := config.Load(opts.repo, opts.config); err != nil {
+		fmt.Fprintf(stderr, "ai-setup: config: %v\n", err)
 		return exitUsage
 	}
 	all, err := packs.LoadAll(opts.packDirs)
@@ -57,6 +63,7 @@ func parseAudit(args []string, stderr io.Writer) (auditOptions, bool) {
 	fs.StringVar(&opts.jsonOut, "json", stdoutPath, "write the JSON report to `file` (- for stdout)")
 	fs.Var(opts.only, "check", "run only the check with this `id` (repeatable)")
 	fs.Var(&opts.packDirs, "packs-dir", "also load third-party packs from `dir` (repeatable)")
+	fs.StringVar(&opts.config, "config", "", "read the config from `file` instead of <repo>/.ai-setup.json")
 	if len(args) == 0 {
 		fs.Usage()
 		return opts, false
