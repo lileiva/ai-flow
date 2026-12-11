@@ -16,7 +16,8 @@ const ratchetUsage = "usage: ai-setup ratchet <repo> [--report <file>] [--baseli
 const exitRegression = 1
 
 // runRatchet compares the offline scores of an audit, or of the saved report
-// --report names, with the repo's baseline and exits 1 when any went down.
+// --report names, with the repo's baseline and exits 1 when any went down or
+// the offline total misses the config's threshold.
 // It never writes the baseline.
 func runRatchet(args []string, stdout, stderr io.Writer) int {
 	var opts baselineOptions
@@ -43,9 +44,10 @@ func runRatchet(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 	comparison := baseline.Compare(base, baseline.FromReport(r))
+	comparison.Threshold = cfg.Threshold
 	// A failed stdout write has nowhere better to be reported.
 	_, _ = stdout.Write(comparison.Markdown())
-	if comparison.Regressed() {
+	if comparison.Fails() {
 		return exitRegression
 	}
 	return 0
