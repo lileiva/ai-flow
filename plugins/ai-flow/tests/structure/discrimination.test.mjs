@@ -323,6 +323,9 @@ test('every 4.9 structural-lessons check has a declared negative test (REQ-028 S
 // ---- 4.10 trustworthy-verification checks (REQ-078): check id -> [test file relative to the plugin root, negative test title] ----
 const TRUST_410_CHECKS = {
   '0.1 REQ-056 marker fence': ['tests/structure/verification-trust.test.mjs', 'negative: a verifier copy without the marker fence is flagged (REQ-056 S5)'],
+  '1.2 REQ-056 .only mutant': ['tests/structure/verification-trust.test.mjs', 'negative: a marker pattern without the .only alternative misses the seeded .only lines (REQ-056 S5)'],
+  '1.2 REQ-056 over-broad mutant': ['tests/structure/verification-trust.test.mjs', 'negative: an over-broad marker pattern matches seeded negatives (REQ-056 S3)'],
+  '1.2 REQ-056 single source': ['tests/structure/verification-trust.test.mjs', 'negative: a copy of the marker pattern in another runtime file is flagged (REQ-056 S4)'],
 };
 
 const TRUST_410_NEGATIVE_REQS = ['REQ-056'];

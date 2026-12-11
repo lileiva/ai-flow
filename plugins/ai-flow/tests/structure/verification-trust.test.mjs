@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { PLUGIN_ROOT } from '../lib/plugin-files.mjs';
+import { PLUGIN_ROOT, listRuntimeMd } from '../lib/plugin-files.mjs';
 import { sectionText } from '../lib/budgets.mjs';
 
 const read = (f) => fs.readFileSync(path.join(PLUGIN_ROOT, f), 'utf8');
@@ -42,14 +42,50 @@ test('negative: a verifier copy without the marker fence is flagged (REQ-056 S5)
   assert.deepEqual(markerFence(copy).problems, ['no marker fence in Test Diff Check']);
 });
 
+// Seeds from design AD-1. Accepted misses, left to the verifier's diff reading: RSpec `pending 'x'`
+// with single quotes, a pytest skip mark applied through a variable, conditional skips inside helpers.
+// Decorator seeds are indented because a diff line starting `+@` reads as an email to public hygiene.
 const POSITIVE_MARKER_LINES = [
   "+  it.skip('parses dates', () => {",
-  '+    @pytest.mark.skipif(sys.platform == "win32", reason="posix only")',
+  "+describe.only('suite', () => {",
+  "+  test.only.each([1, 2])('x %i', () => {});",
+  "+  xit('old', () => {});",
+  "+  xdescribe('group', () => {});",
+  "+  fit('focused', () => {});",
+  "+  it.todo('later');",
+  "+  test.todo('later');",
+  "+  test.skipIf(process.env.CI)('x', () => {});",
+  '+    @pytest.mark.skip(reason="slow")',
+  '+    @pytest.mark.skipif(sys.platform == "win32", reason="x")',
+  '+    @pytest.mark.xfail',
+  '+    pytest.skip("not here")',
+  '+    @unittest.skip("broken")',
+  '+    self.skipTest("later")',
+  '+\tt.Skip("flaky")',
+  '+\tt.Skipf("flaky %d", n)',
+  '+  @Disabled',
+  '+  @Ignore("later")',
+  '+#[ignore]',
+  '+    pending "not yet"',
+  "+  pending('later')",
+  '+    skip "reason"',
+  '+  this.skip();',
 ];
 const NEGATIVE_MARKER_LINES = [
   '+  skipLinks(page);',
+  '+  await onlyOnce(fn);',
+  '+  // we skip the network here',
+  '+  const pendingCount = 0;',
+  '+  const skipped = 0;',
+  '+  process.exit(1);',
+  '+  profit(x);',
+  "+  it('reads the skip flag', () => {});",
   "-  it.skip('parses dates', () => {});",
+  '+++ b/tests/skip.test.js',
+  "   it.skip('context line', () => {});",
+  '+  expect(options.skip).toBe(true);',
 ];
+const ONLY_MARKER_LINES = POSITIVE_MARKER_LINES.filter((line) => line.includes('.only'));
 
 /** Lines the real grep -E selects with this pattern; a grep error (exit 2) throws. */
 function runPattern(pattern, lines) {
@@ -72,6 +108,50 @@ test('the marker fence pattern matches seeded markers and no seeded negatives (R
   const { pattern } = markerFence(verifier);
   assert.ok(pattern, 'marker fence has a grep -E pattern');
   assert.deepEqual(markerProblems(pattern, POSITIVE_MARKER_LINES, NEGATIVE_MARKER_LINES), []);
+});
+
+test('negative: a marker pattern without the .only alternative misses the seeded .only lines (REQ-056 S5)', { skip: grepMissing }, () => {
+  const { pattern } = markerFence(verifier);
+  const mutant = pattern.replace('skip|only|todo|skipIf', 'skip|todo|skipIf');
+  assert.notEqual(mutant, pattern);
+  assert.deepEqual(
+    markerProblems(mutant, POSITIVE_MARKER_LINES, NEGATIVE_MARKER_LINES),
+    ONLY_MARKER_LINES.map((line) => `missed positive: ${line}`),
+  );
+});
+
+test('negative: an over-broad marker pattern matches seeded negatives (REQ-056 S3)', { skip: grepMissing }, () => {
+  const { pattern } = markerFence(verifier);
+  const mutant = pattern.replace('^\\+(.*[^[:alnum:]_.])?', '^\\+.*');
+  assert.notEqual(mutant, pattern);
+  assert.deepEqual(markerProblems(mutant, POSITIVE_MARKER_LINES, NEGATIVE_MARKER_LINES), [
+    'matched negative: +  process.exit(1);',
+    'matched negative: +  profit(x);',
+  ]);
+});
+
+/** Runtime files other than agents/verifier.md that repeat the marker pattern. */
+function markerPatternCopies(filesByPath, pattern) {
+  return Object.entries(filesByPath)
+    .filter(([file, text]) => file !== 'agents/verifier.md' && text.includes(pattern))
+    .map(([file]) => `${file} holds the marker pattern`);
+}
+
+const runtimeFiles = () => Object.fromEntries(listRuntimeMd().map((file) => [file, read(file)]));
+
+test('the marker pattern appears in no runtime md other than agents/verifier.md (REQ-056 S4)', () => {
+  const { pattern } = markerFence(verifier);
+  assert.ok(pattern, 'marker fence has a grep -E pattern');
+  assert.deepEqual(markerPatternCopies(runtimeFiles(), pattern), []);
+});
+
+test('negative: a copy of the marker pattern in another runtime file is flagged (REQ-056 S4)', () => {
+  const { pattern } = markerFence(verifier);
+  const files = runtimeFiles();
+  const watch = 'skills/_shared/regression-watch.md';
+  const copy = { ...files, [watch]: `${files[watch]}\n\`${pattern}\`\n` };
+  assert.notEqual(copy[watch], files[watch]);
+  assert.deepEqual(markerPatternCopies(copy, pattern), [`${watch} holds the marker pattern`]);
 });
 
 const tempDirs = [];
@@ -112,6 +192,9 @@ const gitMissing = spawnSync('git', ['--version']).error ? 'git is not installed
 test('the substituted marker fence reports only added marker lines in a temp git repo (REQ-056 S1, S2)', { skip: gitMissing || grepMissing }, () => {
   const { command } = markerFence(verifier);
   const before = "  it.skip('old', () => {});\n  it('kept', () => {});\n";
-  const afterText = "  it('kept', () => {});\n  it.skip('parses dates', () => {});\n";
-  assert.deepEqual(runFenceInRepo(command, before, afterText), ["+  it.skip('parses dates', () => {});"]);
+  const afterText = "  it('kept', () => {});\n  it.skip('parses dates', () => {});\ndescribe.only('suite', () => {\n});\n";
+  assert.deepEqual(runFenceInRepo(command, before, afterText), [
+    "+  it.skip('parses dates', () => {});",
+    "+describe.only('suite', () => {",
+  ]);
 });
