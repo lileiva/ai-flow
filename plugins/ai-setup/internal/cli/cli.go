@@ -24,6 +24,8 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer, env []string)
 		return runAudit(args[1:], stdout, stderr, env)
 	case "report":
 		return runReport(args[1:], stdout, stderr)
+	case "baseline":
+		return runBaseline(args[1:], stdout, stderr)
 	case "list":
 		return runList(args[1:], stdout, stderr)
 	case "builtin":
