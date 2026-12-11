@@ -111,8 +111,13 @@ func TestAuditJSONDashToStdout(t *testing.T) {
 func TestAuditRunsOnlyDetectedPacks(t *testing.T) {
 	report := auditToFile(t, t.TempDir())
 
-	if len(report.Checks) != 0 {
-		t.Errorf("len(checks) = %d, want 0 for a repo without workflows (checks: %+v)", len(report.Checks), report.Checks)
+	for _, c := range report.Checks {
+		if !strings.HasPrefix(c.ID, "core/") {
+			t.Errorf("check %s ran in a repo without workflows, want only the always-detected core pack (checks: %+v)", c.ID, report.Checks)
+		}
+	}
+	if got := statusOf(t, report, "core/agent-instructions-present"); got != "fail" {
+		t.Errorf("core/agent-instructions-present status = %q, want %q", got, "fail")
 	}
 }
 

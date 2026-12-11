@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "name": "core",
+  "version": "0.1.0",
+  "description": "Checks every repository gets, whatever its stack: instructions for coding agents and the QA verification map.",
+  "detect": { "always": true },
+  "checks": ["agent-instructions-present"],
+  "recipes": []
+}

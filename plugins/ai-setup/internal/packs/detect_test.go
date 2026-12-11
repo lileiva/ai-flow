@@ -9,6 +9,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/model"
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/packs"
 )
 
@@ -53,6 +54,20 @@ func TestDetectGithubActions(t *testing.T) {
 				t.Errorf("detected = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestDetectCoreInEveryRepo(t *testing.T) {
+	core := embeddedPack(t, "core")
+	for _, files := range [][]string{nil, {"README.md"}, {".github/workflows/ci.yml", "package.json"}} {
+		if !core.Detected(os.DirFS(repoWith(t, files...))) {
+			t.Errorf("core not detected in a repo with %v, want detected in every repo", files)
+		}
+	}
+	if i := slices.IndexFunc(core.Checks, func(c packs.Check) bool { return c.ID == "core/agent-instructions-present" }); i < 0 {
+		t.Errorf("core checks = %+v, want core/agent-instructions-present", core.Checks)
+	} else if core.Checks[i].Layer != model.LayerAgentContext {
+		t.Errorf("layer = %q, want %q", core.Checks[i].Layer, model.LayerAgentContext)
 	}
 }
 

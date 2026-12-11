@@ -5,6 +5,7 @@ package builtin
 import (
 	"io/fs"
 
+	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/builtin/core"
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/builtin/githubactions"
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/model"
 )
@@ -13,6 +14,7 @@ import (
 type Func func(fs.FS, model.Options) model.Result
 
 var checks = map[string]Func{
+	"core/agent-instructions-present":             core.AgentInstructionsPresent,
 	"github-actions/ci-on-pull-request":           githubactions.CIOnPullRequest,
 	"github-actions/codeowners-present":           githubactions.CodeownersPresent,
 	"github-actions/post-deploy-smoke":            githubactions.PostDeploySmoke,
