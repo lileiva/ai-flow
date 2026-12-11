@@ -117,7 +117,7 @@ If the user rejects, ask what to change and re-launch the phase with the feedbac
 
 Subagents never launch another phase agent and cannot ask the user, so they return `needs_input` or `blocked` and you route it.
 
-- `needs_input`: merge the blocking `open_questions` of the phase into one AskUserQuestion round (4 questions per call, recommended option first). Then relaunch the same agent type fresh with an "Answers:" block and the same artifact refs. Show non-blocking questions at the next gate. Unattended: take the recommended option and print `ASSUMED ANSWER: <id>`.
+- `needs_input`: merge the blocking `open_questions` of the phase into one AskUserQuestion round (4 questions per call, recommended option first). Then relaunch the same agent type fresh with an "Answers:" block and the same artifact refs. Show non-blocking questions at the next gate. Unattended: take the recommended option and print `ASSUMED ANSWER: <id>`. A qa-verifier `needs_input` is not auto-answered: see ai-flow:coordinating-qa.
 - `blocked`: load ai-flow:coordinating-apply and follow its blocked routing.
 
 ### DAG State Updates

@@ -63,6 +63,22 @@ test('negative: a core copy re-adding ## Peer Dependencies or ### Auto-invoke Ru
   assert.deepEqual(coreRemovedSectionProblems(`${core}\n### Auto-invoke Rules\n`), ['heading /Auto-invoke/']);
 });
 
+/** The unattended needs_input rule must exempt the qa-verifier, whose questions coordinating-qa turns into a block. */
+export function needsInputQualifierProblems(text) {
+  const rule = text.split('\n').find((l) => l.includes('ASSUMED ANSWER'));
+  if (!rule) return ['no unattended needs_input rule'];
+  return /qa-verifier/.test(rule) && /coordinating-qa/.test(rule) ? [] : ['needs_input rule lacks the qa-verifier qualifier'];
+}
+
+test('the unattended needs_input rule names qa-verifier and coordinating-qa (REQ-018 S1)', () => {
+  assert.deepEqual(needsInputQualifierProblems(read(USING)), []);
+});
+
+test('negative: a core copy without the qa-verifier needs_input qualifier is flagged (REQ-018 S2)', () => {
+  const bad = read(USING).replace(/ A qa-verifier `needs_input`[^\n]*?coordinating-qa\./, '');
+  assert.deepEqual(needsInputQualifierProblems(bad), ['needs_input rule lacks the qa-verifier qualifier']);
+});
+
 test('Rework Protocol lives in coordinating-apply (REQ-012 A1)', () => {
   const hs = [...read(APPLY_DETAIL).matchAll(/^#{1,6}\s+(.+?)\s*$/gm)].map((m) => m[1]);
   assert.ok(hs.some((h) => /Rework/.test(h)));
