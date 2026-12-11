@@ -89,6 +89,30 @@ func TestLauncherPartialDownloadNoCacheFile(t *testing.T) {
 	assertNothingCached(t, tree)
 }
 
+// A failed download, such as the 404 of a tag whose release is not published
+// yet, names what the launcher tried and the way out for development.
+func TestLauncherDownloadFailureNamesVersionAndURL(t *testing.T) {
+	tree := newLauncherTree(t)
+	withRelease(t, tree)
+	failingCurl, _ := stubCurl(t, tree)
+	env := []string{failingCurl, "CLAUDE_PLUGIN_DATA=" + pluginData(tree)}
+
+	got := runLauncher(t, tree, env, "audit", "x")
+
+	assertNotRun(t, tree, got)
+	assertNothingCached(t, tree)
+	url := "https://github.com/lileiva/ai-flow/releases/download/ai-setup--v0.0.0-test/" + testAsset
+	for _, want := range []string{
+		"ai-setup: cannot download ai-setup 0.0.0-test from " + url,
+		"the release may not be published yet",
+		"AI_SETUP_BIN",
+	} {
+		if !strings.Contains(got.stderr, want) {
+			t.Errorf("stderr = %q, want it to contain %q", got.stderr, want)
+		}
+	}
+}
+
 func TestLauncherCorruptCacheRedownloads(t *testing.T) {
 	tree := newLauncherTree(t)
 	withRelease(t, tree)

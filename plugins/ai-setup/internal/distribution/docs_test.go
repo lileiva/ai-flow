@@ -255,6 +255,12 @@ func TestReadmeDocumentsTheLauncher(t *testing.T) {
 	readmeSays(t, supportedTargets...)
 }
 
+// Between a version's merge and its published release the download fails, so
+// the README names that message next to the other launcher stops.
+func TestReadmeDocumentsTheDownloadFailure(t *testing.T) {
+	readmeSays(t, "cannot download ai-setup <version> from <url>", "may not be published yet")
+}
+
 // titledFence matches the opening line of a README code block that tests
 // read by its title, e.g. "```json title=.ai-setup.json".
 var titledFence = regexp.MustCompile("^```[a-z]+ title=(\\S+)$")

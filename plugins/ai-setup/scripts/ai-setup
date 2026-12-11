@@ -60,7 +60,9 @@ if [ ! -f "$bin" ] || [ "$(sha256_of "$bin")" != "$expected" ]; then
 	url=$base/ai-setup--v$version/$asset
 	tmp=$(mktemp "$cache/$version/.dl.XXXXXX")
 	trap 'rm -f "$tmp"' EXIT
-	curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$tmp" "$url"
+	if ! curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$tmp" "$url"; then
+		fail "cannot download ai-setup $version from $url; the release may not be published yet. For development, set AI_SETUP_BIN to an ai-setup binary you built (it skips the checksum verification)"
+	fi
 	actual=$(sha256_of "$tmp")
 	if [ "$actual" != "$expected" ]; then
 		fail "checksum mismatch for $url: expected $expected, got $actual"
