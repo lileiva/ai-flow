@@ -56,3 +56,34 @@ test('a clean temp repo exits 0 with no finding lines (REQ-008 S1)', () => {
   assert.deepEqual(findingLines(r.stdout), []);
   assert.equal(git(repo, 'status', '--porcelain').stdout, before);
 });
+
+test('negative: an unknown flag exits 2 with a usage message (REQ-008 S3)', () => {
+  const repo = tempRepo({ 'README.md': 'clean\n' });
+  const r = runCli(repo, {}, ['--no-such-flag']);
+  assert.equal(r.status, 2, r.out);
+  assert.match(r.stderr, /unknown option --no-such-flag/);
+  assert.match(r.stderr, /^usage: node scripts\/public-hygiene\.mjs/m);
+  assert.deepEqual(findingLines(r.stdout), []);
+});
+
+test('negative: a directory outside a git work tree exits 2 with a diagnostic (REQ-008 S4)', () => {
+  const dir = tempDir();
+  fs.writeFileSync(path.join(dir, 'a.md'), 'plain\n');
+  const r = runCli(dir, { GIT_CEILING_DIRECTORIES: path.dirname(dir) });
+  assert.equal(r.status, 2, r.out);
+  assert.match(r.stderr, /not inside a git work tree/);
+});
+
+const importSpecifiers = (source) =>
+  [...source.matchAll(/^\s*import\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]|\bimport\(\s*['"]([^'"]+)['"]\s*\)/gm)].map(
+    (m) => m[1] ?? m[2],
+  );
+
+const nonBuiltinImports = (source) => importSpecifiers(source).filter((spec) => !spec.startsWith('node:'));
+
+test('public-hygiene.mjs imports only node: built-ins (REQ-008 S6)', () => {
+  const source = fs.readFileSync(CLI, 'utf8');
+  assert.ok(importSpecifiers(source).length > 0, 'no imports parsed');
+  assert.deepEqual(nonBuiltinImports(source), []);
+  assert.deepEqual(nonBuiltinImports(`${source}\nimport yaml from 'zq-synthetic-yaml';\n`), ['zq-synthetic-yaml']);
+});
