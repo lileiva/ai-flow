@@ -56,6 +56,7 @@ git diff {base_sha}...HEAD -U0 -- <test paths> | grep -E '^\+(.*[^[:alnum:]_.])?
 
 - A keep test with an assertion change, or deleted: CRITICAL, because editing a keep test hides the regression it guards.
 - A test deleted, skipped or focused (.only), by a marker hit or a removed block, without an update or remove disposition and without an approved quarantine: CRITICAL, because it silences a check with no decision behind it.
+- A quarantine with a reason in tdd_evidence `flaky` and approved in state gates (`quarantine:{task}:{test}`): WARNING, listed in evidence.test_diff.quarantines; one recorded but not approved is not an approved quarantine, so the rule above applies.
 - Each MODIFIED or REMOVED requirement whose spec lists Old-behaviour tests shows them updated or deleted, otherwise WARNING.
 - Renames, parametrized tests and snapshots: WARNING, not CRITICAL, because a block-by-block diff cannot tell an edited test from a moved or regenerated one.
 - The update, remove and unlisted assertion findings in §5 (an assertion edit or assertion-count drop on an unlisted test): WARNING.
@@ -65,7 +66,7 @@ Count check: compare this run's executed, skipped and todo counts with those in 
 
 Judge files decide what runs and what passes, so review their changes by reading the diff: list changed files with `git diff --name-only {base_sha}...HEAD` and read the diff of runner config (testPathIgnorePatterns, vitest include or exclude, pytest addopts or -k, --passWithNoTests), coverage thresholds, CI workflows, snapshots, and floor or threshold tests. A judge-file change that no task lists in the plan is WARNING, because it can change what the suite proves with no decision behind it. A change a task lists is not a finding.
 
-Record `evidence.test_diff` as `{base, tasks_checked, keep_edits, unlisted_edits, counts, judge_files}`, with counts as `{baseline, head, expected_delta, finding}` and judge_files as `{path, listed_by}`.
+Record `evidence.test_diff` as `{base, tasks_checked, keep_edits, unlisted_edits, quarantines, counts, judge_files}`, with quarantines as `{test, task, reason, approved}`, counts as `{baseline, head, expected_delta, finding}` and judge_files as `{path, listed_by}`.
 
 ## Spec Compliance Matrix
 
@@ -90,7 +91,7 @@ Spec-axis gaps are at least WARNING. Standards findings are usually SUGGESTION, 
 
 ## Baseline
 
-Read `flow/{change-name}/apply-baseline` when it exists, and take `base_sha` and the executed, skipped and todo counts from it rather than inferring the base. When it has no base_sha (a flow started before 4.10), use the commit before the change's first task instead of base_sha and record `base` as `inferred: <sha>` in evidence.test_diff. A test failing now that also failed in the baseline is pre-existing: list it as a WARNING, not as a regression. A test failing now that passed in the baseline is a regression caused by the change.
+Read `flow/{change-name}/apply-baseline` when it exists, and take `base_sha` and the executed, skipped and todo counts from it rather than inferring the base. When it has no base_sha (a flow started before 4.10), use the commit before the change's first task instead of base_sha and record `base` as `inferred: <sha>` in evidence.test_diff. A test failing now that also failed in the baseline is pre-existing: list it as a WARNING, not as a regression. A test failing now that passed in the baseline is a regression caused by the change. A test that passes only after a rerun is flaky: report it as WARNING, not PASS, and do not rerun a failing test until it passes, because a pass that needed a rerun hides the failure.
 
 ## Spec Revision
 
@@ -156,6 +157,7 @@ Return the shared envelope from `${CLAUDE_PLUGIN_ROOT}/skills/_shared/persistenc
     "commands": [{"cmd": "bash plugins/ai-flow/tests/run.sh", "exit": 0}],
     "tdd_evidence_checked": ["1.1", "1.2"],
     "test_diff": {"base": "<sha> | inferred: <sha> | unavailable: <error>", "tasks_checked": ["1.1", "1.2"], "keep_edits": [], "unlisted_edits": [],
+      "quarantines": [{"test": "path > name", "task": "2.1", "reason": "...", "approved": true}],
       "counts": {"baseline": {"executed": 412, "skipped": 3, "todo": 1}, "head": {"executed": 416, "skipped": 3, "todo": 1}, "expected_delta": 0, "finding": "ok | WARNING"},
       "judge_files": [{"path": "jest.config.js", "listed_by": "1.3 | null"}]},
     "spec_revision": {"approved": 1, "current": 1, "errata": []},
@@ -182,3 +184,4 @@ If `superpowers:verification-before-completion` is available in the session cont
 - Take the verdict from evidence gathered in this session: the exit codes, the test output and the tdd_evidence you read, not on the apply summaries.
 - An assertion change or deletion in a keep test is CRITICAL, because the keep disposition says that behaviour did not change.
 - A test deleted, skipped or focused (.only) without a disposition or an approved quarantine is CRITICAL, because a silenced test hides the regression it guards.
+- A test that passes only after a rerun is flaky, not PASS; do not rerun it until it passes, because that hides the failure.

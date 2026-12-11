@@ -152,6 +152,7 @@ const RULES = {
     'fresh run for every check': /run every check fresh/i,
     'keep-test assertion change is CRITICAL': /keep test[^.\n]*CRITICAL/i,
     'silenced test is CRITICAL': /(deleted|skipped)[^.\n]*(focused|\.only)[^.\n]*CRITICAL/i,
+    'rerun pass is flaky': /rerun[^.\n]*(flaky|not[^.\n]*PASS)/i,
   },
   archivist: {
     'no archive with CRITICAL issues': /do not archive[^.\n]*critical[^\n]*return blocked/i,

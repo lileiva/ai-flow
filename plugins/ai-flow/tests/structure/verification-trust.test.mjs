@@ -653,3 +653,27 @@ test('negative: a coordinating-apply copy without next-gate approval of flaky en
   assert.notEqual(copy, coordinatingApply);
   assert.deepEqual(flakyApprovalProblems(copy, engramConvention), ['flaky entries are not approved at the next gate']);
 });
+
+const QUARANTINE_WARNING_RULE = [/approved in state gates/i, /WARNING/, /test_diff\.quarantines/, /recorded but not approved[^.\n]*not an approved quarantine/i];
+const RERUN_RULE = [/passes only after a rerun[^.\n]*flaky[^.\n]*WARNING[^.\n]*not PASS/i, /do not rerun[^.\n]*until it passes/i];
+const rerunSentence = (verifierText) =>
+  sentencesOf(sectionText(verifierText, 'Baseline')).find((sentence) => /rerun/i.test(sentence)) ?? '';
+
+/** An approved quarantine is a WARNING the verifier lists, and a pass that needed a rerun is flaky, never PASS. */
+function quarantineProblems(verifierText) {
+  const problems = [];
+  const quarantineLine = testDiffLines(verifierText).find((line) => QUARANTINE_WARNING_RULE.every((re) => re.test(line)));
+  if (!quarantineLine || /CRITICAL/.test(quarantineLine)) problems.push('quarantines are not WARNING');
+  if (!RERUN_RULE.every((re) => re.test(rerunSentence(verifierText)))) problems.push('pass after rerun is not flaky');
+  return problems;
+}
+
+test('the verifier lists quarantines as WARNING and treats a pass after a rerun as flaky, not PASS (REQ-065 S1; REQ-059 S3)', () => {
+  assert.deepEqual(quarantineProblems(verifier), []);
+});
+
+test('negative: a verifier copy without the pass-after-rerun rule is flagged (REQ-065 S2)', () => {
+  const copy = verifier.replace(rerunSentence(verifier), '');
+  assert.notEqual(copy, verifier);
+  assert.deepEqual(quarantineProblems(copy), ['pass after rerun is not flaky']);
+});
