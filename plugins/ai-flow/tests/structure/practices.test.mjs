@@ -943,3 +943,42 @@ test('negative: a coordinating-qa copy repeating the environment rationale in Bl
   assert.equal(inconclusiveRationaleCount(copy), inconclusiveRationaleCount(text) + 1);
   assert.deepEqual(inconclusiveDedupeProblems(copy), [`coordinating-qa states the INCONCLUSIVE environment rationale ${inconclusiveRationaleCount(copy)} times`]);
 });
+
+const RETRO_TAGS = ['root', 'check', 'hook', 'prose'];
+const RETRO_TAG_RE = /\[(root|check|hook|prose)\]/g;
+
+/** The `## Retro` block of an archive report template, up to the next `## ` heading. */
+function retroBlock(text) {
+  const start = text.indexOf('## Retro');
+  if (start === -1) return '';
+  const next = text.indexOf('\n## ', start + 1);
+  return next === -1 ? text.slice(start) : text.slice(start, next);
+}
+
+function archivistRetroProblems(text) {
+  const retro = retroBlock(text);
+  const problems = [];
+  if (!RETRO_TAGS.every((tag) => retro.includes(`[${tag}]`))) problems.push('Retro lacks destination tags');
+  if (!/root > check > hook > prose/.test(retro)) problems.push('Retro lacks the order root > check > hook > prose');
+  if (!/check:/.test(retro)) problems.push('Retro lacks check:');
+  if (!/follow-up/i.test(retro)) problems.push('Retro lacks follow-up');
+  return problems;
+}
+
+test('archivist Retro requires a destination tag root, check, hook or prose, the order, a check shape and follow-up proposals (REQ-024 S1)', () => {
+  assert.deepEqual(archivistRetroProblems(read('agents/archivist.md')), []);
+});
+
+test('negative: an archivist copy without the destination tag rule is flagged (REQ-024 S5)', () => {
+  const text = read('agents/archivist.md');
+  const copy = text.replace(retroBlock(text), retroBlock(text).replace(RETRO_TAG_RE, ''));
+  assert.ok(archivistRetroProblems(copy).includes('Retro lacks destination tags'));
+});
+
+test('explorer and planner do not require Retro items to be tagged (REQ-024 S6)', () => {
+  for (const f of ['agents/explorer.md', 'agents/planner.md']) {
+    const md = read(f);
+    assert.doesNotMatch(md, RETRO_TAG_RE, f);
+    assert.doesNotMatch(md, /tag(ged)?[^.\n]*Retro|Retro[^.\n]*tag/i, f);
+  }
+});
