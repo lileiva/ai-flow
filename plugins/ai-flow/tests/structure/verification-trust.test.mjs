@@ -1,8 +1,9 @@
 // 4.10 trustworthy verification: the verifier's judge protection rules, checked on the runtime text and run where they are commands.
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { PLUGIN_ROOT } from '../lib/plugin-files.mjs';
 import { sectionText } from '../lib/budgets.mjs';
@@ -71,4 +72,46 @@ test('the marker fence pattern matches seeded markers and no seeded negatives (R
   const { pattern } = markerFence(verifier);
   assert.ok(pattern, 'marker fence has a grep -E pattern');
   assert.deepEqual(markerProblems(pattern, POSITIVE_MARKER_LINES, NEGATIVE_MARKER_LINES), []);
+});
+
+const tempDirs = [];
+after(() => {
+  for (const dir of tempDirs) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+const git = (cwd, ...args) => {
+  const run = spawnSync('git', args, { cwd, encoding: 'utf8' });
+  if (run.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${run.stderr || run.error}`);
+  return run.stdout.trim();
+};
+
+const commitAll = (cwd, message) =>
+  git(cwd, '-c', 'user.email=t@example.invalid', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', 'commit', '-qam', message);
+
+/** Output lines of the fence command, substituted and run by sh in a temp repo where tests/a.test.js goes from `before` to `after`. */
+function runFenceInRepo(command, before, afterText) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zq-marker-fence-'));
+  tempDirs.push(dir);
+  const file = path.join(dir, 'tests', 'a.test.js');
+  git(dir, 'init', '-q');
+  fs.mkdirSync(path.dirname(file));
+  fs.writeFileSync(file, before);
+  git(dir, 'add', 'tests/a.test.js');
+  commitAll(dir, 'base');
+  const base = git(dir, 'rev-parse', 'HEAD');
+  fs.writeFileSync(file, afterText);
+  commitAll(dir, 'change');
+  const substituted = command.replace('{base_sha}', base).replace('<test paths>', 'tests/');
+  const run = spawnSync('sh', ['-c', substituted], { cwd: dir, encoding: 'utf8' });
+  if (run.status === 2 || run.error) throw new Error(`marker fence failed: ${run.stderr || run.error}`);
+  return run.stdout.split('\n').filter(Boolean);
+}
+
+const gitMissing = spawnSync('git', ['--version']).error ? 'git is not installed' : false;
+
+test('the substituted marker fence reports only added marker lines in a temp git repo (REQ-056 S1, S2)', { skip: gitMissing || grepMissing }, () => {
+  const { command } = markerFence(verifier);
+  const before = "  it.skip('old', () => {});\n  it('kept', () => {});\n";
+  const afterText = "  it('kept', () => {});\n  it.skip('parses dates', () => {});\n";
+  assert.deepEqual(runFenceInRepo(command, before, afterText), ["+  it.skip('parses dates', () => {});"]);
 });
