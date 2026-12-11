@@ -1,0 +1,16 @@
+#!/bin/sh
+# Stands in for curl: appends its arguments to $STUB_CURL_LOG and copies
+# $STUB_CURL_PAYLOAD to the file named by -o, as a successful download would.
+set -eu
+printf '%s\n' "$*" >> "$STUB_CURL_LOG"
+out=
+while [ $# -gt 0 ]; do
+	case $1 in
+	-o)
+		out=$2
+		shift
+		;;
+	esac
+	shift
+done
+cp "$STUB_CURL_PAYLOAD" "$out"

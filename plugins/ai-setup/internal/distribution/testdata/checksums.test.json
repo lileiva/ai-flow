@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "version": "0.0.0-test",
+  "tag": "ai-setup--v0.0.0-test",
+  "assets": {
+    "ai-setup_0.0.0-test_darwin_amd64": "3d6c885fdd837479cc2f59a206113b7d9b0565998aca40a7686af804637e222b",
+    "ai-setup_0.0.0-test_darwin_arm64": "3d6c885fdd837479cc2f59a206113b7d9b0565998aca40a7686af804637e222b",
+    "ai-setup_0.0.0-test_linux_amd64": "3d6c885fdd837479cc2f59a206113b7d9b0565998aca40a7686af804637e222b",
+    "ai-setup_0.0.0-test_linux_arm64": "3d6c885fdd837479cc2f59a206113b7d9b0565998aca40a7686af804637e222b",
+    "ai-setup_0.0.0-test_windows_amd64.exe": "3d6c885fdd837479cc2f59a206113b7d9b0565998aca40a7686af804637e222b"
+  }
+}

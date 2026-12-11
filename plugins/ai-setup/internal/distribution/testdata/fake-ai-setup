@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stands in for a released ai-setup binary: records its arguments in
+# ran.marker in the current directory.
+printf '%s\n' "$*" > ran.marker
