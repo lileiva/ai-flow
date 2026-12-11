@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "github-actions/prod-environment-reviewers",
+  "title": "Production environments require reviewers",
+  "description": "Extended check (gh, network): asks GitHub, with read-only gh api calls, whether every environment the production deploy jobs declare, plus the github-actions option prodEnvironments, has required reviewers. Without either it looks for production and prod.",
+  "layer": "prod-protection",
+  "weight": 1,
+  "run": ["ai-setup", "builtin", "github-actions/prod-environment-reviewers"],
+  "requires": ["gh", "network"],
+  "recipe": "github-actions/prod-environment-reviewers"
+}

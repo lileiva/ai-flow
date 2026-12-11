@@ -1,0 +1,5 @@
+{
+  "auth status": {"exit": 0, "stderr": "", "stdout": {}},
+  "repo view --json nameWithOwner": {"exit": 0, "stderr": "", "stdout": {"nameWithOwner": "example-org/app"}},
+  "api repos/example-org/app/environments/production": {"exit": 1, "stderr": "gh: Not Found (HTTP 404)", "stdout": {"message": "Not Found", "status": "404"}}
+}

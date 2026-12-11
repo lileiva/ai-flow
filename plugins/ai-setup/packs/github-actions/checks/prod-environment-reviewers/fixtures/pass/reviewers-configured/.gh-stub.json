@@ -1,0 +1,5 @@
+{
+  "auth status": {"exit": 0, "stderr": "", "stdout": {}},
+  "repo view --json nameWithOwner": {"exit": 0, "stderr": "", "stdout": {"nameWithOwner": "example-org/app"}},
+  "api repos/example-org/app/environments/production": {"exit": 0, "stderr": "", "stdout": {"name": "production", "protection_rules": [{"id": 1, "type": "required_reviewers", "reviewers": [{"type": "Team", "reviewer": {"slug": "ops"}}]}]}}
+}
