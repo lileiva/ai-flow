@@ -21,3 +21,14 @@ export function alwaysLoadedProblems(rows, ceilings) {
 test('always-loaded caps are pinned: core 10000 chars, tdd-card 240 words (REQ-016 S1)', () => {
   assert.deepEqual(alwaysLoadedProblems(BUDGETS, ALWAYS_LOADED_CEILINGS), []);
 });
+
+test('negative: a budgets copy with core 10001, tdd-card 241, core relabelled on-demand or core removed is flagged (REQ-016 S2-S4)', () => {
+  const withRow = (id, change) => BUDGETS.map((r) => (r.id === id ? { ...r, ...change } : r));
+  const check = (rows) => alwaysLoadedProblems(rows, ALWAYS_LOADED_CEILINGS);
+  assert.deepEqual(check(withRow('core', { cap: 10001 })), ['core: cap 10001 above ceiling 10000']);
+  assert.deepEqual(check(withRow('tdd-card', { cap: 241 })), ['tdd-card: cap 241 above ceiling 240']);
+  assert.deepEqual(check(withRow('core', { load: 'on-demand' })), ['core: missing always-loaded row']);
+  assert.deepEqual(check(BUDGETS.filter((r) => r.id !== 'core')), ['core: missing always-loaded row']);
+  const unpinned = { id: 'zq-row', file: 'zq.md', measure: 'file', unit: 'chars', cap: 1, load: 'always' };
+  assert.deepEqual(check([...BUDGETS, unpinned]), ['zq-row: always-loaded row without a pinned ceiling']);
+});
