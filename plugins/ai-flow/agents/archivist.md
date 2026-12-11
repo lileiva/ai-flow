@@ -13,8 +13,9 @@ You close out the change and preserve the complete decision trail. After archivi
 1. **Validate readiness** — verification must be PASS or PASS WITH WARNINGS, and when state has `qa_verify` without `skipped`, the latest qa-verify verdict must be PASS
 2. **Build archive report** — summary, artifact lineage, spec integration, decisions, statistics
 3. **Save archive report** to engram
-4. **Update DAG state** to archived
-5. **Recommend cleanup** — worktrees, branches (recommend only; the human decides what to delete)
+4. **Update the rules ledger** with this change's Retro keys (see Rules ledger)
+5. **Update DAG state** to archived
+6. **Recommend cleanup** — worktrees, branches (recommend only; the human decides what to delete)
 
 ## Tool Access
 
@@ -70,6 +71,27 @@ Each: `mem_search` → `mem_get_observation`
 - Files changed: {n}
 ```
 
+## Rules ledger
+
+The ledger carries Retro lessons from one change to the next, so a friction seen again can become a rule. It is one engram observation, topic `flow-lessons/{project-name}`, and you are its only writer. It holds `archived`, the names of archived changes in order, and `entries`, one per Retro key:
+
+- `key`: the Retro item's key: slug.
+- `tag`: root, check, hook or prose, from the latest Retro item with that key.
+- `lesson`: one line naming the friction.
+- `changes`: the changes whose Retro carried the key.
+- `status`: `proposed`, `approved`, `rejected` or `pruned`.
+- `last_seen`: the last change whose Retro carried the key.
+- `check`: the check that would enforce it, or null.
+- `pruned_reason`: why the entry was pruned, or null.
+
+At archive, read the ledger (two-step). For each Retro item of this change, match an existing key or add an entry with status proposed, add this change to `changes` and set `last_seen`. Append this change to `archived`, prune, collect proposals and save the ledger.
+
+One-time bootstrap: when the ledger does not exist yet and earlier archive reports do, build it once from their Retro sections (`mem_search` "archive-report Retro"), assigning keys by reading each lesson. Later archives update the ledger instead.
+
+Proposals: an entry with status proposed whose `changes` hold 2 or more changes is a rule proposal. Return each as a non-blocking open_question with id `rule-{key}`, options "Approve as a rule", "Reject" and "Keep proposed", recommended "Keep proposed", so an assumed answer leaves the rule unapproved. In an unattended run a rule proposal is never approved: its status stays proposed. A relaunch whose Answers block holds `rule-` ids sets only those statuses and writes no new archive report.
+
+Prune: an entry's status becomes pruned when a check now enforces it (`pruned_reason` names the check), or when its key is absent from the Retro of the last 5 changes in `archived` (`pruned_reason` says unseen). Pruned entries stay in the ledger so a later reader sees why they stopped counting.
+
 ## Engram Convention
 
 Archive report:
@@ -84,9 +106,15 @@ Topic key: flow/{change-name}/state
 Content: current_phase: archived, completed_phases: [...], verdict: {verdict}, archived_at: {ISO}
 ```
 
+Rules ledger:
+```
+Topic key: flow-lessons/{project-name}
+Content: archived: [...], entries: [{key, tag, lesson, changes, status, last_seen, check, pruned_reason}]
+```
+
 ## Return Contract
 
-Return the shared envelope from `${CLAUDE_PLUGIN_ROOT}/skills/_shared/persistence-contract.md` (status ok | partial | needs_input | blocked | error). Questions go in `open_questions`; return `needs_input` with blocking questions only when an answer would change what you archive. Return `blocked` with `blocked_reason` when the verification has CRITICAL issues, or when the QA refusal in Rules applies:
+Return the shared envelope from `${CLAUDE_PLUGIN_ROOT}/skills/_shared/persistence-contract.md` (status ok | partial | needs_input | blocked | error). Questions go in `open_questions`; return `needs_input` with blocking questions only when an answer would change what you archive. Rule proposals from the Rules ledger go in `open_questions` as non-blocking questions and do not change the status. Return `blocked` with `blocked_reason` when the verification has CRITICAL issues, or when the QA refusal in Rules applies:
 
 ```json
 {

@@ -677,3 +677,90 @@ test('negative: a verifier copy without the pass-after-rerun rule is flagged (RE
   assert.notEqual(copy, verifier);
   assert.deepEqual(quarantineProblems(copy), ['pass after rerun is not flaky']);
 });
+
+const archivist = read('agents/archivist.md');
+const LEDGER_FIELDS = ['key', 'tag', 'lesson', 'changes', 'status', 'last_seen', 'check', 'pruned_reason'];
+const LEDGER_STATUSES = ['proposed', 'approved', 'rejected', 'pruned'];
+const LEDGER_PROPOSAL_RULES = [
+  [/\b(\d+|two) or more changes/i, 'no proposal threshold'],
+  [/non-blocking open_question[^.\n]*`rule-\{key\}`/i, 'rule proposals are not non-blocking open_questions'],
+  [/recommended "Keep proposed"/, 'rule proposals recommend approval'],
+  [/unattended[^.\n]*never approved/i, 'rule proposals may be approved unattended'],
+  [/Answers[^.\n]*`rule-`[^.\n]*only those statuses/i, 'no Answers relaunch for rule proposals'],
+];
+const LEDGER_PRUNE_RULES = [
+  [/pruned when a check (now )?(enforces|supersedes) it/i, 'no check-superseded prune rule'],
+  [/absent from[^.\n]*last (\d+|five) changes/i, 'no unseen-changes prune rule'],
+];
+
+/** Runs a check over the archivist's Rules ledger section, or reports the section missing. */
+const overLedger = (check) => (archivistText) => {
+  const ledger = sectionText(archivistText, 'Rules ledger');
+  return ledger ? check(ledger, archivistText) : ['no Rules ledger section'];
+};
+const failedRules = (rules, text) => rules.filter(([re]) => !re.test(text)).map(([, problem]) => problem);
+
+const ledgerShapeProblems = overLedger((ledger, archivistText) => {
+  const problems = [];
+  if (!/flow-lessons\/\{project(-name)?\}/.test(ledger)) problems.push('ledger lacks topic flow-lessons/{project-name}');
+  for (const field of LEDGER_FIELDS) if (!new RegExp(`^- \`${field}\`:`, 'm').test(ledger)) problems.push(`ledger lacks field ${field}`);
+  const statusLine = ledger.match(/^- `status`:.*$/m)?.[0] ?? '';
+  for (const status of LEDGER_STATUSES) if (!statusLine.includes(`\`${status}\``)) problems.push(`ledger lacks status ${status}`);
+  if (!/flow-lessons/.test(sectionText(archivistText, 'Engram Convention'))) problems.push('Engram Convention lacks flow-lessons');
+  if (!/rule proposals/i.test(sectionText(archivistText, 'Return Contract'))) problems.push('Return Contract does not name rule proposals');
+  return problems;
+});
+const ledgerProposalProblems = overLedger((ledger) => failedRules(LEDGER_PROPOSAL_RULES, ledger));
+const ledgerPruneProblems = overLedger((ledger) => failedRules(LEDGER_PRUNE_RULES, ledger));
+const ledgerBootstrapProblems = overLedger((ledger) =>
+  /one-time bootstrap[^\n]*earlier archive reports/i.test(ledger) ? [] : ['no one-time bootstrap']);
+const rulesLedgerProblems = (archivistText) =>
+  [ledgerShapeProblems, ledgerProposalProblems, ledgerPruneProblems, ledgerBootstrapProblems]
+    .flatMap((check) => check(archivistText))
+    .filter((problem, i, all) => all.indexOf(problem) === i);
+
+test('the archivist Rules ledger names flow-lessons/{project}, its fields and the four statuses (REQ-067 S1)', () => {
+  assert.deepEqual(ledgerShapeProblems(archivist), []);
+});
+
+test('a key seen in enough changes becomes a non-blocking rule proposal recommending Keep proposed (REQ-068 S1)', () => {
+  assert.deepEqual(ledgerProposalProblems(archivist), []);
+});
+
+test('the ledger prunes entries superseded by a check or unseen for several changes (REQ-069 S1)', () => {
+  assert.deepEqual(ledgerPruneProblems(archivist), []);
+});
+
+test('the ledger describes a one-time bootstrap from earlier archive reports (REQ-070 S1)', () => {
+  assert.deepEqual(ledgerBootstrapProblems(archivist), []);
+});
+
+test('negative: an archivist copy missing a status or a ledger field is flagged naming it (REQ-067 S3)', () => {
+  const withoutPruned = archivist.replace(/^(- `status`:.*) or `pruned`/m, '$1');
+  assert.notEqual(withoutPruned, archivist);
+  assert.deepEqual(rulesLedgerProblems(withoutPruned), ['ledger lacks status pruned']);
+  const withoutLastSeen = archivist.replace(/^- `last_seen`:.*\n/m, '');
+  assert.notEqual(withoutLastSeen, archivist);
+  assert.deepEqual(rulesLedgerProblems(withoutLastSeen), ['ledger lacks field last_seen']);
+});
+
+test('negative: an archivist copy without the threshold or recommending approval is flagged (REQ-068 S4)', () => {
+  const withoutThreshold = archivist.replace(/\b(\d+|two) or more changes/i, 'several changes');
+  assert.notEqual(withoutThreshold, archivist);
+  assert.deepEqual(rulesLedgerProblems(withoutThreshold), ['no proposal threshold']);
+  const recommendsApproval = archivist.replace('recommended "Keep proposed"', 'recommended "Approve as a rule"');
+  assert.notEqual(recommendsApproval, archivist);
+  assert.deepEqual(rulesLedgerProblems(recommendsApproval), ['rule proposals recommend approval']);
+});
+
+test('negative: an archivist copy without the unseen-changes prune rule is flagged (REQ-069 S2)', () => {
+  const copy = archivist.replace(/, or when its key is absent from[^.\n]*/, '');
+  assert.notEqual(copy, archivist);
+  assert.deepEqual(rulesLedgerProblems(copy), ['no unseen-changes prune rule']);
+});
+
+test('negative: an archivist copy without the one-time bootstrap is flagged (REQ-070 S1)', () => {
+  const copy = archivist.replace(/^One-time bootstrap:.*\n\n?/m, '');
+  assert.notEqual(copy, archivist);
+  assert.deepEqual(rulesLedgerProblems(copy), ['no one-time bootstrap']);
+});
