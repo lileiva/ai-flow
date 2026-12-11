@@ -14,22 +14,29 @@ const baseExpression = "github.event.pull_request.base.sha || github.event.befor
 // the files written so far and returns the new commit's sha.
 func (r jobRun) gitRepo(t *testing.T) func() string {
 	t.Helper()
-	git := func(args ...string) string {
-		t.Helper()
-		cmd := exec.Command("git", append([]string{"-c", "user.name=ci", "-c", "user.email=ci@example.com"}, args...)...)
-		cmd.Dir = r.dir
-		cmd.Env = append(os.Environ(), "HOME="+r.temp, "GIT_CONFIG_NOSYSTEM=1")
-		out, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
-		}
-		return strings.TrimSpace(string(out))
-	}
+	git := gitIn(t, r.dir, r.temp)
 	git("init", "--quiet")
 	return func() string {
 		git("add", "--all")
 		git("commit", "--quiet", "--allow-empty", "-m", "change")
 		return git("rev-parse", "HEAD")
+	}
+}
+
+// gitIn returns a git that runs in dir with home as HOME and no system
+// config, and fails the test when git does; it returns git's trimmed output.
+func gitIn(t *testing.T, dir, home string) func(args ...string) string {
+	t.Helper()
+	return func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-c", "user.name=ci", "-c", "user.email=ci@example.com"}, args...)...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "HOME="+home, "GIT_CONFIG_NOSYSTEM=1")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+		}
+		return strings.TrimSpace(string(out))
 	}
 }
 
