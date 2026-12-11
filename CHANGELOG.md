@@ -1,5 +1,9 @@
 # Changelog
 
+## [4.10.0] - 2026-12-11
+
+Trustworthy verification: judge protection, bounded retries with a flaky-test policy, a lessons ledger and coordinator wording on when a phase is done.
+
 ## [4.9.0] - 2026-12-11
 
 Structural lessons from the 4.6-4.8 releases: guards that a test can check replace rules that lived only in prose. The phases, the DAG, the 12 agents and the always-loaded caps are unchanged.
