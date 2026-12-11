@@ -119,6 +119,8 @@ Subagents never launch another phase agent and cannot ask the user, so they retu
 
 - `needs_input`: merge the blocking `open_questions` of the phase into one AskUserQuestion round (4 questions per call, recommended option first). Then relaunch the same agent type fresh with an "Answers:" block and the same artifact refs. Show non-blocking questions at the next gate. Unattended: take the recommended option and print `ASSUMED ANSWER: <id>`. A qa-verifier `needs_input` is not auto-answered: see ai-flow:coordinating-qa.
 - `blocked`: load ai-flow:coordinating-apply and follow its blocked routing.
+- A text-only return is a report, not proof: check its status, evidence (exit codes) and artifact keys before calling a phase done. Not done while its agent or a background command still runs.
+- Unattended, continue a stopped phase at most 2 times, then stop and report. A long phase, a filling context, a slow test or "it should work" is no reason to stop early or call it done.
 
 ### DAG State Updates
 
