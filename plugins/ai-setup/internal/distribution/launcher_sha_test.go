@@ -17,7 +17,15 @@ var launcherTools = []string{"sh", "sed", "dirname", "mkdir", "mktemp", "chmod",
 // tool exists.
 func toolsPathEnv(t *testing.T, tree launcherTree, extra ...string) string {
 	t.Helper()
-	dir := filepath.Join(tree.dir, "tools")
+	stubs := []string{filepath.Join(absPath(t, stubsDir), "uname"), filepath.Join(absPath(t, stubsDir), "curl")}
+	return onlyToolsPath(t, filepath.Join(tree.dir, "tools"), append(launcherTools, extra...), stubs)
+}
+
+// onlyToolsPath fills dir with symlinks to the host programs named in host
+// and to the stub files in stubs, and returns a PATH holding only dir. The
+// test is skipped when the host lacks one of the programs.
+func onlyToolsPath(t *testing.T, dir string, host, stubs []string) string {
+	t.Helper()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatalf("creating %s: %v", dir, err)
 	}
@@ -26,15 +34,15 @@ func toolsPathEnv(t *testing.T, tree launcherTree, extra ...string) string {
 			t.Fatalf("linking %s: %v", name, err)
 		}
 	}
-	for _, tool := range append(launcherTools, extra...) {
-		host, err := exec.LookPath(tool)
+	for _, tool := range host {
+		found, err := exec.LookPath(tool)
 		if err != nil {
 			t.Skipf("%s is not installed on this host", tool)
 		}
-		link(host, tool)
+		link(found, tool)
 	}
-	for _, stub := range []string{"uname", "curl"} {
-		link(filepath.Join(absPath(t, stubsDir), stub), stub)
+	for _, stub := range stubs {
+		link(stub, filepath.Base(stub))
 	}
 	return "PATH=" + dir
 }

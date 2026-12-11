@@ -1,0 +1,26 @@
+#!/bin/sh
+# Stands in for go in release-build.sh tests: logs every call with the
+# environment that selects the toolchain and the target, answers
+# `go version` with $STUB_GO_VERSION and writes a small per-target file
+# for `go build -o` that records the environment selecting code generation,
+# so builds under different settings get different hashes.
+set -eu
+
+echo "GOTOOLCHAIN=${GOTOOLCHAIN-} CGO_ENABLED=${CGO_ENABLED-} GOOS=${GOOS-} GOARCH=${GOARCH-} go $*" >> "$STUB_GO_LOG"
+
+case $1 in
+version)
+	echo "go version $STUB_GO_VERSION linux/amd64"
+	;;
+build)
+	out=
+	while [ $# -gt 0 ]; do
+		if [ "$1" = -o ]; then
+			out=$2
+		fi
+		shift
+	done
+	printf 'fake ai-setup for %s/%s GOFLAGS=%s GOAMD64=%s GOARM64=%s\n' \
+		"$GOOS" "$GOARCH" "${GOFLAGS-}" "${GOAMD64-}" "${GOARM64-}" > "$out"
+	;;
+esac
