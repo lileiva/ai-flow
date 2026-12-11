@@ -63,7 +63,7 @@ func parseAudit(args []string, stderr io.Writer) (auditOptions, bool) {
 	fs.StringVar(&opts.jsonOut, "json", stdoutPath, "write the JSON report to `file` (- for stdout)")
 	fs.Var(opts.only, "check", "run only the check with this `id` (repeatable)")
 	fs.Var(&opts.packDirs, "packs-dir", "also load third-party packs from `dir` (repeatable)")
-	fs.StringVar(&opts.config, "config", "", "read the config from `file` instead of <repo>/.ai-setup.json")
+	fs.StringVar(&opts.config, "config", "", "read the config from `file` instead of <repo>/"+config.FileName)
 	if len(args) == 0 {
 		fs.Usage()
 		return opts, false
