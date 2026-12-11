@@ -1212,6 +1212,44 @@ test('negative: a qa-verification copy over the word budget is flagged', () => {
   assert.deepEqual(qaOutlineProblems(padded), [`qa-verification.md has ${words} words (max ${QA_DOC_LIMITS.words})`]);
 });
 
+// ---- qa-verify map-key parity: every key a case map uses is documented in §2 ----
+
+const blockKeys = (yaml) => [...yaml.matchAll(/^\s*(?:-\s+)?([A-Za-z][\w-]*):/gm)].map((m) => m[1]);
+const FENCED_YAML = /^```yaml\n([\s\S]*?)^```/gm;
+const yamlBlocks = (markdown) => [...markdown.matchAll(FENCED_YAML)].map((m) => m[1]);
+
+/** Block-level keys of the maps that §2 names neither as a backticked key nor in its yaml example. */
+function mapKeyParityProblems(docSection2, mapTexts) {
+  const prose = docSection2.replace(/^```[\s\S]*?^```/gm, '');
+  const documented = new Set([...backticked(prose), ...yamlBlocks(docSection2).flatMap(blockKeys)]);
+  const used = new Set(mapTexts.flatMap(blockKeys));
+  return [...used].filter((k) => !documented.has(k)).sort();
+}
+
+function caseMapTexts() {
+  const casesDir = path.join(PLUGIN_ROOT, 'evals/cases');
+  return fs.readdirSync(casesDir, { recursive: true })
+    .filter((rel) => /(^|\/)overlay\/(.+\/)?maps\/[^/]+\.yaml$/.test(rel))
+    .map((rel) => fs.readFileSync(path.join(casesDir, rel), 'utf8'));
+}
+
+test('qa-verification.md documents deploy.pollSeconds in §2 (REQ-020 S1)', () => {
+  const row = fieldRow(qaSection(qaDoc(), 2), 'pollSeconds');
+  assert.match(row, /`pollSeconds`/);
+  assert.match(row, /statusCommand/);
+});
+
+test('every block-level key of the case maps is documented in qa-verification.md §2 (REQ-020 S2)', () => {
+  const maps = caseMapTexts();
+  assert.ok(maps.length > 0, 'no case maps found under evals/cases/*/overlay');
+  assert.deepEqual(mapKeyParityProblems(qaSection(qaDoc(), 2), maps), []);
+});
+
+test('negative: a map with an undocumented deploy.zqSyntheticKey is reported (REQ-020 S3)', () => {
+  const problems = mapKeyParityProblems(qaSection(qaDoc(), 2), ['deploy:\n  zqSyntheticKey: 1\n']);
+  assert.ok(problems.includes('zqSyntheticKey'), `zqSyntheticKey not reported: ${JSON.stringify(problems)}`);
+});
+
 // ---- qa-verify single source: the map schema, statusCommand exit contract and deploy recipe live only in qa-verification.md ----
 
 const QA_REF = `\${CLAUDE_PLUGIN_ROOT}/${QA_DOC}`;
