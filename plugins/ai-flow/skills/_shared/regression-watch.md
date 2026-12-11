@@ -14,7 +14,7 @@ One disposition per test at risk; REQ-x names the requirement behind it.
 - `remove(REQ-x)`: a REMOVED requirement; delete the test with it.
 - `create(REQ-x)`: a new test for an ADDED or MODIFIED requirement.
 
-A test not listed is keep. A test named in the spec's Old-behaviour tests takes the spec's disposition. Tests are written `path > test name` everywhere.
+A test not listed is keep (§5 rates an assertion edit to it WARNING). A test named in the spec's Old-behaviour tests takes the spec's disposition. Tests are written `path > test name` everywhere.
 
 ## 2. Test inventory
 
@@ -43,5 +43,5 @@ Per stack: jest `--listTests --findRelatedTests <files>` lists without running; 
 ## 5. Checking the test diff
 
 The verifier maps tests to dispositions (amendments override the plan) and reads the test diff.
-- Highest severity: a keep test with an assertion change or deleted; a watch failing on a test outside the apply baseline.
-- WARNING: an update test without an assertion change or red_seen; a remove test still present; a MODIFIED or REMOVED requirement whose Old-behaviour tests were not updated or deleted; an unlisted test with an assertion change or deleted; renames, parametrized tests and snapshots; a missing watch result.
+- Highest severity: a keep test with an assertion change or deleted; a test deleted, skipped or focused without an update or remove disposition or an approved quarantine (markers: verifier Test Diff Check); a watch failing on a test outside the apply baseline.
+- WARNING: an update test without an assertion change or red_seen; a remove test still present; a MODIFIED or REMOVED requirement whose Old-behaviour tests were not updated or deleted; an unlisted test with an assertion change or fewer assertions; an approved quarantine; renames, parametrized tests and snapshots; a missing watch result.
