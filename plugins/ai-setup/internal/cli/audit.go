@@ -7,6 +7,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
+	"time"
 
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/config"
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/jsonx"
@@ -14,7 +16,6 @@ import (
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/repofs"
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/report"
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/runner"
-	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/scoring"
 )
 
 const auditUsage = "usage: ai-setup audit <repo> [--offline] [--json <file|->] [--check <id>]... [--packs-dir <dir>]... [--config <file>]"
@@ -90,22 +91,32 @@ func audit(opts auditOptions, all []packs.Pack, cfg config.Config) report.Report
 	// start and are reported as errors.
 	self, _ := os.Executable()
 	repoFS := repofs.Open(abs)
-	r := report.New()
-	var scored []scoring.Scored
+	r := report.New(auditMode(opts.offline), time.Now())
+	var entries []report.Entry
+	var specs []runner.Spec
 	for _, p := range all {
-		if !p.Detected(repoFS) {
+		detected := p.Detected(repoFS)
+		r.Packs = append(r.Packs, report.Pack{Name: p.Name, Version: p.Version, Detected: detected, Source: p.Source})
+		if !detected {
 			continue
 		}
 		for _, c := range p.Checks {
 			if !opts.only.allows(c.ID) {
 				continue
 			}
+			e := report.Entry{
+				ID:      c.ID,
+				Pack:    p.Name,
+				Layer:   c.Layer,
+				Weight:  cfg.Weights.Check(c.ID, c.Weight),
+				Offline: runner.IsOffline(c.Requires),
+			}
 			if justification, disabled := cfg.Justification(c.ID); disabled {
-				r.Checks = append(r.Checks, report.DisabledCheck(c.ID, justification))
-				scored = append(scored, scoring.Scored{ID: c.ID, Layer: c.Layer, Weight: c.Weight, Disabled: true})
+				r.Checks = append(r.Checks, report.DisabledCheck(e, justification))
 				continue
 			}
-			res := runner.RunOne(context.Background(), runner.Spec{
+			entries = append(entries, e)
+			specs = append(specs, runner.Spec{
 				CheckID:  c.ID,
 				Argv:     c.Run,
 				Repo:     abs,
@@ -115,13 +126,28 @@ func audit(opts auditOptions, all []packs.Pack, cfg config.Config) report.Report
 				Requires: c.Requires,
 				Options:  cfg.OptionsFor(c.ID),
 			})
-			r.Checks = append(r.Checks, report.NewCheck(c.ID, res))
-			scored = append(scored, scoring.Scored{ID: c.ID, Layer: c.Layer, Weight: c.Weight, Status: res.Status, Score: res.Score})
 		}
 	}
-	r.Score.Offline = report.NewTotal(scoring.Compute(scored, cfg.Weights))
+	for i, res := range runner.RunAll(context.Background(), specs, workers()) {
+		r.Checks = append(r.Checks, report.NewCheck(entries[i], res))
+	}
 	r.Warnings = append(r.Warnings, cfg.Warnings(loadedIDs(all))...)
+	r.Finish(cfg.Weights.Layers)
 	return r
+}
+
+func auditMode(offline bool) report.Mode {
+	if offline {
+		return report.ModeOffline
+	}
+	return report.ModeExtended
+}
+
+// maxWorkers bounds how many checks run at once.
+const maxWorkers = 8
+
+func workers() int {
+	return min(runtime.NumCPU(), maxWorkers)
 }
 
 // loadedIDs returns the names of every loaded pack and the ids of their

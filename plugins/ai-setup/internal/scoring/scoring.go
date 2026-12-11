@@ -28,11 +28,13 @@ type Weights struct {
 	Layers map[model.Layer]int
 }
 
-func (w Weights) check(c Scored) int {
-	if weight, ok := w.Checks[c.ID]; ok {
+// Check is the weight check id scores with: the configured one, or else
+// manifest, the weight its manifest declares.
+func (w Weights) Check(id string, manifest int) int {
+	if weight, ok := w.Checks[id]; ok {
 		return weight
 	}
-	return c.Weight
+	return manifest
 }
 
 func (w Weights) layer(id model.Layer) int {
@@ -81,7 +83,7 @@ func Compute(checks []Scored, w Weights) Scores {
 			if c.Layer != layer || !counts(c) {
 				continue
 			}
-			weight := w.check(c)
+			weight := w.Check(c.ID, c.Weight)
 			sum += float64(float64(weight) * value(c))
 			weights += weight
 		}
