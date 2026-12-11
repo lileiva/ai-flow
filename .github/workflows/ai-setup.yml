@@ -1,0 +1,120 @@
+name: ai-setup
+
+# Checks the ai-setup plugin only. The release workflow and the marketplace
+# entry are listed because the plugin's own tests read them.
+on:
+  pull_request:
+    paths:
+      - 'plugins/ai-setup/**'
+      - '.github/workflows/ai-setup*.yml'
+      - '.claude-plugin/marketplace.json'
+  push:
+    branches:
+      - main
+    paths:
+      - 'plugins/ai-setup/**'
+      - '.github/workflows/ai-setup*.yml'
+      - '.claude-plugin/marketplace.json'
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+    working-directory: plugins/ai-setup
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os:
+          - ubuntu-24.04
+          - macos-15
+    runs-on: ${{ matrix.os }}
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: plugins/ai-setup/go.mod
+          cache: false
+      - name: Vet
+        run: go vet ./...
+      - name: Test with the 100% coverage gate
+        run: sh tests/coverage.sh
+
+  build:
+    runs-on: ubuntu-24.04
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: plugins/ai-setup/go.mod
+          cache: false
+      - name: Cross-build the five release targets
+        run: sh scripts/release-build.sh build
+      - name: Verify release/checksums.json when this change edits it
+        id: verify
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          changed=0
+          git diff --quiet "$BASE" HEAD -- release/checksums.json || changed=$?
+          case $changed in
+          0)
+            echo "release/checksums.json is unchanged since $BASE"
+            exit 0
+            ;;
+          1) ;;
+          *) echo "::warning::cannot compare release/checksums.json with $BASE, so it is verified anyway" ;;
+          esac
+          sh scripts/release-build.sh verify
+
+  vuln:
+    runs-on: ubuntu-24.04
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: plugins/ai-setup/go.mod
+          cache: false
+      - name: Look for reachable known vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+  lint-shell:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned shellcheck
+        id: shellcheck
+        env:
+          SHELLCHECK_VERSION: v0.11.0
+          SHELLCHECK_SHA256: 8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198
+        run: |
+          archive=$RUNNER_TEMP/shellcheck.tar.xz
+          curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$archive" \
+            "https://github.com/koalaman/shellcheck/releases/download/$SHELLCHECK_VERSION/shellcheck-$SHELLCHECK_VERSION.linux.x86_64.tar.xz"
+          actual=$(sha256sum "$archive" | cut -d ' ' -f 1)
+          if [ "$actual" != "$SHELLCHECK_SHA256" ]; then
+            echo "::error::shellcheck $SHELLCHECK_VERSION archive has sha256 $actual, want $SHELLCHECK_SHA256"
+            exit 1
+          fi
+          tar -xJf "$archive" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/shellcheck-$SHELLCHECK_VERSION" >> "$GITHUB_PATH"
+      - name: Lint the shell scripts, the ones in YAML included
+        run: sh tests/shellcheck.sh

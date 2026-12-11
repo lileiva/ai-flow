@@ -30,6 +30,7 @@ type workflowJob struct {
 	Strategy    struct {
 		Matrix struct {
 			Include []matrixEntry `yaml:"include"`
+			OS      []string      `yaml:"os"`
 		} `yaml:"matrix"`
 	} `yaml:"strategy"`
 	Steps []actionStep `yaml:"steps"`
@@ -211,8 +212,14 @@ func TestReleaseSmokeMatrix(t *testing.T) {
 // A tag name may hold shell syntax, so run scripts read GITHUB_REF_NAME and
 // step env instead of having expressions pasted into them.
 func TestReleaseRunsTakeNoExpressions(t *testing.T) {
-	w := readWorkflow(t, releaseWorkflowFile)
+	assertRunsTakeNoExpressions(t, readWorkflow(t, releaseWorkflowFile))
+}
 
+// assertRunsTakeNoExpressions fails for any run script holding a ${{ }}
+// expression: event data such as a ref name may hold shell syntax, so it
+// reaches scripts only through env.
+func assertRunsTakeNoExpressions(t *testing.T, w workflow) {
+	t.Helper()
 	for id, job := range w.Jobs {
 		for _, s := range job.Steps {
 			if strings.Contains(s.Run, "${{") {
@@ -253,10 +260,14 @@ func TestReleaseOneRunPerTag(t *testing.T) {
 	}
 }
 
-// No job keeps the token in .git/config, where a later step could read it.
 func TestReleaseCheckoutKeepsNoCredentials(t *testing.T) {
-	w := readWorkflow(t, releaseWorkflowFile)
+	assertCheckoutKeepsNoCredentials(t, readWorkflow(t, releaseWorkflowFile))
+}
 
+// assertCheckoutKeepsNoCredentials fails when a job keeps the token in
+// .git/config, where a later step could read it.
+func assertCheckoutKeepsNoCredentials(t *testing.T, w workflow) {
+	t.Helper()
 	for id, job := range w.Jobs {
 		for _, s := range job.Steps {
 			if usesAction("actions/checkout")(s) && s.With["persist-credentials"] != "false" {
