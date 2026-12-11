@@ -60,8 +60,8 @@ Each: `mem_search` → `mem_get_observation`
 ## Warnings and Known Issues
 
 ## Retro
-{Up to 5 lessons to improve the environment for the next change, worst friction first, each tied to evidence from apply-progress, debug notes or the verify report: a missing test command, a flaky test, a gap in CLAUDE.md, a seam that was hard to test, a step that needed rework. Tag each lesson with its destination, in preferred order root > check > hook > prose: [root] removes the cause, [check] is a test or script that fails on it, [hook] is a runtime hook, [prose] is guidance, for when nothing structural fits. A root, check or hook lesson states the check that would enforce it (check:) and is a follow-up proposal for a later change, not work in this one. A lesson that is a reusable pattern is tagged [prose] and may suggest `/skill-creator` once; the suggestion is advisory and the user may decline it. Older reports without tags stay valid.}
-- [check] {lesson} - evidence: {where} - check: {what the check would look like}
+{Up to 5 lessons to improve the environment for the next change, worst friction first, each tied to evidence from apply-progress, debug notes or the verify report: a missing test command, a flaky test, a gap in CLAUDE.md, a seam that was hard to test, a step that needed rework. Tag each lesson with its destination, in preferred order root > check > hook > prose: [root] removes the cause, [check] is a test or script that fails on it, [hook] is a runtime hook, [prose] is guidance, for when nothing structural fits. Give each lesson a stable key: slug, lowercase words joined by hyphens naming the friction, reused from the rules ledger when the same friction recurs. A root, check or hook lesson states the check that would enforce it (check:) and is a follow-up proposal for a later change, not work in this one. A lesson that is a reusable pattern is tagged [prose] and may suggest `/skill-creator` once; the suggestion is advisory and the user may decline it. Older reports without tags stay valid.}
+- [check] {lesson} - key: {slug} - evidence: {where} - check: {what the check would look like}
 
 ## Statistics
 - Tasks completed: {n}/{total}
