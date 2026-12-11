@@ -1,0 +1,267 @@
+package distribution_test
+
+import (
+	"os"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"go.yaml.in/yaml/v3"
+)
+
+const releaseWorkflowFile = "../../../../.github/workflows/ai-setup-release.yml"
+
+type workflow struct {
+	On          any               `yaml:"on"`
+	Permissions map[string]string `yaml:"permissions"`
+	Concurrency struct {
+		Group            string `yaml:"group"`
+		CancelInProgress bool   `yaml:"cancel-in-progress"`
+	} `yaml:"concurrency"`
+	Jobs map[string]workflowJob `yaml:"jobs"`
+}
+
+type workflowJob struct {
+	RunsOn      string            `yaml:"runs-on"`
+	Needs       []string          `yaml:"needs"`
+	Permissions map[string]string `yaml:"permissions"`
+	Env         map[string]string `yaml:"env"`
+	Strategy    struct {
+		Matrix struct {
+			Include []matrixEntry `yaml:"include"`
+		} `yaml:"matrix"`
+	} `yaml:"strategy"`
+	Steps []actionStep `yaml:"steps"`
+}
+
+func readWorkflow(t *testing.T, path string) workflow {
+	t.Helper()
+	src, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("reading workflow: %v", err)
+	}
+	var w workflow
+	if err := yaml.Unmarshal(src, &w); err != nil {
+		t.Fatalf("parsing %s: %v", path, err)
+	}
+	return w
+}
+
+// A plain v* tag is ai-flow's: its changelog test expects a root CHANGELOG
+// entry for each one, so ai-setup releases only from its own tags.
+func TestReleaseTriggerOnlyAISetupTags(t *testing.T) {
+	w := readWorkflow(t, releaseWorkflowFile)
+
+	want := map[string]any{"push": map[string]any{"tags": []any{"ai-setup--v*"}}}
+	if !reflect.DeepEqual(w.On, want) {
+		t.Errorf("on = %v, want %v", w.On, want)
+	}
+}
+
+// runIndex is the position of the job's first step whose run contains
+// command, or -1.
+func runIndex(job workflowJob, command string) int {
+	return firstStep(job.Steps, func(s actionStep) bool { return strings.Contains(s.Run, command) })
+}
+
+const (
+	releaseBuild  = "sh scripts/release-build.sh build"
+	releaseVerify = "sh scripts/release-build.sh verify"
+	releaseCreate = `gh release create "$GITHUB_REF_NAME"`
+)
+
+// The committed checksums gate the release twice: right after the build,
+// and again on the downloaded artifacts just before they are published.
+func TestReleaseVerifyBeforePublish(t *testing.T) {
+	w := readWorkflow(t, releaseWorkflowFile)
+	build, smoke, publish := w.Jobs["build"], w.Jobs["smoke"], w.Jobs["publish"]
+
+	if !reflect.DeepEqual(smoke.Needs, []string{"build"}) {
+		t.Errorf("smoke needs = %v, want [build]", smoke.Needs)
+	}
+	if !reflect.DeepEqual(publish.Needs, []string{"smoke"}) {
+		t.Errorf("publish needs = %v, want [smoke]", publish.Needs)
+	}
+	if b, v := runIndex(build, releaseBuild), runIndex(build, releaseVerify); b < 0 || v < b {
+		t.Errorf("build job: %q at step %d and %q at step %d, want the build followed by verify", releaseBuild, b, releaseVerify, v)
+	}
+	if v, c := runIndex(publish, releaseVerify), runIndex(publish, releaseCreate); v < 0 || c < v {
+		t.Errorf("publish job: %q at step %d and %q at step %d, want verify before the release is created", releaseVerify, v, releaseCreate, c)
+	}
+	if i := firstStep(publish.Steps, usesAction("actions/setup-go")); i >= 0 {
+		t.Errorf("publish job sets up Go at step %d, want none: verify only hashes files", i)
+	}
+}
+
+// release-build.sh is the only place that knows the build flags, so the
+// checksums a developer commits and the assets CI publishes cannot drift.
+func TestReleaseBuildsOnlyThroughScript(t *testing.T) {
+	w := readWorkflow(t, releaseWorkflowFile)
+
+	for id, job := range w.Jobs {
+		for _, s := range job.Steps {
+			for _, flag := range []string{"go build", "-ldflags", "-trimpath", "-buildvcs", "-buildid"} {
+				if strings.Contains(s.Run, flag) {
+					t.Errorf("job %q step %q runs %q, want builds only through scripts/release-build.sh", id, s.Name, flag)
+				}
+			}
+		}
+	}
+}
+
+// The publish job holds a write token: every action that runs in the
+// workflow is pinned to a reviewed commit, and the ones the release needs
+// are there.
+func TestReleaseAllUsesPinned(t *testing.T) {
+	w := readWorkflow(t, releaseWorkflowFile)
+
+	for id, job := range w.Jobs {
+		for _, s := range job.Steps {
+			if s.Uses != "" && !pinnedUses.MatchString(s.Uses) {
+				t.Errorf("job %q uses = %q, want owner/repo@<40 hex commit sha>", id, s.Uses)
+			}
+		}
+	}
+	for id, actions := range map[string][]string{
+		"build":   {"actions/checkout", "actions/setup-go", "actions/upload-artifact"},
+		"smoke":   {"actions/download-artifact"},
+		"publish": {"actions/checkout", "actions/download-artifact"},
+	} {
+		for _, name := range actions {
+			if firstStep(w.Jobs[id].Steps, usesAction(name)) < 0 {
+				t.Errorf("job %q does not use %s", id, name)
+			}
+		}
+	}
+}
+
+// Only publish writes, and only what creating a release and attesting its
+// assets needs; build and smoke run with the read-only token.
+func TestReleasePermissionsMinimal(t *testing.T) {
+	w := readWorkflow(t, releaseWorkflowFile)
+
+	if want := map[string]string{"contents": "read"}; !reflect.DeepEqual(w.Permissions, want) {
+		t.Errorf("workflow permissions = %v, want %v", w.Permissions, want)
+	}
+	want := map[string]map[string]string{
+		"build":   nil,
+		"smoke":   nil,
+		"publish": {"contents": "write", "id-token": "write", "attestations": "write"},
+	}
+	if len(w.Jobs) != len(want) {
+		t.Errorf("jobs = %v, want exactly build, smoke and publish", reflect.ValueOf(w.Jobs).MapKeys())
+	}
+	for id, permissions := range want {
+		job, ok := w.Jobs[id]
+		if !ok {
+			t.Errorf("job %q missing", id)
+			continue
+		}
+		if !reflect.DeepEqual(job.Permissions, permissions) {
+			t.Errorf("job %q permissions = %v, want %v", id, job.Permissions, permissions)
+		}
+	}
+}
+
+// Each published binary gets a provenance attestation, made from the
+// verified assets before the release exists.
+func TestReleaseAttestation(t *testing.T) {
+	publish := readWorkflow(t, releaseWorkflowFile).Jobs["publish"]
+
+	i := firstStep(publish.Steps, usesAction("actions/attest-build-provenance"))
+	if i < 0 {
+		t.Fatalf("publish job does not use actions/attest-build-provenance")
+	}
+	if got := publish.Steps[i].With["subject-path"]; got != "plugins/ai-setup/dist/ai-setup_*" {
+		t.Errorf("subject-path = %q, want the five binaries plugins/ai-setup/dist/ai-setup_*", got)
+	}
+	if v, c := runIndex(publish, releaseVerify), runIndex(publish, releaseCreate); i < v || i > c {
+		t.Errorf("attestation at step %d, want it between verify (%d) and the release (%d)", i, v, c)
+	}
+}
+
+// matrixEntry is a smoke job entry: a runner and the release target it runs.
+type matrixEntry struct {
+	Runner string `yaml:"runner"`
+	Target string `yaml:"target"`
+}
+
+// Each target's binary runs on a runner of that platform before anything
+// is published.
+func TestReleaseSmokeMatrix(t *testing.T) {
+	smoke := readWorkflow(t, releaseWorkflowFile).Jobs["smoke"]
+
+	if smoke.RunsOn != "${{ matrix.runner }}" {
+		t.Errorf("smoke runs-on = %q, want ${{ matrix.runner }}", smoke.RunsOn)
+	}
+	var targets []string
+	for _, entry := range smoke.Strategy.Matrix.Include {
+		if entry.Runner == "" {
+			t.Errorf("matrix entry %+v has no runner", entry)
+		}
+		targets = append(targets, entry.Target)
+	}
+	slices.Sort(targets)
+	if want := slices.Sorted(slices.Values(releaseTargets)); !slices.Equal(targets, want) {
+		t.Errorf("matrix targets = %q, want each of %q once", targets, releaseTargets)
+	}
+}
+
+// A tag name may hold shell syntax, so run scripts read GITHUB_REF_NAME and
+// step env instead of having expressions pasted into them.
+func TestReleaseRunsTakeNoExpressions(t *testing.T) {
+	w := readWorkflow(t, releaseWorkflowFile)
+
+	for id, job := range w.Jobs {
+		for _, s := range job.Steps {
+			if strings.Contains(s.Run, "${{") {
+				t.Errorf("job %q step %q run contains an expression, want it passed through env:\n%s", id, s.Name, s.Run)
+			}
+		}
+	}
+}
+
+// The tagged source is built and tested with the toolchain go.mod pins:
+// setup-go installs it and GOTOOLCHAIN=local stops go from fetching another.
+func TestReleaseBuildTestsWithPinnedToolchain(t *testing.T) {
+	build := readWorkflow(t, releaseWorkflowFile).Jobs["build"]
+
+	if got := build.Env["GOTOOLCHAIN"]; got != "local" {
+		t.Errorf("build env GOTOOLCHAIN = %q, want local", got)
+	}
+	setup := firstStep(build.Steps, usesAction("actions/setup-go"))
+	if setup < 0 || build.Steps[setup].With["go-version-file"] != "plugins/ai-setup/go.mod" {
+		t.Errorf("setup-go at step %d, want it with go-version-file plugins/ai-setup/go.mod", setup)
+	}
+	tests, upload := runIndex(build, "go test ./..."), firstStep(build.Steps, usesAction("actions/upload-artifact"))
+	if v := runIndex(build, releaseVerify); tests < v || upload < tests {
+		t.Errorf("go test at step %d, want it after verify (%d) and before the upload (%d)", tests, v, upload)
+	}
+}
+
+// Two runs for one tag (a re-run, a re-push) queue instead of racing to
+// create the same release, and neither is cancelled halfway through.
+func TestReleaseOneRunPerTag(t *testing.T) {
+	w := readWorkflow(t, releaseWorkflowFile)
+
+	if !strings.Contains(w.Concurrency.Group, "${{ github.ref_name }}") {
+		t.Errorf("concurrency group = %q, want one per tag (github.ref_name)", w.Concurrency.Group)
+	}
+	if w.Concurrency.CancelInProgress {
+		t.Errorf("concurrency cancel-in-progress = true, want false")
+	}
+}
+
+// No job keeps the token in .git/config, where a later step could read it.
+func TestReleaseCheckoutKeepsNoCredentials(t *testing.T) {
+	w := readWorkflow(t, releaseWorkflowFile)
+
+	for id, job := range w.Jobs {
+		for _, s := range job.Steps {
+			if usesAction("actions/checkout")(s) && s.With["persist-credentials"] != "false" {
+				t.Errorf("job %q checkout persist-credentials = %q, want false", id, s.With["persist-credentials"])
+			}
+		}
+	}
+}

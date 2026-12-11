@@ -36,6 +36,7 @@ type actionStep struct {
 	ID    string            `yaml:"id"`
 	If    string            `yaml:"if"`
 	Uses  string            `yaml:"uses"`
+	Name  string            `yaml:"name"`
 	Shell string            `yaml:"shell"`
 	Run   string            `yaml:"run"`
 	Env   map[string]string `yaml:"env"`
@@ -88,7 +89,12 @@ func TestActionInvokesLauncherWithCacheDir(t *testing.T) {
 
 // stepIndex returns the position of the first step that matches.
 func stepIndex(a action, matches func(actionStep) bool) int {
-	for i, s := range a.Runs.Steps {
+	return firstStep(a.Runs.Steps, matches)
+}
+
+// firstStep returns the position of the first step that matches, or -1.
+func firstStep(steps []actionStep, matches func(actionStep) bool) int {
+	for i, s := range steps {
 		if matches(s) {
 			return i
 		}

@@ -49,14 +49,15 @@ func (r actionRun) summaryFile() string { return filepath.Join(r.temp, "step-sum
 
 var expression = regexp.MustCompile(`\$\{\{\s*(.*?)\s*\}\}`)
 
-// stepEnv resolves the step's env the way GitHub does before the shell starts.
-func (r actionRun) stepEnv(t *testing.T, s actionStep) []string {
+// resolveEnv resolves a step's env the way GitHub does before the shell
+// starts, answering each ${{ }} expression from contexts.
+func resolveEnv(t *testing.T, stepEnv, contexts map[string]string) []string {
 	t.Helper()
 	var env []string
-	for name, value := range s.Env {
+	for name, value := range stepEnv {
 		resolved := expression.ReplaceAllStringFunc(value, func(expr string) string {
 			key := expression.FindStringSubmatch(expr)[1]
-			answer, ok := r.contexts[key]
+			answer, ok := contexts[key]
 			if !ok {
 				t.Fatalf("env %s: no context value for %q", name, key)
 			}
@@ -67,30 +68,38 @@ func (r actionRun) stepEnv(t *testing.T, s actionStep) []string {
 	return env
 }
 
-func (r actionRun) step(t *testing.T, s actionStep) result {
+// runBash runs a step's script from dir the way GitHub runs `shell: bash`.
+func runBash(t *testing.T, s actionStep, dir string, env []string) scriptRun {
 	t.Helper()
 	script := filepath.Join(t.TempDir(), "step.sh")
 	if err := os.WriteFile(script, []byte(s.Run), 0o644); err != nil {
 		t.Fatalf("writing step script: %v", err)
 	}
 	cmd := exec.Command("bash", "--noprofile", "--norc", "-eo", "pipefail", script)
-	cmd.Dir = r.workspace
-	cmd.Env = append([]string{
-		"PATH=" + os.Getenv("PATH"),
-		"HOME=" + r.workspace,
-		"GITHUB_ACTION_PATH=" + r.tree.dir,
-		"GITHUB_OUTPUT=" + r.outputFile(),
-		"GITHUB_STEP_SUMMARY=" + r.summaryFile(),
-		"RUNNER_TEMP=" + r.temp,
-	}, append(r.stepEnv(t, s), r.env...)...)
-	var stderr bytes.Buffer
+	cmd.Dir = dir
+	cmd.Env = env
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	err := cmd.Run()
 	var exitErr *exec.ExitError
 	if err != nil && !errors.As(err, &exitErr) {
 		t.Fatalf("running step %q: %v", s.ID, err)
 	}
-	return result{exit: cmd.ProcessState.ExitCode(), stderr: stderr.String()}
+	return scriptRun{exit: cmd.ProcessState.ExitCode(), stdout: stdout.String(), stderr: stderr.String()}
+}
+
+func (r actionRun) step(t *testing.T, s actionStep) result {
+	t.Helper()
+	got := runBash(t, s, r.workspace, append([]string{
+		"PATH=" + os.Getenv("PATH"),
+		"HOME=" + r.workspace,
+		"GITHUB_ACTION_PATH=" + r.tree.dir,
+		"GITHUB_OUTPUT=" + r.outputFile(),
+		"GITHUB_STEP_SUMMARY=" + r.summaryFile(),
+		"RUNNER_TEMP=" + r.temp,
+	}, append(resolveEnv(t, s.Env, r.contexts), r.env...)...))
+	return result{exit: got.exit, stderr: got.stderr}
 }
 
 // outputs reads the name=value lines the steps wrote to $GITHUB_OUTPUT.
