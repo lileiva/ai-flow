@@ -17,8 +17,8 @@ fail() {
 	exit 1
 }
 
-sha256_of() {
-	sha256sum "$1" | sed 's/ .*//'
+unsupported() {
+	fail "unsupported platform $(uname -s) $(uname -m); supported targets: darwin/amd64, darwin/arm64, linux/amd64, linux/arm64, windows/amd64"
 }
 
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
@@ -26,14 +26,30 @@ sums=$here/../release/checksums.json
 [ -f "$sums" ] || fail "no release yet; set AI_SETUP_BIN to an ai-setup binary"
 
 version=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' "$sums")
+ext=
 case $(uname -s) in
+Darwin) os=darwin ;;
 Linux) os=linux ;;
+MINGW* | MSYS* | CYGWIN*) os=windows ext=.exe ;;
+*) unsupported ;;
 esac
 case $(uname -m) in
-x86_64) arch=amd64 ;;
+x86_64 | amd64) arch=amd64 ;;
+arm64 | aarch64) arch=arm64 ;;
+*) unsupported ;;
 esac
-asset=ai-setup_${version}_${os}_${arch}
-expected=$(sed -n "s/^    \"$asset\": \"\([0-9a-f]*\)\",$/\1/p" "$sums")
+[ "$os/$arch" != windows/arm64 ] || unsupported
+asset=ai-setup_${version}_${os}_${arch}${ext}
+expected=$(sed -n "s/^    \"$asset\": \"\([0-9a-f]*\)\",\{0,1\}$/\1/p" "$sums")
+[ -n "$expected" ] || fail "no checksum for $asset in the plugin's release/checksums.json"
+
+if command -v sha256sum >/dev/null 2>&1; then
+	sha256_of() { sha256sum "$1" | sed 's/ .*//'; }
+elif command -v shasum >/dev/null 2>&1; then
+	sha256_of() { shasum -a 256 "$1" | sed 's/ .*//'; }
+else
+	fail "neither sha256sum nor shasum is installed, so the binary cannot be verified; install one or set AI_SETUP_BIN"
+fi
 
 cache=${AI_SETUP_CACHE_DIR:-${CLAUDE_PLUGIN_DATA:+$CLAUDE_PLUGIN_DATA/bin}}
 cache=${cache:-${XDG_CACHE_HOME:-$HOME/.cache}/ai-setup/bin}
