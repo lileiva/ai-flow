@@ -627,3 +627,29 @@ test('negative: a persistence-contract copy without flaky is flagged (REQ-064 S4
   assert.notEqual(copy, persistenceContract);
   assert.deepEqual(contractFlakyProblems(copy), ['persistence-contract lacks tdd_evidence flaky']);
 });
+
+const flakyApprovalParagraph = (applyText) => applyText.match(/^Flaky\..*$/m)?.[0] ?? '';
+const FLAKY_APPROVAL_PARTS = [
+  [/before launching the verifier/i, 'flaky approval does not precede the verifier'],
+  [/`gates\["quarantine:\{task\}:\{test\}"\]`/, 'flaky answers are not recorded in gates'],
+  [/unattended[^.\n]*approves? none/i, 'unattended approves flaky entries'],
+];
+
+/** The coordinator puts each tdd_evidence flaky entry to the user at the next gate, before the verifier judges it, and approves none unattended. */
+function flakyApprovalProblems(applyText, conventionText) {
+  const paragraph = flakyApprovalParagraph(applyText);
+  if (!/`flaky`[^.\n]*next gate/i.test(paragraph)) return ['flaky entries are not approved at the next gate'];
+  const problems = FLAKY_APPROVAL_PARTS.filter(([re]) => !re.test(paragraph)).map(([, problem]) => problem);
+  if (!/`gates`[^.\n]*`quarantine:\{task\}:\{test\}`/.test(conventionText)) problems.push('state gates lack quarantine entries');
+  return problems;
+}
+
+test('quarantines and deletions recorded in flaky are put to the user at the next gate, none approved unattended (REQ-064 S2)', () => {
+  assert.deepEqual(flakyApprovalProblems(coordinatingApply, engramConvention), []);
+});
+
+test('negative: a coordinating-apply copy without next-gate approval of flaky entries is flagged (REQ-064 S4)', () => {
+  const copy = coordinatingApply.replace(/^Flaky\..*\n\n?/m, '');
+  assert.notEqual(copy, coordinatingApply);
+  assert.deepEqual(flakyApprovalProblems(copy, engramConvention), ['flaky entries are not approved at the next gate']);
+});
