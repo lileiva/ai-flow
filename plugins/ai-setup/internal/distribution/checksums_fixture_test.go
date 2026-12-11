@@ -1,8 +1,6 @@
 package distribution_test
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"os"
 	"testing"
@@ -20,12 +18,7 @@ func TestChecksumsFixtureIsAReleaseOfTheFake(t *testing.T) {
 	if err := contracts.Validate(contracts.ReleaseChecksumsV1, doc); err != nil {
 		t.Fatalf("%s: %v", checksumsFixture, err)
 	}
-	fake, err := os.ReadFile(fakeRelease)
-	if err != nil {
-		t.Fatalf("reading %s: %v", fakeRelease, err)
-	}
-	sum := sha256.Sum256(fake)
-	want := hex.EncodeToString(sum[:])
+	want := sha256Of(t, fakeRelease)
 
 	var sums struct {
 		Version string            `json:"version"`
