@@ -24,6 +24,8 @@ Sub-agents start with a fresh context. The coordinator controls what context the
 
 Sub-agents write their own artifacts to engram via `mem_save`, because they hold the complete detail and nuance is lost if the coordinator saves for them.
 
+Size rule: split an artifact above about 45,000 chars into numbered part keys (the base key holds part 1 and an index of every part, then `-part-2` ... `-part-N`), check the saved tail after saving, and prefer one key per task over an append-only record. Details: Writing Artifacts in `engram-convention.md`.
+
 ### Mandatory Instructions for Every Sub-Agent
 
 Every sub-agent prompt includes:
