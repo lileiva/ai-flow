@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PLUGIN_ROOT } from '../lib/plugin-files.mjs';
-import { cap } from '../lib/budgets.mjs';
+import { cap, sectionText as section } from '../lib/budgets.mjs';
 
 const IMPLEMENTER = fs.readFileSync(path.join(PLUGIN_ROOT, 'agents/implementer.md'), 'utf8');
 
@@ -13,11 +13,6 @@ const EVIDENCE_FIELDS = [
   'red_before_impl', 'green.summary', 'na_reason', 'verify_command', 'dispositions',
   'watch.command', 'watch.tier', 'watch.result', 'out_of_watch',
 ];
-
-const section = (text, heading) => {
-  const m = text.match(new RegExp(`^## ${heading}\\s*$([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, 'm'));
-  return m ? m[1] : '';
-};
 
 const TEMP_COPY_WITHOUT_GIT = /temp(orary)? copy[^.\n]*git|git[^.\n]*temp(orary)? copy/i;
 
