@@ -2,8 +2,11 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"os"
 	"runtime"
 	"strings"
 
@@ -50,4 +53,19 @@ func usage(stderr io.Writer, problem string) int {
 func printVersion(stdout io.Writer) int {
 	fmt.Fprintf(stdout, "ai-setup %s (%s %s/%s)\n", version.Version, runtime.Version(), runtime.GOOS, runtime.GOARCH)
 	return 0
+}
+
+// checkRepoDir rejects a repository path that is missing or not a directory.
+func checkRepoDir(repo string) error {
+	info, err := os.Stat(repo)
+	if errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("repository not found: %s", repo)
+	}
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("%s: not a directory", repo)
+	}
+	return nil
 }

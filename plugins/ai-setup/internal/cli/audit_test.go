@@ -166,6 +166,28 @@ func TestAuditWithoutRepoExits2WithUsage(t *testing.T) {
 	}
 }
 
+func TestAuditMissingRepoExits2(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "no", "existe")
+
+	assertExit2(t, runIn(t, t.TempDir(), nil, "audit", missing), "ai-setup: repository not found: "+missing)
+}
+
+func TestAuditRepoIsFileExits2(t *testing.T) {
+	dir := t.TempDir()
+	writeRepoFile(t, dir, "file", "x")
+	file := filepath.Join(dir, "file")
+
+	assertExit2(t, runIn(t, t.TempDir(), nil, "audit", file), "ai-setup: "+file+": not a directory")
+}
+
+func TestAuditRepoBelowFileExits2(t *testing.T) {
+	dir := t.TempDir()
+	writeRepoFile(t, dir, "file", "x")
+	below := filepath.Join(dir, "file", "repo")
+
+	assertExit2(t, runIn(t, t.TempDir(), nil, "audit", below), "ai-setup: stat "+below+": not a directory")
+}
+
 func TestAuditUnknownFlagExits2(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "r.json")
 
@@ -226,5 +248,40 @@ func TestAuditJSONOverDirectoryExits2LeavingNoTempFile(t *testing.T) {
 	}
 	if len(entries) != 1 {
 		t.Errorf("entries in %s = %v, want only r.json (no temporary file left behind)", parent, entries)
+	}
+}
+
+func TestAuditNeverExits1OnFindings(t *testing.T) {
+	repo := copyFixture(t, goldenRepo)
+
+	got := runIn(t, t.TempDir(), nil, "audit", repo, "--offline", "--md", "-", "--packs-dir", absPath(t, "testdata/packs"))
+
+	if got.exit != 0 {
+		t.Fatalf("exit = %d, want 0 whatever the checks find\nstderr: %s", got.exit, got.stderr)
+	}
+	for _, finding := range []string{"### fail:", "### warn:", "### error:", "## Unavailable"} {
+		if !strings.Contains(got.stdout, finding) {
+			t.Errorf("Markdown report has no %q, want an audit with every kind of finding", finding)
+		}
+	}
+}
+
+func TestStdoutDashForJSONAndMD(t *testing.T) {
+	repo := copyFixture(t, failFixtureRepo)
+	env := []string{sourceDateEpoch + "=0"}
+	jsonPath := filepath.Join(t.TempDir(), "r.json")
+	mdPath := filepath.Join(t.TempDir(), "r.md")
+	toFiles := runIn(t, t.TempDir(), env, "audit", repo, "--offline", "--json", jsonPath, "--md", mdPath)
+	if toFiles.exit != 0 {
+		t.Fatalf("exit = %d, want 0\nstderr: %s", toFiles.exit, toFiles.stderr)
+	}
+
+	got := runIn(t, t.TempDir(), env, "audit", repo, "--offline", "--json", "-", "--md", "-")
+
+	if got.exit != 0 {
+		t.Fatalf("exit = %d, want 0\nstderr: %s", got.exit, got.stderr)
+	}
+	if want := readFile(t, jsonPath) + readFile(t, mdPath); got.stdout != want {
+		t.Errorf("stdout = %q, want the JSON report followed by the Markdown report %q", got.stdout, want)
 	}
 }

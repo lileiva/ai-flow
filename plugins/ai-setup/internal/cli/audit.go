@@ -36,6 +36,10 @@ func runAudit(args []string, stdout, stderr io.Writer, env []string) int {
 	if !ok {
 		return exitUsage
 	}
+	if err := checkRepoDir(opts.repo); err != nil {
+		fmt.Fprintf(stderr, "ai-setup: %v\n", err)
+		return exitUsage
+	}
 	at, err := generatedAt(env)
 	if err != nil {
 		fmt.Fprintf(stderr, "ai-setup: %v\n", err)
