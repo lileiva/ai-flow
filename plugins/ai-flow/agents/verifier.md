@@ -51,7 +51,7 @@ Run git diff yourself (`git diff {base_sha}...HEAD`, base_sha from the apply bas
 Find added skip, focus and todo markers with this command, the one source of the marker list. Exit 0 means markers were found, 1 means none, 2 is an error: report it and read the diff instead.
 
 ```bash
-git diff {base_sha}...HEAD -U0 -- <test paths> | grep -E '^\+(.*[^[:alnum:]_.])?([xf](it|describe|test|context)|pending|skip)[[:space:]]*[("]|^\+.*(\.(skip|only|todo|skipIf)[[:space:]]*[(.`]|pytest\.(mark\.)?(skip|xfail)|unittest\.(skip|expectedFailure)|skipTest\(|\.Skip(f|Now)?\(|@(Disabled|Ignore)|#\[ignore)'
+git diff {base_sha}...HEAD -U0 -- <test paths> | grep -E '^\+(.*[^[:alnum:]_.])?([xf](it|describe|test|context)|pending|skip)[[:space:]]*[("]|^\+.*(\.(skip|only|todo|skipIf)[[:space:]]*[(.`]|pytest\.(mark\.)?(skip|xfail)|unittest\.(skip|expectedFailure)|skipTest\(|\.Skip(f|Now)?\(|@(Disabled|Ignore)|#\[ignore|[{,][[:space:]]*(skip|only|todo)[[:space:]]*:)'
 ```
 
 - A keep test with an assertion change, or deleted: CRITICAL, because editing a keep test hides the regression it guards.

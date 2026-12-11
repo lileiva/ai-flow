@@ -70,7 +70,13 @@ const POSITIVE_MARKER_LINES = [
   "+  pending('later')",
   '+    skip "reason"',
   '+  this.skip();',
+  "+test('x', { skip: true }, () => {});",
+  "+  it('y', { only: true }, () => {});",
+  "+describe('s', { todo: 'later' }, () => {});",
+  "+  it('w', { skip: process.env.CI }, () => {});",
+  "+  test('t', { timeout: 100, skip: 'flaky' }, () => {});",
 ];
+const OPTION_MARKER_LINES = POSITIVE_MARKER_LINES.filter((line) => /[{,] *(skip|only|todo) *:/.test(line));
 const NEGATIVE_MARKER_LINES = [
   '+  skipLinks(page);',
   '+  await onlyOnce(fn);',
@@ -84,6 +90,11 @@ const NEGATIVE_MARKER_LINES = [
   '+++ b/tests/skip.test.js',
   "   it.skip('context line', () => {});",
   '+  expect(options.skip).toBe(true);',
+  // Option keys only count as markers when the whole key is skip, only or todo followed by a colon.
+  '+  render({ skipLinks: true });',
+  '+  const retry = { onlyOnce: 1, skipped: 0 };',
+  '+  options.skip = false;',
+  '+  const { skip, only } = flags;',
 ];
 const ONLY_MARKER_LINES = POSITIVE_MARKER_LINES.filter((line) => line.includes('.only'));
 
@@ -117,6 +128,18 @@ test('negative: a marker pattern without the .only alternative misses the seeded
   assert.deepEqual(
     markerProblems(mutant, POSITIVE_MARKER_LINES, NEGATIVE_MARKER_LINES),
     ONLY_MARKER_LINES.map((line) => `missed positive: ${line}`),
+  );
+});
+
+const OPTION_ALTERNATIVE = '|[{,][[:space:]]*(skip|only|todo)[[:space:]]*:';
+
+test('negative: a marker pattern without the option alternative misses the seeded option lines (REQ-056 S5)', { skip: grepMissing }, () => {
+  const { pattern } = markerFence(verifier);
+  const mutant = pattern.replace(OPTION_ALTERNATIVE, '');
+  assert.notEqual(mutant, pattern);
+  assert.deepEqual(
+    markerProblems(mutant, POSITIVE_MARKER_LINES, NEGATIVE_MARKER_LINES),
+    OPTION_MARKER_LINES.map((line) => `missed positive: ${line}`),
   );
 });
 
