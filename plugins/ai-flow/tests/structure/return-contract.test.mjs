@@ -183,7 +183,7 @@ test('negative: an implementer copy that saves a prose summary to apply-evidence
 const ENVELOPE_FIELDS = ['status', 'executive_summary', 'artifacts', 'next_recommended', 'risks', 'open_questions', 'blocked_reason', 'evidence'];
 const STATUS_ENUM = ['ok', 'partial', 'needs_input', 'blocked', 'error'];
 const OPEN_QUESTION_FIELDS = ['id', 'question', 'why', 'options', 'recommended', 'blocking'];
-const STATE_FIELDS = ['gates', 'pending_questions', 'routing_log', 'approved_spec', 'spec_errata'];
+const STATE_FIELDS = ['gates', 'pending_questions', 'routing_log', 'approved_spec', 'spec_errata', 'attempts'];
 const QA_VERIFY_STATE_FIELDS = ['deployed_sha', 'deploy_run', 'rounds', 'verdict'];
 
 const CONTRACT = fs.readFileSync(path.join(PLUGIN_ROOT, 'skills/_shared/persistence-contract.md'), 'utf8');

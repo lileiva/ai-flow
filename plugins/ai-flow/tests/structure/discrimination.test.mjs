@@ -336,9 +336,11 @@ const TRUST_410_CHECKS = {
   '1.7 REQ-058 judge files': ['tests/structure/verification-trust.test.mjs', 'negative: a verifier copy without coverage thresholds is flagged naming the category (REQ-058 S3)'],
   '1.8 REQ-060 spec drift': ['tests/structure/verification-trust.test.mjs', 'negative: a verifier copy without the spec drift rule or a convention copy without spec_errata is flagged (REQ-060 S4)'],
   '1.8 REQ-060 convention approved_spec': ['tests/structure/return-contract.test.mjs', 'negative: an engram-convention copy without approved_spec is flagged (REQ-060 S1)'],
+  '2.1 REQ-061 verify|rework key': ['tests/structure/verification-trust.test.mjs', 'negative: a coordinating-apply copy without the verify|rework key is flagged (REQ-061 S4)'],
+  '2.1 REQ-062 unattended clause': ['tests/structure/verification-trust.test.mjs', 'negative: an attempt ledger without the unattended clause is flagged (REQ-062 S4)'],
 };
 
-const TRUST_410_NEGATIVE_REQS = ['REQ-055', 'REQ-056', 'REQ-057', 'REQ-058', 'REQ-059', 'REQ-060', 'REQ-077'];
+const TRUST_410_NEGATIVE_REQS = ['REQ-055', 'REQ-056', 'REQ-057', 'REQ-058', 'REQ-059', 'REQ-060', 'REQ-061', 'REQ-062', 'REQ-077'];
 
 test('every 4.10 trustworthy-verification check has a declared negative test (REQ-078 S1)', () => {
   const reqs = new Set(Object.keys(TRUST_410_CHECKS).flatMap((id) => id.match(/REQ-\d{3}/g) ?? []));
