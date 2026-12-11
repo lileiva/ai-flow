@@ -52,7 +52,10 @@ working tree is clean, the default branch is checked out with nothing
 unpushed, and no branch or open pull request for the recipe exists yet. When
 one of them fails it stops with a `setup.sh:` message on stderr and creates
 nothing; show that message to the user. If `gh` is not signed in, ask the user
-to run `gh auth login` and to start the skill again.
+to run `gh auth login` and to start the skill again. The script never fetches,
+so a pull request merged on GitHub is unknown to it until the user pulls: when
+the message says to run `git pull`, ask the user to pull and to start the
+skill again.
 
 On success it is on the new branch and prints the plan: the recipe, its
 `RECIPE.md`, the `mode`, the `branch`, one `template:` line per template for
