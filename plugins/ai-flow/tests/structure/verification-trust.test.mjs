@@ -448,3 +448,64 @@ test('negative: a verifier copy without the spec drift rule or a convention copy
   assert.notEqual(withoutErrata, engramConvention);
   assert.deepEqual(specDriftProblems(verifier, withoutErrata, coordinatingApply), ['state lacks spec_errata']);
 });
+
+const attemptLedger = (applyText) => sectionText(applyText, 'Attempt ledger');
+
+/** The attempt cap number from its one defining sentence, or null; tests check it is a positive integer, never its value. */
+function attemptCapFrom(applyText) {
+  const n = attemptLedger(applyText).match(/The attempt cap is (\d+)\./)?.[1];
+  return n === undefined ? null : Number(n);
+}
+
+const ATTEMPT_LEDGER_PARTS = [
+  [/`attempts`/, 'ledger lacks state attempts'],
+  [/`\{task\|finding\}\|\{failing check\}`/, 'ledger lacks the key shape {task|finding}|{failing check}'],
+  [/`verify\|rework`/, 'ledger lacks verify|rework'],
+  [/`blocked` return/, 'ledger does not count blocked returns'],
+  [/debugger (launch|round)/, 'ledger does not count debugger rounds'],
+  [/verify rework round/, 'ledger does not count verify rework rounds'],
+  [/`routing_log`[^.\n]*attempt_key/, 'ledger does not log increments in routing_log'],
+];
+
+/** The ledger the coordinator keeps in state: keys, increment points and their log. */
+function attemptLedgerProblems(applyText, conventionText) {
+  const ledger = attemptLedger(applyText);
+  if (!ledger) return ['no Attempt ledger section'];
+  const problems = ATTEMPT_LEDGER_PARTS.filter(([re]) => !re.test(ledger)).map(([, problem]) => problem);
+  if (!/`attempts`/.test(conventionText)) problems.push('state lacks attempts');
+  return problems;
+}
+
+/** What happens at the attempt cap: stop, report to the user, and the same stop unattended. */
+function attemptCapStopProblems(applyText) {
+  const ledger = attemptLedger(applyText);
+  if (!ledger) return ['no Attempt ledger section'];
+  const problems = [];
+  const cap = attemptCapFrom(applyText);
+  if (cap === null || !Number.isInteger(cap) || cap < 1) problems.push('ledger does not state the attempt cap');
+  if (!/stop[^.\n]*report to the user[^.\n]*key[^.\n]*count[^.\n]*what each attempt tried/i.test(ledger)) problems.push('cap does not stop and report the attempts to the user');
+  const unattended = ledger.match(/^.*Unattended[^\n]*/m)?.[0] ?? '';
+  if (!/unattended[^.\n]*\b(no|not|never)\b[^.\n]*assumed/i.test(unattended) || !unattended.includes('`ATTEMPT CAP: <change>: <key>`')) problems.push('cap does not hold unattended');
+  return problems;
+}
+
+test('the attempt ledger names state attempts, the key shape, verify|rework, the three increment points and routing_log (REQ-061 S1, S3)', () => {
+  assert.deepEqual(attemptLedgerProblems(coordinatingApply, engramConvention), []);
+});
+
+test('at the attempt cap the coordinator stops and reports, unattended included, with no assumed continue (REQ-062 S1, S2)', () => {
+  assert.deepEqual(attemptCapStopProblems(coordinatingApply), []);
+});
+
+test('negative: a coordinating-apply copy without the verify|rework key is flagged (REQ-061 S4)', () => {
+  const copy = coordinatingApply.replace(/`verify\|rework`/g, '`rework`');
+  assert.notEqual(copy, coordinatingApply);
+  assert.deepEqual(attemptLedgerProblems(copy, engramConvention), ['ledger lacks verify|rework']);
+});
+
+test('negative: an attempt ledger without the unattended clause is flagged (REQ-062 S4)', () => {
+  const ledger = attemptLedger(coordinatingApply);
+  const copy = coordinatingApply.replace(ledger, ledger.replace(/ ?Unattended[^\n]*/, ''));
+  assert.notEqual(copy, coordinatingApply);
+  assert.deepEqual(attemptCapStopProblems(copy), ['cap does not hold unattended']);
+});

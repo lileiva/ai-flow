@@ -49,6 +49,12 @@ Workspace isolation is optional: before the first task, suggest a git worktree (
 
 `blocked` from the qa-verifier, or an archivist QA refusal: follow `ai-flow:coordinating-qa`, not the debugger.
 
+## Attempt ledger
+
+State `attempts` maps an attempt key to a count; only the coordinator writes it. Keys: `{task|finding}|{failing check}` (a failing test `path > name` or command) and the change key `verify|rework`. Add 1 at each implementer `blocked` return, each debugger launch and each verify rework round (to each finding key and to `verify|rework`), and log it in `routing_log` with its attempt_key.
+
+The attempt cap is 3. At the cap, stop that key and report to the user its key, count and what each attempt tried. Unattended too, with no assumed answer: print `ATTEMPT CAP: <change>: <key>` and end the flow.
+
 ## Rework Protocol
 
 When the user selects "Rework" at the verification gate:
