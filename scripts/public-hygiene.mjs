@@ -77,6 +77,76 @@ export function localRules({ username = '', homedir = '', email = '' }) {
   return rules;
 }
 
+const REGEX_ENTRY = /^\/(.+)\/([a-z]*)$/s;
+const STATEFUL_FLAGS = /[gy]/g;
+
+/** `/regex/flags` is a regex; anything else is a case-insensitive literal bounded by non-alphanumerics. */
+function compilePattern(entry) {
+  const regex = REGEX_ENTRY.exec(entry);
+  if (regex) return new RegExp(regex[1], regex[2].replace(STATEFUL_FLAGS, ''));
+  return new RegExp(`(?<![A-Za-z0-9])${escapeRegExp(entry)}(?![A-Za-z0-9])`, 'i');
+}
+
+function privateRule(id, entry, source) {
+  try {
+    return { rule: { id, re: compilePattern(entry) } };
+  } catch {
+    return { error: `${source} is not a valid regular expression` };
+  }
+}
+
+function collectRules(items) {
+  const patterns = [];
+  const errors = [];
+  for (const { id, entry, source } of items) {
+    const { rule, error } = privateRule(id, entry, source);
+    if (rule) patterns.push(rule);
+    else errors.push(error);
+  }
+  return { patterns, errors };
+}
+
+/** Denylist file text: one pattern per line, `#` comments and blank lines skipped. Ids name the line. */
+export function parseDenylist(text) {
+  const items = text.split('\n').flatMap((raw, index) => {
+    const entry = raw.trim();
+    if (entry === '' || entry.startsWith('#')) return [];
+    return [{ id: `private-file:${index + 1}`, entry, source: `private denylist line ${index + 1}` }];
+  });
+  return collectRules(items);
+}
+
+/** AIFLOW_HYGIENE_PATTERNS: comma-separated entries in the denylist file syntax. */
+export function envPatterns(value = '') {
+  const items = value.split(',').flatMap((raw, index) => {
+    const entry = raw.trim();
+    if (entry === '') return [];
+    return [{ id: `private-env:${index + 1}`, entry, source: `AIFLOW_HYGIENE_PATTERNS entry ${index + 1}` }];
+  });
+  return collectRules(items);
+}
+
+const DEFAULT_DENYLIST = path.join('.config', 'ai-flow', 'public-hygiene-denylist');
+
+// HOME comes from env (not os.homedir()) so an in-process caller decides which denylist is read.
+function loadPrivateRules(env) {
+  const file = env.AIFLOW_HYGIENE_DENYLIST_FILE || (env.HOME ? path.join(env.HOME, DEFAULT_DENYLIST) : null);
+  let fileText = null;
+  try {
+    if (file) fileText = fs.readFileSync(file, 'utf8');
+  } catch {
+    fileText = null;
+  }
+  const fromFile = fileText === null ? { patterns: [], errors: [] } : parseDenylist(fileText);
+  const fromEnv = envPatterns(env.AIFLOW_HYGIENE_PATTERNS);
+  return {
+    configured: fileText !== null || env.AIFLOW_HYGIENE_PATTERNS !== undefined,
+    filePatterns: fromFile.patterns,
+    envPatterns: fromEnv.patterns,
+    errors: [...fromFile.errors, ...fromEnv.errors],
+  };
+}
+
 function runtimeIdentity(root) {
   const { username, homedir } = os.userInfo();
   return { username, homedir, email: git(root, ['config', 'user.email']).stdout.trim() };
@@ -214,7 +284,13 @@ export function main(
   }
   const local = identity(root);
   if (local.username && isTooGenericUserName(local.username)) stderr.write('public-hygiene: local user name skipped: too generic\n');
-  const rules = [...GENERIC_RULES, ...localRules(local)];
+  const privateRules = loadPrivateRules(env);
+  stderr.write(
+    privateRules.configured
+      ? `public-hygiene: private denylist: ${privateRules.filePatterns.length} file patterns, ${privateRules.envPatterns.length} env patterns\n`
+      : 'public-hygiene: private denylist not configured: generic rules only\n',
+  );
+  const rules = [...GENERIC_RULES, ...localRules(local), ...privateRules.filePatterns, ...privateRules.envPatterns];
   let scanned = 0;
   let findings = 0;
   for (const rel of listTrackedFiles(root)) {
