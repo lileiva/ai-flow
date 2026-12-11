@@ -259,7 +259,7 @@ test('every 4.8 qa-verify check has a declared negative test (REQ-039 S3)', () =
 
 // ---- 4.9 structural-lessons checks (REQ-028): check id -> [test file relative to the plugin root, negative test title] ----
 const STRUCTURAL_49_CHECKS = {
-  '2.2 REQ-001 record_suite parses a report file': ['tests/structure/run-sh.test.mjs', 'negative: a run.sh copy that greps a here-string of captured output is flagged (REQ-001 S4)'],
+  '2.1 REQ-001 record_suite parses a report file': ['tests/structure/run-sh.test.mjs', 'negative: a run.sh copy that greps a here-string of captured output is flagged (REQ-001 S4)'],
   '2.2 REQ-002 no crash report on a passing suite': ['tests/structure/run-sh.test.mjs', 'negative: a passing suite prints no CRASHED and no tail section (REQ-002 S5)'],
   '2.3 REQ-002 crash by signal': ['tests/structure/run-sh.test.mjs', 'a suite killed by a signal is reported CRASHED with the signal name (REQ-002 S2)'],
   '2.3 REQ-002 crash with empty output': ['tests/structure/run-sh.test.mjs', 'a suite with empty output is reported CRASHED with 0 bytes and an empty tail (REQ-002 S3)'],

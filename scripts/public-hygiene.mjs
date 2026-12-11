@@ -230,7 +230,7 @@ function loadAllowlist(root, explicitFile, cwd) {
   return parseAllowlist(json);
 }
 
-export const USAGE =`usage: node scripts/public-hygiene.mjs [--root <dir>] [--base <ref>] [--no-commits] [--allowlist <file>] [--help]
+export const USAGE = `usage: node scripts/public-hygiene.mjs [--root <dir>] [--base <ref>] [--no-commits] [--allowlist <file>] [--help]
   --root <dir>        work tree to scan (default: the git work tree containing the current directory)
   --base <ref>        commit messages in merge-base(HEAD, <ref>)..HEAD are scanned (default: origin/main)
   --no-commits        scan tracked files only, not commit messages
@@ -361,6 +361,11 @@ export function main(
   return findings > 0 ? 1 : 0;
 }
 
+function ignoreClosedReader(err) {
+  if (err.code !== 'EPIPE') throw err;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  process.stdout.on('error', ignoreClosedReader);
   process.exitCode = main(process.argv.slice(2), process.env);
 }

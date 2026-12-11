@@ -101,6 +101,20 @@ test('negative: a non-reserved email is reported with the email rule (REQ-009 S2
   assert.ok(!r.out.includes(address), 'matched text printed');
 });
 
+test('a reader that closes the pipe early gets no stack trace and the exit code still reports findings', () => {
+  const manyFindings = Array.from({ length: 20000 }, () => 'someone' + '@' + 'zq-synthetic.io').join('\n');
+  const repo = tempRepo({ 'docs/a.md': `${manyFindings}\n` });
+  const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AIFLOW_HYGIENE_')));
+  const res = spawnSync('bash', ['-c', '"$0" "$1" | head -n 1; exit "${PIPESTATUS[0]}"', process.execPath, CLI], {
+    cwd: repo,
+    env: { ...base, HOME: tempDir('zq-home-') },
+    encoding: 'utf8',
+  });
+  assert.equal(res.stdout, 'docs/a.md:1: email\n');
+  assert.doesNotMatch(res.stderr, /EPIPE|\n\s+at /, res.stderr);
+  assert.equal(res.status, 1, res.stderr);
+});
+
 test('reserved-domain emails pass (REQ-009 S3)', () => {
   const repo = tempRepo({ 'a.md': 'a@example.com\nb@foo.test\nc@x.invalid\n' });
   const r = runCli(repo);

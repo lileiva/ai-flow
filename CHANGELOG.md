@@ -31,6 +31,7 @@ Planned for 4.10.0 or later:
 - **guide_reads counting Bash reads** of the TDD guide (deferred REQ-007).
 - **Rename `working-git.sh`** to a generic name; it needs the case h mock re-seeded.
 - **run.sh flake:** find the root cause of the occasional structure run with no summary, if the new crash diagnostics capture it.
+- **Hygiene temp-path rule:** widen it to macOS temp folders without the `/private` prefix (`/var/folders/<..>/T`) and scrub the committed trace fixtures that carry one; the fixtures feed byte-pinned trace tests, so their expectations change with them.
 - **ai-setup** reusing the hygiene CLI instead of its own checks.
 - Open items from earlier releases: 4.8 S6, 4.6 S3 and S4, and the 4.6 Retro items 1, 2 and 6 that are still prose.
 
