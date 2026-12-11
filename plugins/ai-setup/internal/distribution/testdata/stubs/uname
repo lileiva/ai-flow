@@ -1,0 +1,7 @@
+#!/bin/sh
+# Stands in for uname: reports the system in $STUB_UNAME_S and the machine in
+# $STUB_UNAME_M, Linux on x86_64 unless they say otherwise.
+case ${1:-} in
+-m) echo "${STUB_UNAME_M:-x86_64}" ;;
+*) echo "${STUB_UNAME_S:-Linux}" ;;
+esac

@@ -1,11 +1,33 @@
 #!/bin/sh
-# Runs the ai-setup binary. AI_SETUP_BIN, when set, names the binary to run
-# directly, with no download and no checksum lookup.
+# Runs this plugin's release of the ai-setup binary, downloading it on first
+# use. AI_SETUP_BIN, when set, names a binary to run directly, with no
+# download and no checksum lookup.
 set -eu
 
 if [ -n "${AI_SETUP_BIN:-}" ]; then
 	exec "$AI_SETUP_BIN" "$@"
 fi
 
-echo "ai-setup: no release yet; set AI_SETUP_BIN to an ai-setup binary" >&2
-exit 1
+fail() {
+	echo "ai-setup: $*" >&2
+	exit 1
+}
+
+here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
+sums=$here/../release/checksums.json
+[ -f "$sums" ] || fail "no release yet; set AI_SETUP_BIN to an ai-setup binary"
+
+version=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' "$sums")
+case $(uname -s) in
+Linux) os=linux ;;
+esac
+case $(uname -m) in
+x86_64) arch=amd64 ;;
+esac
+asset=ai-setup_${version}_${os}_${arch}
+
+bin=$CLAUDE_PLUGIN_DATA/bin/$version/$asset
+mkdir -p "$(dirname -- "$bin")"
+curl -o "$bin" "https://github.com/lileiva/ai-flow/releases/download/ai-setup--v$version/$asset"
+chmod +x "$bin"
+exec "$bin" "$@"
