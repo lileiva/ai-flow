@@ -59,9 +59,9 @@
 // | b2 REQ-012 S1 proposer: OPTIONAL                                   | kept     | 'proposer treats the brainstorm as optional' |
 // | b2 REQ-012 S2 proposer: "not found"                                | kept     | same |
 // | b2 REQ-008 S1 orchestrator: Skill Creation Detection               | kept     | 'required sections: agents/orchestrator.md' |
-// | b2 REQ-008 S1 orchestrator: "reusable pattern"                     | kept     | 'orchestrator suggests (never forces) skill creation' |
-// | b2 REQ-008 S3 orchestrator: skill-creator                          | kept     | same |
-// | b2 REQ-008 S4 orchestrator: "suggest"                              | kept     | same |
+// | b2 REQ-008 S1 orchestrator: "reusable pattern"                     | kept     | 'orchestrator suggests (never forces) skill creation' (archivist Retro since 4.9.0, REQ-025) |
+// | b2 REQ-008 S3 orchestrator: skill-creator                          | kept     | same (archivist Retro) |
+// | b2 REQ-008 S4 orchestrator: "suggest"                              | kept     | same (archivist Retro) |
 // | b2 REQ-011 S1 x9 agents: engram fallback note                      | replaced | 'engram fallback pointer: agents/<x>.md ...' (all 11 agents, one shared file, REQ-009) |
 // | b2 REQ-007 orchestrator: "brainstorm" (x2)                         | replaced | 'topic keys: ...' (Artifact Tracking row) |
 // | b4 implementer: superpowers:test-driven-development                | dropped  | inverted in Task 4.3 (TDD guide is the single TDD source, decision 1) |
@@ -294,9 +294,20 @@ test('proposer treats the brainstorm as optional and handles it missing', () => 
   assert.deepEqual(missingMentions(read('agents/proposer.md'), [/brainstorm[\s\S]{0,200}OPTIONAL|OPTIONAL[\s\S]{0,200}brainstorm/, /not found/]), []);
 });
 
+/** Mentions the archivist Retro lacks for the advisory skill-creator hint. */
+function skillCreationHintProblems(archivistText) {
+  return missingMentions(section(archivistText, /Retro/), [/reusable pattern/i, /skill-creator/, /suggest/i]);
+}
+
 test('orchestrator suggests (never forces) skill creation for reusable patterns', () => {
-  const s = section(read('skills/using-ai-flow/SKILL.md'), /Skill Creation Detection/);
-  assert.deepEqual(missingMentions(s, [/reusable pattern/i, /skill-creator/, /suggest/i]), []);
+  assert.deepEqual(skillCreationHintProblems(read('agents/archivist.md')), []);
+});
+
+test('negative: an archivist copy without the skill-creator hint is flagged (REQ-025 S2)', () => {
+  const archivist = read('agents/archivist.md');
+  const withoutHint = archivist.replace(/[^.{]*skill-creator[^.]*\./g, '');
+  assert.notEqual(withoutHint, archivist);
+  assert.ok(skillCreationHintProblems(withoutHint).includes('/skill-creator/'));
 });
 
 test('orchestrator identity inheritance is a conditional AGENTS.md overlay', () => {
