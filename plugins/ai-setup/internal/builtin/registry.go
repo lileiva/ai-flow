@@ -7,6 +7,7 @@ import (
 
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/builtin/core"
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/builtin/githubactions"
+	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/builtin/nx"
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/builtin/tsnode"
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/model"
 )
@@ -24,6 +25,7 @@ var checks = map[string]Func{
 	"github-actions/prod-environment-reviewers":     githubactions.ProdEnvironmentReviewers,
 	"github-actions/qa-deploy-gated-on-ci":          githubactions.QADeployGatedOnCI,
 	"github-actions/secret-scanning-in-ci":          githubactions.SecretScanningInCI,
+	"nx-monorepo/module-boundaries-effective":       nx.ModuleBoundariesEffective,
 	"typescript-node/coverage-threshold-configured": tsnode.CoverageThresholdConfigured,
 	"typescript-node/escape-hatch-count":            tsnode.EscapeHatchCount,
 }

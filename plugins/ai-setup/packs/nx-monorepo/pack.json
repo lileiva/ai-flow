@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "name": "nx-monorepo",
+  "version": "0.1.0",
+  "description": "Checks for Nx monorepos: module boundaries enforced by ESLint and tags on every project.",
+  "detect": {
+    "all": [{ "exists": "nx.json" }]
+  },
+  "checks": ["module-boundaries-effective"],
+  "recipes": []
+}

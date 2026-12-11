@@ -175,6 +175,29 @@ func TestDetectTypescriptNode(t *testing.T) {
 	}
 }
 
+func TestDetectNxMonorepo(t *testing.T) {
+	nx := embeddedPack(t, "nx-monorepo")
+	for _, tc := range []struct {
+		name string
+		repo fstest.MapFS
+		want bool
+	}{
+		{"nx.json", files("nx.json"), true},
+		{"nx.json in a monorepo with TypeScript", files("nx.json", "package.json", "tsconfig.base.json"), true},
+		{"package.json and tsconfig.json without nx.json", files("package.json", "tsconfig.json"), false},
+		{"nested nx.json only", files("tools/nx.json"), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := nx.Detected(tc.repo); got != tc.want {
+				t.Errorf("detected = %v, want %v", got, tc.want)
+			}
+		})
+	}
+	if len(nx.Checks) != 1 || nx.Checks[0].ID != "nx-monorepo/module-boundaries-effective" || nx.Checks[0].Layer != model.LayerCI {
+		t.Errorf("nx-monorepo checks = %+v, want nx-monorepo/module-boundaries-effective in layer ci", nx.Checks)
+	}
+}
+
 func TestDetectJSONHasDevDependency(t *testing.T) {
 	const detect = `{"any":[{"jsonHas":{"file":"package.json","anyOf":["dependencies.typescript","devDependencies.typescript"]}}]}`
 	assertDetected(t, detect, withFile(files(), "package.json", `{"devDependencies":{"typescript":"^5"}}`), true)
