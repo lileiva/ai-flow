@@ -345,3 +345,41 @@ test('negative: a verifier copy with the 4.9 unlisted-deletion wording is flagge
   assert.notEqual(copy, verifier);
   assert.deepEqual(silencedTestProblems(copy), ['unlisted deletion/skip/.only is not CRITICAL', 'unlisted assertion edits are not WARNING']);
 });
+
+const regressionWatch = read('skills/_shared/regression-watch.md');
+const severityLine = (watchText, label) =>
+  sectionText(watchText, '5\\. Checking the test diff').split('\n').find((line) => line.startsWith(`- ${label}:`)) ?? '';
+
+/** Places where regression-watch §1/§5 disagree with the verifier's silenced-test rule. */
+function watchSeverityProblems(watchText) {
+  const highest = severityLine(watchText, 'Highest severity');
+  const warning = severityLine(watchText, 'WARNING');
+  const problems = [];
+  if (!SILENCED_TEST_RULE.slice(0, 3).every((re) => re.test(highest))) problems.push('highest severity lacks silenced tests');
+  if (/unlisted test with an assertion change or deleted/i.test(warning)) problems.push('§5 still lists unlisted deletion as WARNING');
+  if (!/unlisted test with an assertion change/i.test(warning)) problems.push('unlisted assertion edits are not WARNING');
+  if (!/markers?[^;\n]*verifier/i.test(highest)) problems.push('§5 does not name the verifier for markers');
+  if (!/A test not listed is keep/.test(sectionText(watchText, '1\\. Dispositions'))) problems.push('§1 lacks "A test not listed is keep"');
+  return problems;
+}
+
+test('regression-watch §5 rates silenced tests highest severity, unlisted assertion edits WARNING, and names the verifier for markers (REQ-077 S1, S2; REQ-056 S4)', () => {
+  assert.deepEqual(watchSeverityProblems(regressionWatch), []);
+});
+
+test('negative: a regression-watch copy with the 4.9 §5 wording is flagged (REQ-077 S3)', () => {
+  const copy = regressionWatch
+    .split('\n')
+    .map((line) => {
+      if (line.startsWith('- Highest severity:')) return '- Highest severity: a keep test with an assertion change or deleted; a watch failing on a test outside the apply baseline.';
+      if (line.startsWith('- WARNING:')) return line.replace(/an unlisted test with an assertion change[^;]*;( an approved quarantine;)?/, 'an unlisted test with an assertion change or deleted;');
+      return line;
+    })
+    .join('\n');
+  assert.notEqual(copy, regressionWatch);
+  assert.deepEqual(watchSeverityProblems(copy), [
+    'highest severity lacks silenced tests',
+    '§5 still lists unlisted deletion as WARNING',
+    '§5 does not name the verifier for markers',
+  ]);
+});
