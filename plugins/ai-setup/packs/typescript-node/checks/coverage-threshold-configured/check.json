@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "typescript-node/coverage-threshold-configured",
+  "title": "Coverage threshold in the test configuration",
+  "description": "Passes when every jest, vitest, nyc or c8 configuration sets a coverage threshold of at least the min option (default 80) on branches, functions, lines or statements. A jest preset file named by relative path counts. Configurations under node_modules, dist and other build directories are ignored.",
+  "layer": "coverage",
+  "weight": 1,
+  "run": ["ai-setup", "builtin", "typescript-node/coverage-threshold-configured"],
+  "requires": []
+}

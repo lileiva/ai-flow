@@ -145,6 +145,31 @@ func TestDetectAllAndAnyCombined(t *testing.T) {
 	}
 }
 
+func TestDetectTypescriptNode(t *testing.T) {
+	ts := embeddedPack(t, "typescript-node")
+	for _, tc := range []struct {
+		name string
+		repo fstest.MapFS
+		want bool
+	}{
+		{"package.json and tsconfig.json", files("package.json", "tsconfig.json"), true},
+		{"package.json with typescript dev dependency", withFile(files(), "package.json", `{"devDependencies":{"typescript":"^5"}}`), true},
+		{"package.json alone", files("package.json"), false},
+		{"tsconfig.json alone", files("tsconfig.json"), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ts.Detected(tc.repo); got != tc.want {
+				t.Errorf("detected = %v, want %v", got, tc.want)
+			}
+		})
+	}
+	if i := slices.IndexFunc(ts.Checks, func(c packs.Check) bool { return c.ID == "typescript-node/coverage-threshold-configured" }); i < 0 {
+		t.Errorf("typescript-node checks = %+v, want typescript-node/coverage-threshold-configured", ts.Checks)
+	} else if ts.Checks[i].Layer != model.LayerCoverage {
+		t.Errorf("layer = %q, want %q", ts.Checks[i].Layer, model.LayerCoverage)
+	}
+}
+
 func TestDetectJSONHasDevDependency(t *testing.T) {
 	const detect = `{"any":[{"jsonHas":{"file":"package.json","anyOf":["dependencies.typescript","devDependencies.typescript"]}}]}`
 	assertDetected(t, detect, withFile(files(), "package.json", `{"devDependencies":{"typescript":"^5"}}`), true)
