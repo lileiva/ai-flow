@@ -308,6 +308,7 @@ const STRUCTURAL_49_CHECKS = {
   '2.15 REQ-026 no 50k threshold': ['tests/structure/single-source.test.mjs', 'negative: a copy stating a 50k split threshold is flagged (REQ-026 S3)'],
   '4.1 REQ-027 shared negatives across registries': ['tests/structure/discrimination.test.mjs', 'negative: two registries sharing a title with no supersedes mark are both reported; a marked pair is not (REQ-027 S2, S3)'],
   '4.2 REQ-028 audit flags a missing negative': ['tests/structure/discrimination.test.mjs', 'negative: the audit flags a check whose negative test does not exist'],
+  '5.1 REQ-030 4.9.0 entry': ['tests/structure/changelog.test.mjs', 'negative: a 4.9.0 entry with a cost figure, without no eval runs, or without the follow-ups is flagged (REQ-030 S3)'],
 };
 
 // structural-lessons requirements whose spec scenarios include a negative (REQ-007 is deferred to 4.10.0).

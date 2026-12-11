@@ -208,6 +208,46 @@ test('negative: a 4.8.0 entry with a cost figure, a placeholder, or no Approach 
   assert.deepEqual(entry480Problems(body), ['cost figure in the entry', 'placeholder', 'Approach C (PreToolUse hook + qa-probe) is not a follow-up']);
 });
 
+// ---- 4.9.0 entry: structural guards, measured by the structural and evals tooling suites with no eval runs (REQ-030 S2, S3) ----
+
+const GUARDS_490 = [
+  ['run.sh diagnostics', /run\.sh[^\n]*(CRASHED|crash diagnostics)/i],
+  ['run.sh per-suite floors', /run\.sh[^\n]*floors?/i],
+  ['working-git fixture', /working-git\.sh/],
+  ['bash-effects', /bash-effects\.mjs/],
+  ['public-hygiene CLI', /public-hygiene\.mjs/],
+  ['budgets table and pinned caps', /budgets table[\s\S]*always-loaded cap/i],
+  ['core trims', /core trims?/i],
+  ['Retro destination tags', /Retro destination tags?/i],
+  ['engram split rule', /45k[^\n]*split|split[^\n]*45k/i],
+];
+
+/** What a 4.9.0 entry lacks: the guards it shipped, how it was measured, the 4.10.0 follow-ups; no cost figures or placeholders. */
+function entry490Problems(body) {
+  if (!body) return ['no 4.9.0 entry'];
+  const measured = subsection(body, 'Measurement');
+  const followUps = subsection(body, 'Follow-ups');
+  return [
+    ...GUARDS_490.map(([name, re]) => [`no ${name}`, () => re.test(body)]),
+    ['measurement does not name the structural and evals tooling suites', () => /structur/i.test(measured) && /evals tooling/i.test(measured)],
+    ['no "no eval runs"', () => /no eval runs/i.test(measured)],
+    ['cost figure in the entry', () => !/\$\s*\d|cost[^.\n]*\d/i.test(body)],
+    ['placeholder', () => !/TBD|to be (measured|filled)|placeholder/i.test(body)],
+    ['no 4.10.0 follow-ups (trend metric, engram size hook)', () => /4\.10\.0/.test(followUps) && /trend/i.test(followUps) && /size hook/i.test(followUps)],
+  ].filter(([, ok]) => !ok()).map(([n]) => n);
+}
+
+test('4.9.0 entry names the structural guards, says it was measured by the structural and evals tooling suites with no eval runs and no cost figures, and lists the 4.10.0 follow-ups (REQ-030 S2)', () => {
+  assert.deepEqual(entry490Problems(entry(log(), '4.9.0')), []);
+});
+
+test('negative: a 4.9.0 entry with a cost figure, without no eval runs, or without the follow-ups is flagged (REQ-030 S3)', () => {
+  const guards = 'run.sh crash diagnostics and per-suite floors; working-git.sh; bash-effects.mjs; public-hygiene.mjs; budgets table with an always-loaded cap guard; core trims; Retro destination tags; split above 45k.';
+  const body = `## [4.9.0] - x\n- ${guards}\n### Measurement\nThe structural and evals tooling suites passed; cost $2 per run.\n### Follow-ups\n- a later release.\n`;
+  assert.deepEqual(entry490Problems(body), ['no "no eval runs"', 'cost figure in the entry', 'no 4.10.0 follow-ups (trend metric, engram size hook)']);
+  assert.deepEqual(entry490Problems(''), ['no 4.9.0 entry']);
+});
+
 test('negative: the placeholder Eval comparison is flagged', () => {
   assert.deepEqual(missingEvalSummary('To be filled after the alpha.2 gate.'), ['not a placeholder', 'outcome', 'TDD', 'SessionStart', 'gate SHA']);
 });

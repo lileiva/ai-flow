@@ -1,5 +1,39 @@
 # Changelog
 
+## [4.9.0] - 2026-12-11
+
+Structural lessons from the 4.6-4.8 releases: guards that a test can check replace rules that lived only in prose. The phases, the DAG, the 12 agents and the always-loaded caps are unchanged.
+
+### Added
+- **Public hygiene CLI** (`scripts/public-hygiene.mjs`, zero dependencies): scans every tracked file and the commit messages of the branch (merge-base with `origin/main` to HEAD) for home paths, non-reserved emails, CLI limit reset lines with a time zone and credentials; for the runtime user name, home directory and git email; and for private patterns read only from outside the repo (`~/.config/ai-flow/public-hygiene-denylist`, or `AIFLOW_HYGIENE_DENYLIST_FILE`, plus `AIFLOW_HYGIENE_PATTERNS`). Without a private denylist it notes that only generic rules ran. It prints `path:line: rule` and never the matched text, and exits 0 clean, 1 with findings, 2 on a usage or configuration error. A committed allowlist (`scripts/public-hygiene-allow.json`) suppresses a finding by path and rule, and every entry needs a reason. The structure suite runs seeded negatives in temp repos and a self-scan of this repo.
+- **Budgets table** (`tests/lib/budgets.mjs`): the single source of every size cap, with a headroom diagnostic in the structure output. A guard pins the always-loaded caps (core 10000 chars, TDD core card 240 words, hook context), so raising one fails a test; no structural test defines its own cap.
+- **`bash-effects.mjs`** (`evals/tooling/lib`): one module decides whether a Bash command reads, runs or writes a file, shared by the TDD and QA graders; the QA grader no longer imports TDD grader internals. Grader verdicts are unchanged.
+- **Shared `evals/fixtures/working-git.sh`:** the case h qa scripts source one working-git helper instead of a private copy, and an overlay-git guard flags any case overlay script that calls git without it.
+- **Registry checks:** no two discrimination registry ids share a negative test unless one supersedes the other, and `STRUCTURAL_49_CHECKS` declares a negative for every 4.9 check.
+
+### Changed
+- **run.sh:** each suite's summary is read from a TAP report file, not from captured output. A suite without a summary is reported CRASHED with crash diagnostics (exit code or signal, byte count, last 20 lines) and is not retried. run.sh has per-suite floors (`AIFLOW_TESTS_MIN_STRUCTURE`, `AIFLOW_TESTS_MIN_EVALS`; the total floor is their sum), so a structure suite that ran no tests fails the run, and a floor far below the count prints a stale-floor note.
+- **Core trims** (`using-ai-flow`): Auto-invoke Rules, the tool-access sentence, Peer Dependencies and Skill Creation Detection left the always-loaded core. The unattended `needs_input` rule now says a qa-verifier question is handled by coordinating-qa.
+- **Retro destination tags:** each archivist Retro item carries a `[root|check|hook|prose]` tag (preferred in that order), root, check and hook items name the check that would enforce them and are follow-up proposals, and the skill-creator hint moved to the archivist's prose destination.
+- **QA verification doc:** `deploy.pollSeconds` is documented, and a parity test checks that every key the case h maps use is documented. Neutral wording replaces a third-party tool name in the examples. Its word cap stays at 2400: the doc fits without the allowed raise to 2600.
+- **coordinating-qa:** the reason INCONCLUSIVE is not a code fault is stated once.
+- **coordinating-apply task pack:** a Constraints bullet (what must hold and the check that proves it), an evidence line naming `watch.command`, `watch.tier`, `watch.result`, dispositions and `out_of_watch`, and a `Reason:` line for tasks the coordinator adds.
+- **Engram split rule:** content above about 45k chars is split into numbered part keys plus an index part, the tail of a saved artifact is checked after the save, and per-task keys are preferred over append-only records.
+- **docs tests:** the `.ai-flow.json` keys-read check ignores agent, skill and command names.
+
+### Measurement
+4.9.0 was measured by the structural and evals tooling suites (`tests/run.sh`: plugin validation, the structure suite and the evals tooling suite, all passing); every change is structural, so there were no eval runs and this is not a baseline comparison. Across the branch the structure suite grew from 800 to 889 tests and the evals tooling suite from 586 to 597; the final run executed 1488 tests, 1485 passed, 0 failed (3 skipped).
+
+### Follow-ups
+Planned for 4.10.0 or later:
+- **Retro trend metric and reflect step:** count tagged Retro items across archive reports so repeated friction becomes a proposal.
+- **Engram size hook:** a PreToolUse hook that refuses an engram save above the split threshold.
+- **guide_reads counting Bash reads** of the TDD guide (deferred REQ-007).
+- **Rename `working-git.sh`** to a generic name; it needs the case h mock re-seeded.
+- **run.sh flake:** find the root cause of the occasional structure run with no summary, if the new crash diagnostics capture it.
+- **ai-setup** reusing the hygiene CLI instead of its own checks.
+- Open items from earlier releases: 4.8 S6, 4.6 S3 and S4, and the 4.6 Retro items 1, 2 and 6 that are still prose.
+
 ## [4.8.0] - 2026-12-10
 
 Post-deploy QA verification: when a project configures `qaVerify`, a change is checked against the deployed QA environment after the merge, using only the checks the project's verification map defines, before it is archived.

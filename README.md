@@ -278,7 +278,9 @@ node plugins/ai-flow/evals/tooling/prepare.mjs   # once (network): builds .eval-
 bash plugins/ai-flow/tests/run.sh                # validate + structure + evals tooling, offline
 ```
 
-Run `prepare.mjs` first. Without `.eval-cache/`, about 47 evals tooling tests skip and a few fail. `run.sh` then prints a note naming `prepare.mjs`, and the run can miss its executed-test floor (`MIN_EXECUTED`). The last line is always `executed: N passed: P failed: F`.
+Run `prepare.mjs` first. Without `.eval-cache/`, about 47 evals tooling tests skip and a few fail. `run.sh` then prints a note naming `prepare.mjs`, and the run can miss its executed-test floors. Each suite has its own floor (`AIFLOW_TESTS_MIN_STRUCTURE`, `AIFLOW_TESTS_MIN_EVALS`), and the total floor (`AIFLOW_TESTS_MIN_EXECUTED`) defaults to their sum, so a structure suite that runs no tests fails the run. A suite that ends without a summary is reported as CRASHED with its exit code or signal and the last lines of its output. The last line is always `executed: N passed: P failed: F`.
+
+Before publishing, run the public hygiene check from the repo root with `node scripts/public-hygiene.mjs`. It scans every tracked file and the commit messages of the branch since `origin/main` for home paths, personal emails, time zones from CLI limit lines, credentials, your own user name and home directory, and private patterns you keep outside the repo: one pattern per line in `~/.config/ai-flow/public-hygiene-denylist` (or the file named by `AIFLOW_HYGIENE_DENYLIST_FILE`), plus comma-separated patterns in `AIFLOW_HYGIENE_PATTERNS`. It prints only the file, line and rule id of a finding, never the matched text, and exits 0 when clean, 1 with findings and 2 on a usage or configuration error. The structure suite runs the same check on the repo.
 
 ## Evals
 
