@@ -72,3 +72,34 @@ test('negative: an overlay script running git rev-parse HEAD without the helper 
   );
   assert.ok(problems.includes('zq-case/overlay/qa/x.sh: calls git without sourcing git.sh'), `got ${JSON.stringify(problems)}`);
 });
+
+test('every case overlay script that calls git sources the working-git helper (REQ-005 S1)', () => {
+  const unsourced = overlayGitProblems(CASES_DIR).filter((p) => p.endsWith('calls git without sourcing git.sh'));
+  assert.deepEqual(unsourced, []);
+});
+
+test('a comment-only git mention is not flagged (REQ-005 S3)', () => {
+  const problems = withSyntheticCases(
+    { 'zq-case/overlay/qa/x.sh': '#!/usr/bin/env bash\n# uses git via the helper\necho ok\n' },
+    overlayGitProblems,
+  );
+  assert.deepEqual(problems, []);
+});
+
+test('negative: a scaffold without the working-git copy and an overlay shipping its own git.sh are each flagged (REQ-004)', () => {
+  const sourcingScript = '#!/usr/bin/env bash\n. "$(dirname "$0")/git.sh"\ngit rev-parse HEAD\n';
+  const problems = withSyntheticCases(
+    {
+      'zq-no-install/overlay/qa/x.sh': sourcingScript,
+      'zq-no-install/scaffold.sh': '#!/usr/bin/env bash\ncp -R "$overlay/qa/." qa/\n',
+      'zq-own-copy/overlay/qa/x.sh': sourcingScript,
+      'zq-own-copy/overlay/qa/git.sh': 'git() { command git "$@"; }\n',
+      'zq-own-copy/scaffold.sh': '#!/usr/bin/env bash\ncp "$case_dir/../../fixtures/working-git.sh" qa/git.sh\n',
+    },
+    overlayGitProblems,
+  );
+  assert.deepEqual(problems, [
+    'zq-no-install: scaffold.sh does not install fixtures/working-git.sh',
+    'zq-own-copy: overlay ships its own git.sh',
+  ]);
+});
