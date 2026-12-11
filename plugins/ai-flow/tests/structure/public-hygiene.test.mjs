@@ -364,6 +364,59 @@ test('without origin/main the run notes commit messages not scanned and exits 0 
   assert.deepEqual(findingLines(r.stdout), []);
 });
 
+function commitAll(repo, message) {
+  git(repo, 'add', '-A');
+  git(repo, '-c', 'user.email=t@example.invalid', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', 'commit', '-qm', message);
+  return git(repo, 'rev-parse', 'HEAD').stdout.trim();
+}
+
+const markOriginMain = (repo) => git(repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+
+test('negative: a home path in a commit message after origin/main is reported as commit:<sha12>:2: home-path (REQ-012 S1)', () => {
+  const repo = tempRepo({ 'a.md': 'plain\n' });
+  markOriginMain(repo);
+  fs.writeFileSync(path.join(repo, 'b.md'), 'more\n');
+  const sha = commitAll(repo, `subject\nsee ${USERS}${SYNTHETIC_USER}/x`);
+  const r = runCli(repo);
+  assert.equal(r.status, 1, r.out);
+  assert.deepEqual(r.stdout.split('\n').filter(Boolean), [`commit:${sha.slice(0, 12)}:2: home-path`]);
+  assert.ok(!r.out.includes(SYNTHETIC_USER), 'matched text printed');
+  assert.match(r.stderr, /1 commits scanned/);
+  assert.doesNotMatch(r.stderr, /commit messages not scanned/);
+  const skipped = runCli(repo, {}, ['--no-commits']);
+  assert.equal(skipped.status, 0, skipped.out);
+});
+
+test('a commit reachable from origin/main is not scanned (REQ-012 S2)', () => {
+  const repo = tempRepo({ 'a.md': 'plain\n' });
+  fs.writeFileSync(path.join(repo, 'b.md'), 'more\n');
+  commitAll(repo, `subject\nsee ${USERS}${SYNTHETIC_USER}/x`);
+  markOriginMain(repo);
+  fs.writeFileSync(path.join(repo, 'c.md'), 'later\n');
+  commitAll(repo, 'a clean later commit');
+  const r = runCli(repo);
+  assert.equal(r.status, 0, r.out);
+  assert.deepEqual(findingLines(r.stdout), []);
+  assert.match(r.stderr, /1 commits scanned/);
+});
+
+test('an untracked file is not scanned (REQ-012 S4)', () => {
+  const repo = tempRepo({ 'a.md': 'plain\n' });
+  markOriginMain(repo);
+  fs.writeFileSync(path.join(repo, 'untracked.md'), `see ${USERS}${SYNTHETIC_USER}/x\n`);
+  const r = runCli(repo);
+  assert.equal(r.status, 0, r.out);
+  assert.deepEqual(findingLines(r.stdout), []);
+});
+
+test('negative: an explicit --base that names no commit exits 2', () => {
+  const repo = tempRepo({ 'a.md': 'plain\n' });
+  const r = runCli(repo, {}, ['--base', 'zq-synthetic-missing-ref']);
+  assert.equal(r.status, 2, r.out);
+  assert.match(r.stderr, /--base does not name a commit/);
+  assert.deepEqual(findingLines(r.stdout), []);
+});
+
 const importSpecifiers = (source) =>
   [...source.matchAll(/^\s*import\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]|\bimport\(\s*['"]([^'"]+)['"]\s*\)/gm)].map(
     (m) => m[1] ?? m[2],
