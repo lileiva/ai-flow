@@ -13,11 +13,13 @@ All AI-Flow artifacts use deterministic topic keys for engram persistence:
 | Spec | `flow/{change-name}/spec` | `flow/auth-system/spec` |
 | Design | `flow/{change-name}/design` | `flow/auth-system/design` |
 | Plan | `flow/{change-name}/plan` | `flow/auth-system/plan` |
+| Apply baseline | `flow/{change-name}/apply-baseline` | `flow/auth-system/apply-baseline` |
 | Apply progress | `flow/{change-name}/apply-progress` | `flow/auth-system/apply-progress` |
 | Verify report | `flow/{change-name}/verify-report` | `flow/auth-system/verify-report` |
 | QA verify report | `flow/{change-name}/qa-verify-report` | `flow/auth-system/qa-verify-report` |
 | Archive report | `flow/{change-name}/archive-report` | `flow/auth-system/archive-report` |
 | DAG state | `flow/{change-name}/state` | `flow/auth-system/state` |
+| Lessons ledger | `flow-lessons/{project-name}` | `flow-lessons/my-app` |
 
 Writers of the DAG state: the coordinator (the main thread, at every phase transition), the proposer (pending approval) and the archivist (archived). Each reads the current state and upserts the full document.
 
