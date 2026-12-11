@@ -42,7 +42,7 @@ func auditReport(mode report.Mode) report.Report {
 		report.NewCheck(entry("core/agent-instructions-present", model.LayerAgentContext), model.Pass()),
 		report.NewCheck(entry("core/qa-verify-map-present", model.LayerPostDeployVerify), model.Skip("no .ai-flow.json")),
 		report.NewCheck(reviewers, reviewersResult),
-		report.DisabledCheck(entry("github-actions/secret-scanning-in-ci", model.LayerSecrets), "Doppler"),
+		report.DisabledCheck(entry("github-actions/secret-scanning-in-ci", model.LayerSecrets), "scanned outside CI"),
 		report.NewCheck(entry("typescript-node/escape-hatch-count", model.LayerEscapes),
 			withMetrics(model.Warn(50.0/53.0), map[string]model.Metric{"count": model.LowerIsBetter(3)})),
 	}

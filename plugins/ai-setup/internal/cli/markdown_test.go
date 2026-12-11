@@ -71,12 +71,12 @@ func auditJSONAndMD(t *testing.T, repo string) (jsonPath, mdPath string) {
 func TestAuditMDShowsDisabledJustification(t *testing.T) {
 	repo := repoWithUnclassifiedDeploy(t)
 	writeRepoFile(t, repo, ".ai-setup.json", `{"schemaVersion": 1, "disable": [
-		{"check": "`+secretScanningCheck+`", "justification": "Doppler"}
+		{"check": "`+secretScanningCheck+`", "justification": "scanned outside CI"}
 	]}`)
 
 	_, md := auditJSONAndMD(t, repo)
 
-	if want := "- `" + secretScanningCheck + "` (secrets): Doppler\n"; !strings.Contains(readFile(t, md), want) {
+	if want := "- `" + secretScanningCheck + "` (secrets): scanned outside CI\n"; !strings.Contains(readFile(t, md), want) {
 		t.Errorf("r.md = %q, want it to contain %q", readFile(t, md), want)
 	}
 }

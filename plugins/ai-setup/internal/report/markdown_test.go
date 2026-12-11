@@ -185,11 +185,11 @@ func TestMarkdownEvidenceAtRepoRootShowsOnlyTheMessage(t *testing.T) {
 }
 
 func TestMarkdownDisabledJustification(t *testing.T) {
-	disabled := report.DisabledCheck(report.Entry{ID: "github-actions/secret-scanning-in-ci", Layer: model.LayerSecrets, Weight: 1, Offline: true}, "Doppler")
+	disabled := report.DisabledCheck(report.Entry{ID: "github-actions/secret-scanning-in-ci", Layer: model.LayerSecrets, Weight: 1, Offline: true}, "scanned outside CI")
 
 	md := markdown(finished(report.ModeOffline, disabled))
 
-	assertContains(t, md, "## Disabled\n\n- `github-actions/secret-scanning-in-ci` (secrets): Doppler\n")
+	assertContains(t, md, "## Disabled\n\n- `github-actions/secret-scanning-in-ci` (secrets): scanned outside CI\n")
 	assertNotContains(t, md, "### disabled")
 }
 
