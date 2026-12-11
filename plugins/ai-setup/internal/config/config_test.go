@@ -278,3 +278,17 @@ func TestWarningsNoneWhenEveryIDIsKnown(t *testing.T) {
 		t.Errorf("Warnings = %q, want none", got)
 	}
 }
+
+func TestParseBaselinePath(t *testing.T) {
+	cfg := parse(t, `{"schemaVersion": 1, "baseline": "ci/ai-setup-baseline.json"}`)
+
+	if want := "ci/ai-setup-baseline.json"; cfg.Baseline != want {
+		t.Errorf("Baseline = %q, want %q", cfg.Baseline, want)
+	}
+}
+
+func TestBaselinePathUnsetByDefault(t *testing.T) {
+	if cfg := parse(t, `{"schemaVersion": 1}`); cfg.Baseline != "" {
+		t.Errorf("Baseline = %q, want empty: the caller applies the default path", cfg.Baseline)
+	}
+}

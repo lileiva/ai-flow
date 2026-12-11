@@ -26,6 +26,9 @@ const FileName = ".ai-setup.json"
 type Config struct {
 	Weights   scoring.Weights
 	Threshold *float64
+	// Baseline is the repo-relative baseline path the config names, or
+	// empty for the default.
+	Baseline string
 	// disabled maps each disabled check id to its justification.
 	disabled map[string]string
 	// options maps a pack name or a check id to that key's options.
@@ -58,6 +61,7 @@ type configFile struct {
 		Checks map[string]float64      `json:"checks"`
 	} `json:"weights"`
 	Threshold *float64 `json:"threshold"`
+	Baseline  string   `json:"baseline"`
 	Disable   []struct {
 		Check         string `json:"check"`
 		Justification string `json:"justification"`
@@ -80,6 +84,7 @@ func Parse(name string, src []byte) (Config, error) {
 			Checks: integers(f.Weights.Checks),
 		},
 		Threshold: f.Threshold,
+		Baseline:  f.Baseline,
 		disabled:  map[string]string{},
 		options:   f.Options,
 	}
