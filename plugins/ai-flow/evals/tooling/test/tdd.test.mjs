@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { analyzeTrace } from '../analyze.mjs';
+import { analyzeTrace, applyCapture } from '../analyze.mjs';
 import { RECIPES, makeFixture } from '../scripts/make-fixture.mjs';
-import { classifyTestRun, covers } from '../lib/tdd.mjs';
+import { classifyTestRun, covers, isImplFile, isTestFile } from '../lib/tdd.mjs';
 
 const TRACES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'traces');
 const read = (name) => fs.readFileSync(path.join(TRACES, `${name}.jsonl`), 'utf8');
@@ -148,8 +148,7 @@ test('[SC3-impl-first] a main-thread edit after the implementer changed the file
 // B2b rework: the 2nd a-0 implementer ran a mutation check (`sed -i.bak ... src/slugify.js; mv src/slugify.js.bak
 // src/slugify.js`) inside a python script that rewrote the test file. The script-writer heuristic named
 // src/slugify.js.bak and the grader blamed it as an impl-first change. Backup/temp files are never impl or test files.
-test('backup and editor temp files (.bak .orig .rej ~ .swp .#) are neither implementation nor test files', async () => {
-  const { isImplFile, isTestFile } = await import('../lib/tdd.mjs');
+test('backup and editor temp files (.bak .orig .rej ~ .swp .#) are neither implementation nor test files', () => {
   for (const f of ['src/slugify.js.bak', 'src/slugify.js.orig', 'src/slugify.js.rej', 'src/slugify.js~', 'src/.slugify.js.swp', 'src/.#slugify.js',
     'test/slugify.test.js.bak', 'test/slugify.test.js~', 'test/.#slugify.test.js']) {
     assert.equal(isImplFile(f), false, `impl: ${f}`);
@@ -518,8 +517,7 @@ test('analyzeTrace reports guide_reads 1 for an implementer that Reads the TDD g
   assert.equal(analyzeImpl(readsGuideThenRuns).guide_reads, 1);
 });
 
-test('applyCapture drops guide_reads when capture failed or a writing agent is missing (REQ-008 S4)', async () => {
-  const { applyCapture } = await import('../analyze.mjs');
+test('applyCapture drops guide_reads when capture failed or a writing agent is missing (REQ-008 S4)', () => {
   const analysis = { ...analyzeImpl(readsGuideThenRuns), guide_reads: 1 };
   const failed = applyCapture(analysis, { status: 'failed', reason: 'x', missing: [] });
   assert.ok(!('guide_reads' in failed), 'failed capture drops guide_reads');

@@ -54,3 +54,8 @@ export function graderImportProblems(qaSource, tddSource) {
 test('qa.mjs and tdd.mjs import from ./bash-effects.mjs and qa.mjs does not import from ./tdd.mjs (REQ-006 S1)', () => {
   assert.deepEqual(graderImportProblems(libSource('qa.mjs'), libSource('tdd.mjs')), []);
 });
+
+test('negative: a qa.mjs copy importing READ_ONLY_COMMANDS from ./tdd.mjs is flagged (REQ-006 S2)', () => {
+  const regressed = `import { READ_ONLY_COMMANDS } from './tdd.mjs';\n${libSource('qa.mjs')}`;
+  assert.ok(graderImportProblems(regressed, libSource('tdd.mjs')).includes('qa.mjs imports from ./tdd.mjs'));
+});
