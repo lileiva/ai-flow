@@ -45,7 +45,7 @@ Workspace isolation is optional: before the first task, suggest a git worktree (
 
 ## Blocked routing
 
-`blocked` from an implementer: launch `ai-flow:debugger` at high effort (root-causing a stuck task is hard work) with the task id, the evidence and the apply-progress key. On debugger ok, launch a fresh implementer for that task one routing step up. If the debugger returns blocked, send a question to the user.
+`blocked` from an implementer: launch `ai-flow:debugger` at high effort (root-causing a stuck task is hard work) with the task id, the evidence and the apply-progress key. On debugger ok, launch a fresh implementer for that task one routing step up, with the debug artifact key. If the debugger returns blocked, send a question to the user.
 
 `blocked` from the qa-verifier, or an archivist QA refusal: follow `ai-flow:coordinating-qa`, not the debugger.
 
@@ -66,7 +66,7 @@ When the user selects "Rework" at the verification gate:
    - A "rework" directive listing the specific issues to fix from the verify-report
    - The verify-report topic key for context
    - The instruction to check each finding against the code before fixing it (the implementer's Rework section)
-4. After rework completes, re-launch the verifier.
+4. After rework completes, re-launch the verifier (one round in the Attempt ledger).
 5. Present the new verdict at the human gate.
 
 Rework chosen at the QA verification gate follows `ai-flow:coordinating-qa`.

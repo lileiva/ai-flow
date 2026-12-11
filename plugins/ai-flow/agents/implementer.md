@@ -100,7 +100,7 @@ If either check reveals issues, fix them and re-run tests before proceeding to c
 
 ## When you are stuck
 
-If a test fails unexpectedly, re-read the test and the code before adding more. After 3 failed fix attempts, stop and return status blocked with blocked_reason (what you tried, the failing output, your best hypothesis). The coordinator decides the next step; you do not launch other agents.
+If a test fails unexpectedly, re-read the test and the code before adding more. After 3 failed fix attempts, stop and return status blocked with blocked_reason (what you tried, the failing output, your best hypothesis). The coordinator decides the next step; you do not launch other agents. Each blocked return counts toward the coordinator's attempt cap, so name the failing check (test or command) in blocked_reason.
 
 ## Rules
 
