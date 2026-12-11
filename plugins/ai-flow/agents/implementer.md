@@ -51,6 +51,7 @@ Follow the TDD core card below for every behaviour change; it says what evidence
 - **Test plan:** the task's Test plan gives each listed test a disposition; their meaning is in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/regression-watch.md` §1.
 - **Search before writing:** before adding a function, helper or type, grep for an existing one that does the job. Reusing it beats a second copy that drifts from the first.
 - **Comments:** make the code explain itself first, with names, small functions and types. A comment is a sign the code could not say something, so before writing one, try a rename or an extraction. Keep a comment only for what code cannot express: why a non-obvious choice was made (an external constraint, a workaround and its link, the source of a business rule) or a consequence the reader must not miss. Do not write comments that restate the code, narrate the change ("added for task 2.3", "fixed the null bug"), cite spec or task ids (those belong in the commit), or keep commented-out code. Public API docs follow the project's convention.
+- **Debug artifact:** when the launch prompt names a debug artifact key, read that artifact first and apply its findings and its `flaky` proposals.
 - **Baseline:** tests listed as failing in the launch prompt's baseline failed before the change. Do not fix them unless the task says to, and do not count them against your GREEN.
 - **Commit:** test and implementation together, message `{task-description} (REQ-{id}, Scenario {n})`. The body says why the change was needed, what changed, and how it was proven (the RED and GREEN commands), so the history explains itself.
 
@@ -102,6 +103,8 @@ If either check reveals issues, fix them and re-run tests before proceeding to c
 
 If a test fails unexpectedly, re-read the test and the code before adding more. After 3 failed fix attempts, stop and return status blocked with blocked_reason (what you tried, the failing output, your best hypothesis). The coordinator decides the next step; you do not launch other agents. Each blocked return counts toward the coordinator's attempt cap, so name the failing check (test or command) in blocked_reason.
 
+A test that fails only sometimes is flaky. Look for its cause before anything else, in this order: test order, shared state, time, concurrency, network. A sleep, a retry or a rerun until it passes is not a fix, because it hides the race the test shows. If you find no cause, quarantine the test (a skip marker) or delete it with a written reason in tdd_evidence `flaky`, so the user can approve it at the next gate.
+
 ## Rules
 
 - Write a failing test before the production code for each task, and watch it fail for the expected reason. A test you never saw fail proves nothing.
@@ -149,6 +152,7 @@ Return the shared envelope defined in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/pers
       "dispositions": [{"test": "path > name", "disposition": "keep | update | remove | create", "req": "REQ-x", "red_seen": true, "amended": false}],
       "out_of_watch": {"test": "path > name", "failing": "the failing assertion line", "changed_files": ["src/..."], "reverted": false},
       "count_delta": {"executed": -4, "reason": "parametrized table for REQ-x shrank from 10 to 6 cases"},
+      "flaky": [{"test": "path > name", "action": "quarantine | delete", "reason": "causes checked, repro rate reached, why no root cause", "marker": "the added skip line, for a quarantine"}],
       "na_reason": "only when mode is n/a",
       "verify_command": "only when mode is n/a"
     }
@@ -156,7 +160,7 @@ Return the shared envelope defined in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/pers
 }
 ```
 
-Fields: task, mode, test_files, red.command, red.failing, red.after_test_write, red_before_impl, green.summary, watch.tier, watch.command, watch.result, dispositions, out_of_watch, count_delta, na_reason, verify_command.
+Fields: task, mode, test_files, red.command, red.failing, red.after_test_write, red_before_impl, green.summary, watch.tier, watch.command, watch.result, dispositions, out_of_watch, count_delta, flaky, na_reason, verify_command.
 
 When a task shrinks a parametrized table, record the expected change in the executed count and its reason in count_delta, so the verifier's count check accepts the drop.
 

@@ -86,6 +86,7 @@ The coordinator saves `flow/{change-name}/apply-baseline` once, before the first
 The implementer Return Contract lists every tdd_evidence field. Optional ones:
 
 - `count_delta`: `{executed, reason}`, the expected change in the executed count when a task shrinks a parametrized table; the verifier accepts a drop that matches it.
+- `flaky`: a list of `{test, action, reason, marker}`, one per flaky test quarantined (action quarantine, marker = the added skip line) or deleted (action delete) after no root cause was found; the reason names the causes checked and the repro rate reached. Omitted or [] when none.
 
 ## DAG State Persistence
 

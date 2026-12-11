@@ -341,9 +341,12 @@ const TRUST_410_CHECKS = {
   '2.2 REQ-061 cap single source': ['tests/structure/verification-trust.test.mjs', 'negative: the attempt cap stated in two sentences, or an implementer copy with "the attempt cap of 4", is flagged (REQ-061 S4)'],
   '2.3 REQ-063 debugger flaky list': ['tests/structure/verification-trust.test.mjs', 'negative: a debugger copy without the flaky root-cause list is flagged (REQ-063 S4)'],
   '2.3 REQ-063 coercion no-sleep rule': ['tests/structure/coercion.test.mjs', 'negative: a debugger copy without the no-sleep rule fails the rules check'],
+  '2.4 REQ-063 implementer flaky pointer': ['tests/structure/verification-trust.test.mjs', 'negative: an implementer copy without the flaky pointer is flagged (REQ-063 S3)'],
+  '2.4 REQ-064 contract flaky': ['tests/structure/verification-trust.test.mjs', 'negative: a persistence-contract copy without flaky is flagged (REQ-064 S4)'],
+  '2.4 REQ-064 implementer Return flaky': ['tests/structure/return-contract.test.mjs', 'negative: an implementer Return without flaky is flagged (REQ-064 S1)'],
 };
 
-const TRUST_410_NEGATIVE_REQS = ['REQ-055', 'REQ-056', 'REQ-057', 'REQ-058', 'REQ-059', 'REQ-060', 'REQ-061', 'REQ-062', 'REQ-063', 'REQ-077'];
+const TRUST_410_NEGATIVE_REQS = ['REQ-055', 'REQ-056', 'REQ-057', 'REQ-058', 'REQ-059', 'REQ-060', 'REQ-061', 'REQ-062', 'REQ-063', 'REQ-064', 'REQ-077'];
 
 test('every 4.10 trustworthy-verification check has a declared negative test (REQ-078 S1)', () => {
   const reqs = new Set(Object.keys(TRUST_410_CHECKS).flatMap((id) => id.match(/REQ-\d{3}/g) ?? []));
