@@ -372,6 +372,18 @@ test('every 4.10 trustworthy-verification check has a declared negative test (RE
   assert.deepEqual(missingNegatives(TRUST_410_CHECKS, readPluginFile), []);
 });
 
+/** Requirement ids first..last (numbers) with no registry id naming them, skipping the exempt ones. */
+function unregisteredRequirements(checks, first, last, exempt = []) {
+  const registered = new Set(Object.keys(checks).flatMap((id) => id.match(/REQ-\d{3}/g) ?? []));
+  const range = Array.from({ length: last - first + 1 }, (_, i) => `REQ-${String(first + i).padStart(3, '0')}`);
+  return range.filter((req) => !exempt.includes(req) && !registered.has(req));
+}
+
+// REQ-078 is the audit itself and has no seeded negative of its own.
+test('every requirement REQ-055..REQ-081 has a registered 4.10 negative (REQ-078 S1)', () => {
+  assert.deepEqual(unregisteredRequirements(TRUST_410_CHECKS, 55, 81, ['REQ-078']), []);
+});
+
 // ---- shared negatives across registries (REQ-027) ----
 // Registries in release order, each with the directory its paths are relative to (from the plugin root).
 const REGISTRIES = [
