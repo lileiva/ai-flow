@@ -7,8 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/lileiva/ai-flow/plugins/ai-setup/contracts"
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/model"
@@ -23,6 +26,10 @@ const FileName = ".ai-setup.json"
 type Config struct {
 	Weights   scoring.Weights
 	Threshold *float64
+	// disabled maps each disabled check id to its justification.
+	disabled map[string]string
+	// options maps a pack name or a check id to that key's options.
+	options map[string]map[string]json.RawMessage
 }
 
 // Load reads the config at path or, when path is empty, the repo's
@@ -51,6 +58,11 @@ type configFile struct {
 		Checks map[string]float64      `json:"checks"`
 	} `json:"weights"`
 	Threshold *float64 `json:"threshold"`
+	Disable   []struct {
+		Check         string `json:"check"`
+		Justification string `json:"justification"`
+	} `json:"disable"`
+	Options map[string]map[string]json.RawMessage `json:"options"`
 }
 
 // Parse validates src, named name in errors, against config.v1 and the
@@ -68,6 +80,11 @@ func Parse(name string, src []byte) (Config, error) {
 			Checks: integers(f.Weights.Checks),
 		},
 		Threshold: f.Threshold,
+		disabled:  map[string]string{},
+		options:   f.Options,
+	}
+	for _, d := range f.Disable {
+		cfg.disabled[d.Check] = d.Justification
 	}
 	if !anyLayerWeighs(cfg.Weights) {
 		return Config{}, fmt.Errorf("%s: at '/weights/layers': every layer weighs 0, so no layer can count in the total", name)
@@ -93,4 +110,59 @@ func anyLayerWeighs(w scoring.Weights) bool {
 		}
 	}
 	return false
+}
+
+// Justification returns why the config disables check id, and whether it does.
+func (c Config) Justification(id string) (string, bool) {
+	j, ok := c.disabled[id]
+	return j, ok
+}
+
+// OptionsFor returns the options handed to check id: its pack's options
+// with the check's own options replacing keys of the same name, or nil when
+// neither has any.
+func (c Config) OptionsFor(id string) json.RawMessage {
+	pack, _, _ := strings.Cut(id, "/")
+	merged := map[string]json.RawMessage{}
+	for _, key := range []string{pack, id} {
+		maps.Copy(merged, c.options[key])
+	}
+	if len(merged) == 0 {
+		return nil
+	}
+	// The values are JSON that has passed the schema, so encoding cannot fail.
+	out, _ := json.Marshal(merged)
+	return out
+}
+
+// Warnings names the ids in the config that match none of the loaded packs
+// or checks, sorted. An unknown id is ignored rather than rejected, so a
+// config can name a check of a pack this repo does not load.
+func (c Config) Warnings(packNames, checkIDs []string) []string {
+	known := map[string]bool{}
+	for _, id := range slices.Concat(packNames, checkIDs) {
+		known[id] = true
+	}
+	var warnings []string
+	warn := func(field, id string) {
+		if known[id] {
+			return
+		}
+		kind := "check"
+		if !strings.Contains(id, "/") {
+			kind = "pack"
+		}
+		warnings = append(warnings, fmt.Sprintf("config: %s: unknown %s %q", field, kind, id))
+	}
+	for id := range c.disabled {
+		warn("disable", id)
+	}
+	for id := range c.Weights.Checks {
+		warn("weights.checks", id)
+	}
+	for id := range c.options {
+		warn("options", id)
+	}
+	slices.Sort(warnings)
+	return warnings
 }

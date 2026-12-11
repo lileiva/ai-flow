@@ -8,9 +8,14 @@ import (
 
 // Report is the audit report document.
 type Report struct {
-	SchemaVersion int     `json:"schemaVersion"`
-	Checks        []Check `json:"checks"`
+	SchemaVersion int      `json:"schemaVersion"`
+	Checks        []Check  `json:"checks"`
+	Warnings      []string `json:"warnings"`
 }
+
+// StatusDisabled marks a check the config turned off. Only the report uses
+// it: a disabled check never runs, so no check can return it.
+const StatusDisabled model.Status = "disabled"
 
 // Check is one check's entry: its id plus the check-result fields.
 type Check struct {
@@ -21,10 +26,13 @@ type Check struct {
 	Evidence []checkresult.Evidence        `json:"evidence"`
 	Metrics  map[string]checkresult.Metric `json:"metrics,omitempty"`
 	Recipe   string                        `json:"recipe,omitempty"`
+	// Justification says why the check is disabled; only disabled checks
+	// carry one.
+	Justification string `json:"justification,omitempty"`
 }
 
 func New() Report {
-	return Report{SchemaVersion: 1, Checks: []Check{}}
+	return Report{SchemaVersion: 1, Checks: []Check{}, Warnings: []string{}}
 }
 
 func NewCheck(id string, r model.Result) Check {
@@ -37,5 +45,16 @@ func NewCheck(id string, r model.Result) Check {
 		Evidence: doc.Evidence,
 		Metrics:  doc.Metrics,
 		Recipe:   doc.Recipe,
+	}
+}
+
+// DisabledCheck is the entry of check id, which the config disables for
+// justification.
+func DisabledCheck(id, justification string) Check {
+	return Check{
+		ID:            id,
+		Status:        StatusDisabled,
+		Evidence:      []checkresult.Evidence{},
+		Justification: justification,
 	}
 }

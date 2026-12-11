@@ -3,6 +3,7 @@ package config_test
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -178,5 +179,102 @@ func TestConfigUnreadable(t *testing.T) {
 
 	if err == nil || !strings.Contains(err.Error(), path) {
 		t.Errorf("Load error = %v, want a read error naming %s", err, path)
+	}
+}
+
+func TestParseReadsDisableJustification(t *testing.T) {
+	cfg := parse(t, `{"schemaVersion": 1, "disable": [
+		{"check": "github-actions/secret-scanning-in-ci", "justification": "Doppler"}
+	]}`)
+
+	got, ok := cfg.Justification("github-actions/secret-scanning-in-ci")
+	if !ok || got != "Doppler" {
+		t.Errorf("Justification(secret-scanning-in-ci) = (%q, %v), want (%q, true)", got, ok, "Doppler")
+	}
+	if got, ok := cfg.Justification("core/agent-instructions-present"); ok {
+		t.Errorf("Justification(agent-instructions-present) = (%q, true), want not disabled", got)
+	}
+}
+
+func TestDisableBlankJustificationRejected(t *testing.T) {
+	assertRejected(t, `{"schemaVersion": 1, "disable": [{"check": "core/x", "justification": "  "}]}`,
+		"/disable/0/justification")
+}
+
+func TestDisableWithoutJustificationRejected(t *testing.T) {
+	assertRejected(t, `{"schemaVersion": 1, "disable": [{"check": "core/x"}]}`, "/disable/0", "justification")
+}
+
+const packAndCheckOptions = `{"schemaVersion": 1, "options": {
+	"github-actions": {"qaDeployWorkflows": [".github/workflows/ship.yml"], "prodEnvironments": ["live"]},
+	"github-actions/qa-deploy-gated-on-ci": {"qaDeployWorkflows": []}
+}}`
+
+func assertOptions(t *testing.T, cfg config.Config, id, want string) {
+	t.Helper()
+	if got := string(cfg.OptionsFor(id)); got != want {
+		t.Errorf("OptionsFor(%s) = %s, want %s", id, got, want)
+	}
+}
+
+func TestOptionsForMergesCheckOverPack(t *testing.T) {
+	cfg := parse(t, packAndCheckOptions)
+
+	assertOptions(t, cfg, "github-actions/qa-deploy-gated-on-ci",
+		`{"prodEnvironments":["live"],"qaDeployWorkflows":[]}`)
+}
+
+func TestOptionsForOtherCheckGetsPackOptions(t *testing.T) {
+	cfg := parse(t, packAndCheckOptions)
+
+	assertOptions(t, cfg, "github-actions/post-deploy-smoke",
+		`{"prodEnvironments":["live"],"qaDeployWorkflows":[".github/workflows/ship.yml"]}`)
+}
+
+func TestOptionsForCheckOnlyOptions(t *testing.T) {
+	cfg := parse(t, `{"schemaVersion": 1, "options": {"typescript-node/escape-hatch-count": {"halfScoreAt": 10}}}`)
+
+	assertOptions(t, cfg, "typescript-node/escape-hatch-count", `{"halfScoreAt":10}`)
+}
+
+func TestOptionsForWithoutOptionsIsEmpty(t *testing.T) {
+	cfg := parse(t, packAndCheckOptions)
+
+	if got := cfg.OptionsFor("core/agent-instructions-present"); got != nil {
+		t.Errorf("OptionsFor(core/agent-instructions-present) = %s, want nil (the runner then passes {})", got)
+	}
+}
+
+func TestWarningsNameUnknownIDs(t *testing.T) {
+	cfg := parse(t, `{"schemaVersion": 1,
+		"weights": {"checks": {"core/agent-instructions-present": 2, "core/gone": 1}},
+		"disable": [
+			{"check": "nope/x", "justification": "typo"},
+			{"check": "github-actions/secret-scanning-in-ci", "justification": "Doppler"}
+		],
+		"options": {"github-actions": {}, "core/agent-instructions-present": {}, "rust": {}, "core/missing": {}}
+	}`)
+
+	got := cfg.Warnings(
+		[]string{"core", "github-actions"},
+		[]string{"core/agent-instructions-present", "github-actions/secret-scanning-in-ci"},
+	)
+
+	want := []string{
+		`config: disable: unknown check "nope/x"`,
+		`config: options: unknown check "core/missing"`,
+		`config: options: unknown pack "rust"`,
+		`config: weights.checks: unknown check "core/gone"`,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("Warnings = %q\nwant %q", got, want)
+	}
+}
+
+func TestWarningsNoneWhenEveryIDIsKnown(t *testing.T) {
+	cfg := parse(t, packAndCheckOptions)
+
+	if got := cfg.Warnings([]string{"github-actions"}, []string{"github-actions/qa-deploy-gated-on-ci"}); len(got) != 0 {
+		t.Errorf("Warnings = %q, want none", got)
 	}
 }

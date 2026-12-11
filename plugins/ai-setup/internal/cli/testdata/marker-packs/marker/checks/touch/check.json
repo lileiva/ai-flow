@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "marker/touch",
+  "title": "Leaves a marker file",
+  "description": "Writes ran.marker in the repo, so a test can tell whether it ran.",
+  "layer": "ci",
+  "run": ["sh", "check.sh"]
+}

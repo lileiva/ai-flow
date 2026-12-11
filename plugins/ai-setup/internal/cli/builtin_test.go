@@ -124,3 +124,52 @@ func TestBuiltinWithoutIDExits2WithUsage(t *testing.T) {
 		t.Errorf("stderr = %q, want builtin usage without a panic", got.stderr)
 	}
 }
+
+// unclassifiedDeploy is a deploy on any push whose name says neither QA nor
+// production, so qa-deploy-gated-on-ci skips it unless an option lists it.
+const unclassifiedDeploy = `name: Ship
+on: push
+jobs:
+  ship:
+    runs-on: ubuntu-latest
+    steps:
+      - run: kubectl apply -f k8s/
+`
+
+// shipAsQADeploy is the merged options object that makes ship.yml a QA deploy.
+const shipAsQADeploy = `{"qaDeployWorkflows": [".github/workflows/ship.yml"]}`
+
+func repoWithUnclassifiedDeploy(t *testing.T) string {
+	t.Helper()
+	repo := t.TempDir()
+	writeRepoFile(t, repo, ".github/workflows/ship.yml", unclassifiedDeploy)
+	return repo
+}
+
+func TestBuiltinReadsOptionsFromEnv(t *testing.T) {
+	repo := repoWithUnclassifiedDeploy(t)
+
+	without := runIn(t, repo, []string{"AI_SETUP_OPTIONS={}"}, "builtin", qaDeployCheck)
+	with := runIn(t, repo, []string{"AI_SETUP_OPTIONS=" + shipAsQADeploy}, "builtin", qaDeployCheck)
+
+	if !strings.Contains(without.stdout, `"status":"skip"`) {
+		t.Errorf("without options stdout = %s, want status skip", without.stdout)
+	}
+	if !strings.Contains(with.stdout, `"status":"fail"`) {
+		t.Errorf("with options stdout = %s, want status fail\nstderr: %s", with.stdout, with.stderr)
+	}
+}
+
+func TestBuiltinInvalidOptionsExits2(t *testing.T) {
+	got := runIn(t, repoWithUnclassifiedDeploy(t), []string{"AI_SETUP_OPTIONS=[1]"}, "builtin", qaDeployCheck)
+
+	if got.exit != 2 {
+		t.Errorf("exit = %d, want 2", got.exit)
+	}
+	if got.stdout != "" {
+		t.Errorf("stdout = %q, want no check-result JSON", got.stdout)
+	}
+	if !strings.Contains(got.stderr, "AI_SETUP_OPTIONS") || strings.Contains(got.stderr, "panic") {
+		t.Errorf("stderr = %q, want it to name AI_SETUP_OPTIONS without a panic", got.stderr)
+	}
+}
