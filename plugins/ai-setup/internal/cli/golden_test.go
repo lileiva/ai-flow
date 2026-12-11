@@ -73,7 +73,7 @@ func TestGeneratedAtLatestSourceDateEpoch(t *testing.T) {
 	}
 }
 
-var update = flag.Bool("update", false, "rewrite testdata/golden/report.json from the current audit")
+var update = flag.Bool("update", false, "rewrite the golden reports in testdata/golden from the current audit")
 
 const (
 	goldenRepo   = "testdata/golden/repo"
