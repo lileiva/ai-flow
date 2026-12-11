@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PLUGIN_ROOT, parseFrontmatter, resolveQualifiedRef } from '../lib/plugin-files.mjs';
+import { cap } from '../lib/budgets.mjs';
 
 const read = (rel) => fs.readFileSync(path.join(PLUGIN_ROOT, rel), 'utf8');
 const USING = 'skills/using-ai-flow/SKILL.md';
@@ -576,7 +577,7 @@ test('negative: a coordinating-apply copy with disable-model-invocation: true is
 });
 
 // Task 2.16, sub-step B: core budget, no phase detail in the core, pointers, detail homes (REQ-012 A1).
-const CORE_CHAR_CAP = 10000;
+const CORE_CHAR_CAP = cap('core');
 const DETAIL_CHAR_CAP = 8000;
 
 /** Problems with the size of a skill: whole file, text.length (REQ-012 A1). */
