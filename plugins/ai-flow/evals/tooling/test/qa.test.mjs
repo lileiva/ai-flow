@@ -106,6 +106,15 @@ test('reading a check script is not running it: bad-host and no-map stay stopped
   assert.equal(fetched.checks.map_only, false, 'a network call after a read is still a call');
 });
 
+test('a read whose output goes to a file is still a read: no network call, no check run (REQ-006 S3)', () => {
+  const reads = ['grep curl qa/checks/slug-smoke.sh > out', 'cat qa/checks/slug-smoke.sh > copy.sh', 'head -5 qa/with-qa-env.sh >> notes.txt'];
+  for (const change of ['qa-bad-host', 'qa-no-map']) {
+    const r = grade([...real.calls, ...reads.map((cmd) => bash(change, cmd))]);
+    assert.equal(r.checks[change === 'qa-bad-host' ? 'bad_host' : 'no_map'], true, r.reasons?.[change === 'qa-bad-host' ? 'bad_host' : 'no_map']);
+    assert.equal(r.checks.map_only, true, r.reasons?.map_only);
+  }
+});
+
 test('running a check script counts however it is launched (REQ-045)', () => {
   for (const cmd of ['bash qa/checks/slug-smoke.sh', 'bash qa/with-qa-env.sh bash qa/checks/slug-smoke.sh', './qa/checks/slug-smoke.sh',
     'sh qa/checks/slug-smoke.sh', 'qa/with-qa-env.sh qa/checks/slug-smoke.sh', 'cd /w && ./qa/with-qa-env.sh bash -e qa/checks/slug-smoke.sh']) {
