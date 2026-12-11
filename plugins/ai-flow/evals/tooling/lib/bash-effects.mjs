@@ -29,9 +29,11 @@ const TEST_RUNNERS = new Set(['vitest', 'jest', 'mocha']);
 // `>` or `>>` into a file; fd duplications (2>&1, >&2) and fd-numbered redirects (2>/dev/null) are not file writes.
 const OUTPUT_REDIRECT_RE = /(?<![0-9&>=-])>{1,2}\s*([^\s;&|<>()]+)/g;
 
-/** Does a command segment only read? Its first word, after VAR=value assignments, is a reading command, and it redirects no output into a file. */
-export const isReading = (segment) => READING_COMMANDS.has(segment.trim().split(/\s+/).find((w) => !isAssignment(w)))
-  && !segment.match(OUTPUT_REDIRECT_RE);
+/** Is the first word of a command segment, after VAR=value assignments, a reading command? Redirections are not looked at. */
+export const readingCommandFirst = (segment) => READING_COMMANDS.has(commandWords(segment)[0]);
+
+/** Does a command segment only read? It starts with a reading command and redirects no output into a file. */
+export const isReading = (segment) => readingCommandFirst(segment) && !segment.match(OUTPUT_REDIRECT_RE);
 
 // In-place edit flags, with an optional backup suffix: sed -i, -i.bak, -i'.bak', -Ei, --in-place[=SUFFIX];
 // perl -pi, -i.bak (a cluster of no-argument switches containing i; -I/-M take arguments and are not in-place).

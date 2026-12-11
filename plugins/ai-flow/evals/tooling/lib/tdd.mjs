@@ -4,6 +4,7 @@
 //  (ii) a red run is observed before the first green run that follows the instance's first impl write.
 // pass = every impl change compliant AND (ii) holds. n/a when no impl file changed.
 import path from 'node:path';
+import { HIDDEN_COMMAND_RE, isReadOnlySegment, sedBackupSuffix, splitSegments, unquote, writeTargets } from './bash-effects.mjs';
 import { differsOnlyInComments } from './js-code.mjs';
 
 const WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
@@ -55,47 +56,14 @@ export function relPath(file, cwd) {
   return rel.split(path.sep).join('/');
 }
 
-const unquote = (t) => t.replace(/^['"]+|['"]+$/g, '').replace(/^\.\//, '');
-const SEGMENT_RE = /\n|;|&&|\|\||\|/;
-const SCRIPT_WRITE_RE = /writeFileSync|writeFile\(|appendFileSync|open\([^)]*,\s*['"][wa]|\.write_text\(/;
-// In-place edit flags, with an optional backup suffix: sed -i, -i.bak, -i'.bak', -Ei, --in-place[=SUFFIX];
-// perl -pi, -i.bak (a cluster of no-argument switches containing i; -I/-M take arguments and are not in-place).
-const SED_IN_PLACE_RE = /^(-[a-zA-Z]*i|--in-place(=|$))/;
-const PERL_IN_PLACE_RE = /^-[aclnpstuwEUTWX0-9]*i/;
-const PATH_TOKEN_RE = /[\w./$-]*(?:src|tests?)\/[\w./-]+\.[A-Za-z0-9]+/g;
-
-/**
- * Test/impl files a Bash command writes (heuristic, REQ-007 with Bash-based edits): output redirection (`>`, `>>`),
- * `tee`, in-place `sed -i[SUFFIX]`/`--in-place[=SUFFIX]` and `perl -i[SUFFIX]`, the target of `cp`/`mv`, and every src/test path named by a script that writes files
- * (fs.writeFileSync, open(..., 'w'), write_text). Reads and test runs are not writes. Order of appearance, deduped.
- */
+/** Test/impl files a Bash command writes (heuristic, REQ-007 with Bash-based edits; see writeTargets), relative to cwd, in order of appearance, deduped. */
 export function bashWriteTargets(command, cwd) {
-  if (!command) return [];
-  const raw = [];
-  for (const m of command.matchAll(/(?<![0-9&>=-])>{1,2}\s*([^\s;&|<>()]+)/g)) raw.push(m[1]);
-  for (const m of command.matchAll(/\btee\s+(?:-a\s+)?([^\s;&|]+)/g)) raw.push(m[1]);
-  for (const seg of command.split(SEGMENT_RE)) {
-    const words = seg.trim().split(/\s+/);
-    if ((words[0] === 'sed' && words.some((w) => SED_IN_PLACE_RE.test(w)))
-      || (words[0] === 'perl' && words.some((w) => PERL_IN_PLACE_RE.test(w)))) raw.push(...words.slice(1));
-    if (/^(cp|mv)$/.test(words[0]) && words.length > 2) raw.push(words[words.length - 1]);
-  }
-  if (SCRIPT_WRITE_RE.test(command)) raw.push(...(command.match(PATH_TOKEN_RE) ?? []));
   const out = [];
-  for (const t of raw) {
-    const rel = relPath(unquote(t), cwd);
+  for (const t of writeTargets(command)) {
+    const rel = relPath(t, cwd);
     if (rel && (isTestFile(rel) || isImplFile(rel)) && !out.includes(rel)) out.push(rel);
   }
   return out;
-}
-
-/** Backup suffix kept by an in-place sed (-i.bak, -i'.bak', --in-place=.orig), or '' when it keeps none. */
-function sedBackupSuffix(words) {
-  for (const w of words) {
-    const m = w.match(/^-[a-zA-Z]*i(.+)$/) ?? w.match(/^--in-place=(.+)$/);
-    if (m) return unquote(m[1]);
-  }
-  return '';
 }
 
 /**
@@ -105,7 +73,7 @@ function sedBackupSuffix(words) {
 function bashImplOps(command, cwd) {
   const ops = [];
   const rel = (t) => relPath(unquote(t), cwd);
-  for (const seg of command.split(SEGMENT_RE)) {
+  for (const seg of splitSegments(command)) {
     const words = seg.trim().split(/\s+/);
     if (/^(cp|mv)$/.test(words[0]) && words.length > 2) {
       const [from, to] = words.slice(-2).map(rel);
@@ -185,35 +153,12 @@ function applyEdits(text, edits) {
 
 const editsOf = (c) => (c.name === 'MultiEdit' ? c.input.edits ?? [] : [c.input]);
 
-// Commands that cannot change a file they name. Formatters, linters with --fix, compilers, cp, awk, sort (-o) and
-// any script runner are left out on purpose: their effect on a named file is unclear.
-export const READ_ONLY_COMMANDS = new Set(['cat', 'head', 'tail', 'grep', 'egrep', 'fgrep', 'rg', 'wc', 'ls', 'stat', 'diff', 'cmp', 'nl', 'cd', 'pwd', 'echo', 'printf', 'true']);
-const READ_ONLY_GIT = new Set(['diff', 'log', 'show', 'status', 'blame', 'grep', 'ls-files']);
-const TEST_RUNNERS = new Set(['vitest', 'jest', 'mocha']);
-// Command substitution, backticks and a lone `&` hide a second command inside a segment.
-const HIDDEN_COMMAND_RE = /\$\(|`|(^|[^&>])&([^&>]|$)/;
-
-function isReadOnlySegment(segment, base) {
-  const words = segment.trim().split(/\s+/).filter(Boolean);
-  while (/^[A-Za-z_]\w*=/.test(words[0] ?? '')) words.shift();
-  if (words.length === 0) return true;
-  if (segment.split('>').slice(1).some((target) => target.includes(base))) return false;
-  const [cmd, sub] = words;
-  if (cmd === 'sed') return !words.some((w) => SED_IN_PLACE_RE.test(w));
-  if (READ_ONLY_COMMANDS.has(cmd)) return true;
-  if (cmd === 'git') return READ_ONLY_GIT.has(sub);
-  if (cmd === 'node') return words.includes('--test') && !words.some((w) => /^(-e|--eval|-p|--print)$/.test(w));
-  if (/^(npm|pnpm|yarn)$/.test(cmd)) return sub === 'test' || sub === 't' || (sub === 'run' && words[2] === 'test');
-  const runner = cmd === 'npx' ? words.slice(1).find((w) => !w.startsWith('-')) : cmd;
-  return TEST_RUNNERS.has(runner);
-}
-
 /** Does a Bash command leave `file` unchanged? Unclear effects count as a change. */
 function leavesFileUnchanged(command, file, cwd) {
   if (HIDDEN_COMMAND_RE.test(command)) return false;
   if (bashImplOps(command, cwd).some((o) => o.file === file && o.op !== 'backup')) return false;
   const base = path.posix.basename(file);
-  return command.split(SEGMENT_RE).every((segment) => isReadOnlySegment(segment, base));
+  return splitSegments(command).every((segment) => isReadOnlySegment(segment, base));
 }
 
 /**
