@@ -144,6 +144,7 @@ const RULES = {
     'reproduce with a failing test first': /reproduce[^.\n]*failing test first/i,
     'return blocked after three failed fixes': /return (status )?blocked[^.\n]*(3|three) (failed )?(fix )?attempts/i,
     'keep-test assertions stay unchanged': /assertions of keep tests/i,
+    'no sleep or retry for flaky tests': /sleep[^.\n]*retr/i,
   },
   verifier: {
     'do not modify source files': /do not modify source files/i,
@@ -211,6 +212,12 @@ test('negative: a verifier copy without the silenced-test rule fails the rules c
   const copy = agentText('verifier').split('\n').filter((l) => !RULES.verifier['silenced test is CRITICAL'].test(l)).join('\n');
   assert.notEqual(copy, agentText('verifier'));
   assert.ok(missingRules(copy, 'verifier').includes('silenced test is CRITICAL'));
+});
+
+test('negative: a debugger copy without the no-sleep rule fails the rules check', () => {
+  const copy = agentText('debugger').split('\n').filter((l) => !RULES.debugger['no sleep or retry for flaky tests'].test(l)).join('\n');
+  assert.notEqual(copy, agentText('debugger'));
+  assert.ok(missingRules(copy, 'debugger').includes('no sleep or retry for flaky tests'));
 });
 
 test('negative: a qa-verifier copy without the preflight rule fails the rules check', () => {

@@ -34,7 +34,9 @@ Ways to build one, roughly in order of preference:
 5. `git bisect run <loop>` when a known-good commit exists.
 6. A differential run: the old version against the new one on the same input.
 
-For an intermittent bug, raise the reproduction rate (loop it, add load, pin the seed or clock) rather than waiting for a clean repro. If no loop can be built, return `needs_input` with what you tried and what you need, because a fix you cannot observe cannot be proven.
+For an intermittent bug, raise the reproduction rate (loop it, add load, shuffle the test order, pin the seed or clock) rather than waiting for a clean repro. If no loop can be built, return `needs_input` with what you tried and what you need, because a fix you cannot observe cannot be proven.
+
+A flaky test, one that fails only sometimes, gets a root cause before any quarantine. Check its causes in this order: test order, shared state, time, concurrency, network, raising the reproduction rate while you look. A sleep, a retry or a rerun until it passes is not a fix. If you find no cause, leave the test as it is and return `flaky` proposals (the tdd_evidence `flaky` shape: test, action, reason, marker) in the debug artifact and the summary, so the user decides on a quarantine or deletion.
 
 ### Phase 1: Root Cause Investigation (before any fix)
 
@@ -74,6 +76,7 @@ If no good seam exists for the reproducing test, say so in `risks`, because the 
 - Find the root cause before any fix, because a patch on a symptom leaves the bug in place and hides it.
 - Reproduce the bug with a failing test first, so the fix is proven by a test that went from red to green.
 - Change one thing at a time, so you know which change had the effect.
+- Do not make a flaky test pass with a sleep, a retry or a rerun until it passes, because that hides the race it shows.
 - A fix leaves the assertions of keep tests unchanged; when the fix needs them changed, return needs_input with the proposed disposition, because editing a keep test hides the regression it guards.
 - Attack the premise after two failed fixes. When two fixes built on the same assumption both fail, write that assumption in one sentence and test it directly before a third attempt, because a third fix on a wrong premise fails the same way.
 - Return blocked after 3 failed fix attempts. The problem is likely structural, and more attempts from the same angle waste the run. Put what you tried and why each failed in `blocked_reason`, your best understanding of the root cause in the summary, and 2-3 possible paths in `open_questions`.
