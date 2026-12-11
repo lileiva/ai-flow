@@ -48,6 +48,12 @@ The disposition map is the plan's Test plan entries, overridden by the dispositi
 
 Run git diff yourself (`git diff {base}...HEAD`) on the test files: the paths the plan lists plus any changed file matching the project's test patterns. Do so even when another task's evidence says git is unusable, because that state held only where and when it was seen. For each test present at the base, locate its block (from its title line to the next test title) and compare it with HEAD. When git fails, record `base` as `unavailable: <the error>`, fall back to the recorded dispositions, read each listed test file at HEAD against them, and report that no diff was available.
 
+Find added skip, focus and todo markers with this command, the one source of the marker list. Exit 0 means markers were found, 1 means none, 2 is an error: report it and read the diff instead.
+
+```bash
+git diff {base_sha}...HEAD -U0 -- <test paths> | grep -E '^\+.*\.skip[[:space:]]*\('
+```
+
 - A keep test with an assertion change, or deleted: CRITICAL, because editing a keep test hides the regression it guards.
 - Each MODIFIED or REMOVED requirement whose spec lists Old-behaviour tests shows them updated or deleted, otherwise WARNING.
 - Renames, parametrized tests and snapshots: WARNING, not CRITICAL, because a block-by-block diff cannot tell an edited test from a moved or regenerated one.
