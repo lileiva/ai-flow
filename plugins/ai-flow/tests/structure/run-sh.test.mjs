@@ -192,7 +192,7 @@ test('a suite below its own floor fails naming the count and the floor (REQ-003 
 
 const STRUCTURE_FLOOR_DEFAULT_RE = /\$\{AIFLOW_TESTS_MIN_STRUCTURE:-(\d+)\}/;
 
-export function defaultStructureFloor(runShText) {
+function defaultStructureFloor(runShText) {
   const match = STRUCTURE_FLOOR_DEFAULT_RE.exec(runShText);
   if (!match) throw new Error('run.sh has no ${AIFLOW_TESTS_MIN_STRUCTURE:-<n>} default');
   return Number(match[1]);
@@ -216,7 +216,7 @@ function floorBasisLines(runShText) {
 }
 
 /** The 4.10.0 ratchet: the default structure floor is above the 4.9.0 value and its comment names 4.10.0. */
-export function floorRatchetProblems(runShText) {
+function floorRatchetProblems(runShText) {
   const problems = [];
   const floor = defaultStructureFloor(runShText);
   if (floor <= FLOOR_49) problems.push(`structure floor ${floor} is not above the 4.9.0 value ${FLOOR_49}`);
