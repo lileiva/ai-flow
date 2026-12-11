@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PLUGIN_ROOT, gitMode } from '../lib/plugin-files.mjs';
+import { cap } from '../lib/budgets.mjs';
 
 const HOOKS_REL = 'plugins/ai-flow/hooks';
 
@@ -144,18 +145,18 @@ const SKILL_REL = path.join('skills', 'using-ai-flow', 'SKILL.md');
 test('hook context names ai-flow:using-ai-flow and is a pointer (REQ-012 S1)', () => {
   const ctx = contextOf(runHook({ env: depsPresentEnv() }));
   assert.ok(ctx.includes(POINTER), 'context names the skill');
-  assert.ok(ctx.length <= 900, `pointer is ${ctx.length} chars, budget 900`);
+  assert.ok(ctx.length <= cap('hook-context-deps-present'), `pointer is ${ctx.length} chars, budget ${cap('hook-context-deps-present')}`);
   assert.ok(!ctx.includes('EXTREMELY_IMPORTANT'), 'no EXTREMELY_IMPORTANT wrapper');
 });
 
 test('deps present: context is at most 900 chars (REQ-012 S1, R5)', () => {
   const ctx = contextOf(runHook({ env: depsPresentEnv() }));
-  assert.ok(ctx.length <= 900, `${ctx.length} chars`);
+  assert.ok(ctx.length <= cap('hook-context-deps-present'), `${ctx.length} chars`);
 });
 
 test('both deps missing: context is at most 2,400 chars (REQ-012 S1, R5)', () => {
   const ctx = contextOf(runHook());
-  assert.ok(ctx.length <= 2400, `${ctx.length} chars`);
+  assert.ok(ctx.length <= cap('hook-context-deps-missing'), `${ctx.length} chars`);
 });
 
 /** Body lines of the skill after its title (frontmatter and headings aside). */
@@ -188,7 +189,7 @@ test('negative: a hook that cats the skill leaks body lines', () => {
   const ctx = contextOf(runHook({ root, env: depsPresentEnv() }));
   const body = skillBodyLines();
   assert.ok(body.length > 0, 'skill has body lines');
-  assert.ok(ctx.length > 900 || body.some((l) => ctx.includes(l.replace(/"/g, ''))), 'leak is detectable');
+  assert.ok(ctx.length > cap('hook-context-deps-present') || body.some((l) => ctx.includes(l.replace(/"/g, ''))), 'leak is detectable');
 });
 
 test('hook source does not read skills/using-ai-flow/SKILL.md (REQ-022 S1)', () => {
@@ -200,5 +201,5 @@ test('CLAUDE_PLUGIN_ROOT unset: pointer present in additional_context (REQ-012)'
   const res = runHook({ env: { ...depsPresentEnv(), CLAUDE_PLUGIN_ROOT: undefined } });
   const out = JSON.parse(res.stdout);
   assert.ok(out.additional_context.includes(POINTER));
-  assert.ok(out.additional_context.length <= 900);
+  assert.ok(out.additional_context.length <= cap('hook-context-deps-present'));
 });
