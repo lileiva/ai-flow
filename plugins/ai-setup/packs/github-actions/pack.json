@@ -10,5 +10,5 @@
     ]
   },
   "checks": ["ci-on-pull-request", "codeowners-present", "post-deploy-smoke", "prod-deploy-uses-environment", "prod-environment-reviewers", "qa-deploy-gated-on-ci", "secret-scanning-in-ci"],
-  "recipes": []
+  "recipes": ["gate-qa-deploy-on-ci", "prod-environment-reviewers", "secret-scanning"]
 }

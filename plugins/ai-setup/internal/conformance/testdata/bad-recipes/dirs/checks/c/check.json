@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "dirs/c",
+  "title": "Fixture check",
+  "description": "Conformance recipe fixture.",
+  "layer": "ci",
+  "run": ["sh", "check.sh"]
+}

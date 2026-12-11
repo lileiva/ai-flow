@@ -1,0 +1,27 @@
+# A QA deploy that runs CI first and deploys only once CI passed, on the
+# commit CI tested (ai-setup recipe github-actions/gate-qa-deploy-on-ci).
+# Keep your own deploy job: the ci job and the deploy's needs are new.
+name: Deploy staging
+
+on:
+  push:
+    branches: [development]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: [ci]
+    runs-on: ubuntu-24.04
+    environment: staging
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Deploy
+        run: helm upgrade --install app ./chart --namespace staging

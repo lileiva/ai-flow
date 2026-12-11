@@ -187,68 +187,184 @@ func MissingFixtures(cases []Case, checkIDs []string) []string {
 	return msgs
 }
 
-// ValidateTree checks every pack directory under packsRoot: pack.json and
-// each checks/<name>/check.json must validate against their schemas, a check
-// id must be `<pack dir>/<check dir>` (the id Cases derives from the layout),
-// and the pack's `checks` must list exactly its check directories. It returns
+// ValidateTree checks every pack directory under packsRoot: pack.json, each
+// checks/<name>/check.json and each recipes/<name>/recipe.json must validate
+// against their schemas, a check or recipe id must be `<pack dir>/<dir>` (the
+// id Cases derives from the layout), and the pack's `checks` and `recipes`
+// must list exactly its directories. A recipe must ship its RECIPE.md and
+// template sources, expect a status in each of its modes and only for checks
+// it fixes, and give a template only one of its modes. Across the tree, the
+// recipe a check names and the checks a recipe fixes must exist. It returns
 // one message per problem, each naming the offending path.
 func ValidateTree(packsRoot string) []string {
 	entries, err := os.ReadDir(packsRoot)
 	if err != nil {
 		return []string{err.Error()}
 	}
-	var msgs []string
+	t := tree{checks: map[string]bool{}, recipes: map[string]bool{}}
 	for _, e := range entries {
 		if e.IsDir() {
-			msgs = append(msgs, validatePack(packsRoot, e.Name())...)
+			t.validatePack(packsRoot, e.Name())
 		}
 	}
-	return msgs
+	return append(t.msgs, t.danglingReferences()...)
 }
 
-func validatePack(packsRoot, packDir string) []string {
-	manifest := filepath.Join(packsRoot, packDir, "pack.json")
+// tree collects the problems of a packs root and the ids its manifests
+// reference, which can only be resolved once every pack has been read.
+type tree struct {
+	msgs            []string
+	checks, recipes map[string]bool
+	recipeRefs      []reference
+	checkRefs       []reference
+}
+
+// reference is an id named by the manifest of owner.
+type reference struct {
+	manifest, owner, id string
+}
+
+func (t *tree) report(format string, args ...any) {
+	t.msgs = append(t.msgs, fmt.Sprintf(format, args...))
+}
+
+func (t *tree) validatePack(packsRoot, packDir string) {
+	dir := filepath.Join(packsRoot, packDir)
+	manifest := filepath.Join(dir, "pack.json")
 	var pack struct {
-		Checks []string `json:"checks"`
+		Checks  []string `json:"checks"`
+		Recipes []string `json:"recipes"`
 	}
-	if err := readManifest(manifest, contracts.PackManifestV1, &pack); err != nil {
-		return []string{err.Error()}
+	if !t.read(manifest, contracts.PackManifestV1, &pack) {
+		return
 	}
-
-	checksDir := filepath.Join(packsRoot, packDir, "checks")
-	entries, err := os.ReadDir(checksDir)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return []string{err.Error()}
-	}
-	var msgs []string
-	var checkDirs []string
-	for _, e := range entries {
-		if !e.IsDir() {
-			continue
-		}
-		checkDirs = append(checkDirs, e.Name())
-		if msg := validateCheck(checksDir, packDir, e.Name()); msg != "" {
-			msgs = append(msgs, msg)
-		}
-	}
-	if !slices.Equal(slices.Sorted(slices.Values(pack.Checks)), checkDirs) {
-		msgs = append(msgs, fmt.Sprintf("%s: checks %v do not match the check dirs %v", manifest, pack.Checks, checkDirs))
-	}
-	return msgs
+	t.validateDirs(manifest, "check", pack.Checks, filepath.Join(dir, "checks"), func(checksDir, name string) {
+		t.validateCheck(checksDir, packDir, name)
+	})
+	t.validateDirs(manifest, "recipe", pack.Recipes, filepath.Join(dir, "recipes"), func(recipesDir, name string) {
+		t.validateRecipe(recipesDir, packDir, name)
+	})
 }
 
-func validateCheck(checksDir, packDir, checkDir string) string {
+// validateDirs validates each directory in dir, which may be absent, and
+// reports a pack manifest whose list of kind does not name exactly them.
+// Files in dir are ignored.
+func (t *tree) validateDirs(manifest, kind string, listed []string, dir string, validate func(dir, name string)) {
+	entries, err := os.ReadDir(dir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		t.report("%s", err)
+		return
+	}
+	var names []string
+	for _, e := range entries {
+		if e.IsDir() {
+			names = append(names, e.Name())
+			validate(dir, e.Name())
+		}
+	}
+	if !slices.Equal(slices.Sorted(slices.Values(listed)), names) {
+		t.report("%s: %ss %v do not match the %s dirs %v", manifest, kind, listed, kind, names)
+	}
+}
+
+func (t *tree) validateCheck(checksDir, packDir, checkDir string) {
 	manifest := filepath.Join(checksDir, checkDir, "check.json")
 	var check struct {
-		ID string `json:"id"`
+		ID     string `json:"id"`
+		Recipe string `json:"recipe"`
 	}
-	if err := readManifest(manifest, contracts.CheckManifestV1, &check); err != nil {
-		return err.Error()
+	if !t.read(manifest, contracts.CheckManifestV1, &check) || !t.hasID(manifest, check.ID, packDir+"/"+checkDir) {
+		return
 	}
-	if want := packDir + "/" + checkDir; check.ID != want {
-		return fmt.Sprintf("%s: id %q, want %q", manifest, check.ID, want)
+	t.checks[check.ID] = true
+	if check.Recipe != "" {
+		t.recipeRefs = append(t.recipeRefs, reference{manifest, check.ID, check.Recipe})
 	}
-	return ""
+}
+
+func (t *tree) validateRecipe(recipesDir, packDir, recipeDir string) {
+	dir := filepath.Join(recipesDir, recipeDir)
+	manifest := filepath.Join(dir, "recipe.json")
+	var recipe struct {
+		ID        string                       `json:"id"`
+		Fixes     []string                     `json:"fixes"`
+		Modes     []string                     `json:"modes"`
+		Expect    map[string]map[string]string `json:"expect"`
+		Templates []struct {
+			Source string `json:"source"`
+			Mode   string `json:"mode"`
+		} `json:"templates"`
+	}
+	if !t.read(manifest, contracts.RecipeManifestV1, &recipe) || !t.hasID(manifest, recipe.ID, packDir+"/"+recipeDir) {
+		return
+	}
+	t.recipes[recipe.ID] = true
+	for _, id := range recipe.Fixes {
+		t.checkRefs = append(t.checkRefs, reference{manifest, recipe.ID, id})
+	}
+
+	t.exists(filepath.Join(dir, "RECIPE.md"))
+	for _, tmpl := range recipe.Templates {
+		t.exists(filepath.Join(dir, filepath.FromSlash(tmpl.Source)))
+	}
+	modes := slices.Sorted(slices.Values(recipe.Modes))
+	expected := slices.Sorted(maps.Keys(recipe.Expect))
+	if !slices.Equal(expected, modes) {
+		t.report("%s: expect covers modes %v, want %v", manifest, expected, modes)
+	}
+	for _, mode := range expected {
+		for _, id := range slices.Sorted(maps.Keys(recipe.Expect[mode])) {
+			if !slices.Contains(recipe.Fixes, id) {
+				t.report("%s: expect %s names %q, which the recipe does not fix", manifest, mode, id)
+			}
+		}
+	}
+	for _, tmpl := range recipe.Templates {
+		if tmpl.Mode != "" && !slices.Contains(modes, tmpl.Mode) {
+			t.report("%s: template %s is for mode %s, not one of %v", manifest, tmpl.Source, tmpl.Mode, modes)
+		}
+	}
+}
+
+// read is readManifest reporting its error.
+func (t *tree) read(path, schema string, v any) bool {
+	if err := readManifest(path, schema, v); err != nil {
+		t.report("%s", err)
+		return false
+	}
+	return true
+}
+
+func (t *tree) hasID(manifest, id, want string) bool {
+	if id != want {
+		t.report("%s: id %q, want %q", manifest, id, want)
+		return false
+	}
+	return true
+}
+
+func (t *tree) exists(path string) {
+	if _, err := os.Stat(path); err != nil {
+		t.report("%s", err)
+	}
+}
+
+// danglingReferences reports, in path order, each recipe a check names and
+// each check a recipe fixes that no valid manifest in the tree defines.
+func (t *tree) danglingReferences() []string {
+	var msgs []string
+	for _, r := range t.recipeRefs {
+		if !t.recipes[r.id] {
+			msgs = append(msgs, fmt.Sprintf("%s: check %s references missing recipe %q", r.manifest, r.owner, r.id))
+		}
+	}
+	for _, r := range t.checkRefs {
+		if !t.checks[r.id] {
+			msgs = append(msgs, fmt.Sprintf("%s: recipe %s fixes missing check %q", r.manifest, r.owner, r.id))
+		}
+	}
+	slices.Sort(msgs)
+	return msgs
 }
 
 // readManifest validates the file against schema before decoding it into v,

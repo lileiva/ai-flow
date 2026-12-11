@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "bad-manifest/x",
+  "title": "Fixture recipe",
+  "fixes": ["bad-manifest/c"],
+  "modes": ["enforce"],
+  "expect": { "enforce": { "bad-manifest/c": "pass" } },
+  "branch": "ai-setup/fixture",
+  "instructions": "RECIPE.md"
+}

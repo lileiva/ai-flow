@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "refs/fix",
+  "title": "Fixture recipe",
+  "scope": "in-repo",
+  "fixes": ["refs/c", "refs/gone"],
+  "modes": ["enforce"],
+  "expect": { "enforce": { "refs/c": "pass" } },
+  "branch": "ai-setup/fixture",
+  "instructions": "RECIPE.md"
+}

@@ -139,6 +139,25 @@ func runScripts(t *testing.T, name, path string) []string {
 // as a YAML parser reads them, each named after its file and the line of
 // its run key.
 func TestShellcheckScriptLintsTheScriptsInYAML(t *testing.T) {
+	assertLintsRunScripts(t, yamlSources(t))
+}
+
+// The recipes' templates end up in users' repositories, so their bash
+// scripts are linted like the plugin's own workflows.
+func TestShellcheckScriptLintsRecipeTemplates(t *testing.T) {
+	sources := map[string]string{}
+	for _, path := range recipeTemplateFiles(t) {
+		sources[strings.TrimPrefix(path, "../../")] = path
+	}
+
+	assertLintsRunScripts(t, sources)
+}
+
+// assertLintsRunScripts runs the script with a recording shellcheck and
+// requires that every run script of each source, named after the source's
+// key, was linted as bash.
+func assertLintsRunScripts(t *testing.T, sources map[string]string) {
+	t.Helper()
 	path, calls := stubShellcheck(t, "0")
 
 	got := runScript(t, absPath(t, shellcheckScript), t.TempDir(), path)
@@ -147,7 +166,7 @@ func TestShellcheckScriptLintsTheScriptsInYAML(t *testing.T) {
 		t.Fatalf("exit = %d, want 0 (stderr %q)", got.exit, got.stderr)
 	}
 	_, bash := splitCalls(t, calls())
-	for name, source := range yamlSources(t) {
+	for name, source := range sources {
 		lines := strings.Split(readText(t, source), "\n")
 		var extracted []string
 		for _, arg := range bash.args[2:] {

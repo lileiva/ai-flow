@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "github-actions/gate-qa-deploy-on-ci",
+  "title": "Gate QA deploys on CI",
+  "scope": "in-repo",
+  "fixes": ["github-actions/qa-deploy-gated-on-ci"],
+  "modes": ["enforce"],
+  "expect": {
+    "enforce": { "github-actions/qa-deploy-gated-on-ci": "pass" }
+  },
+  "branch": "ai-setup/gate-qa-deploy-on-ci",
+  "instructions": "RECIPE.md",
+  "templates": [
+    { "source": "templates/ci-workflow-call.yml", "target": ".github/workflows/ci.yml" },
+    { "source": "templates/deploy-needs-ci.yml", "target": ".github/workflows/deploy-staging.yml" }
+  ]
+}

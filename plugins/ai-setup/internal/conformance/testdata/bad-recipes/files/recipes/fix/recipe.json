@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "files/fix",
+  "title": "Fixture recipe",
+  "scope": "in-repo",
+  "fixes": ["files/c"],
+  "modes": ["enforce"],
+  "expect": { "enforce": { "files/c": "pass" } },
+  "branch": "ai-setup/fixture",
+  "instructions": "RECIPE.md",
+  "templates": [{ "source": "templates/absent.yml", "target": ".github/workflows/absent.yml" }]
+}
