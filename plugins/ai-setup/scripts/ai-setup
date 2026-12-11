@@ -25,7 +25,16 @@ here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
 sums=$here/../release/checksums.json
 [ -f "$sums" ] || fail "no release yet; set AI_SETUP_BIN to an ai-setup binary"
 
-version=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' "$sums")
+# Whitespace is dropped first so that any JSON layout reads the same; none of
+# the values read here can hold any.
+sums_json=$(sed -e H -e '$!d' -e x -e 's/[[:space:]]//g' "$sums")
+
+# sums_field <key pattern> <value pattern>: the string value of that key.
+sums_field() {
+	printf '%s\n' "$sums_json" | sed -n "s/.*\"$1\":\"\($2\)\".*/\1/p"
+}
+
+version=$(sums_field version '[^"]*')
 ext=
 case $(uname -s) in
 Darwin) os=darwin ;;
@@ -40,7 +49,7 @@ arm64 | aarch64) arch=arm64 ;;
 esac
 [ "$os/$arch" != windows/arm64 ] || unsupported
 asset=ai-setup_${version}_${os}_${arch}${ext}
-expected=$(sed -n "s/^    \"$asset\": \"\([0-9a-f]*\)\",\{0,1\}$/\1/p" "$sums")
+expected=$(sums_field "$(printf '%s\n' "$asset" | sed 's/\./\\./g')" '[0-9a-f]*')
 [ -n "$expected" ] || fail "no checksum for $asset in the plugin's release/checksums.json"
 
 if command -v sha256sum >/dev/null 2>&1; then

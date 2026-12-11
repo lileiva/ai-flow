@@ -60,8 +60,8 @@ sums_of() {
 	done
 }
 
-# Turns SHA256SUMS on stdin into checksums.json (release-checksums.v1) in the
-# line layout the launcher reads with sed.
+# Turns SHA256SUMS on stdin into checksums.json (release-checksums.v1), one
+# entry per line so that a release's diff shows each changed hash.
 checksums_json() {
 	printf '{\n  "schemaVersion": 1,\n  "version": "%s",\n  "tag": "ai-setup--v%s",\n  "assets": {\n' "$version" "$version"
 	sed 's/^\([0-9a-f]*\)  \(.*\)$/    "\2": "\1",/' | sed '$ s/,$//'
