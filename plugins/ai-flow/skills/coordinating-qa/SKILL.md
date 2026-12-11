@@ -40,7 +40,7 @@ the verifier reports it only when the `qaVerify` key of `.ai-flow.json` is set.
 
 ### `/ai-flow:flow-continue`
 
-From `awaiting-qa-deploy`, or from `qa-verify` after an INCONCLUSIVE (a rerun, not a rework round), `/ai-flow:flow-continue` launches the qa-verifier as in the procedure above. From `ready-in-qa` it launches the archivist.
+From `awaiting-qa-deploy`, or from `qa-verify` after an INCONCLUSIVE, `/ai-flow:flow-continue` launches the qa-verifier as in the procedure above. From `ready-in-qa` it launches the archivist.
 
 ### Launching the qa-verifier
 
@@ -82,11 +82,11 @@ On a FAIL with Rework, read `flow/{change-name}/qa-verify-report` and increment 
 - Otherwise (a failing assertion tied to changed code), launch an implementer rework task with the report key, loading `ai-flow:coordinating-apply` for the task pack. The fix starts with a failing test that reproduces the QA failure.
 - Then verify -> verify gate -> awaiting-qa-deploy -> merge and deploy -> qa-verify, as after the first verify.
 
-INCONCLUSIVE never starts a QA rework: it is an environment problem, shown at the QA gate as a status.
+INCONCLUSIVE never starts a QA rework (see QA gate).
 
 One QA rework round per FAIL verdict, at most `qaVerify.maxRounds` rounds per change (default 2, kept in `qa_verify.max_rounds`); after that the change is blocked with its latest qa-verify-report as evidence and the user decides, because more rounds rarely fix what two could not. INCONCLUSIVE reruns and per-check retries do not count as rounds.
 
 ## Blocked returns
 
-- `blocked` from the qa-verifier: show the status and `blocked_reason` at the QA gate, never the debugger, because a deploy or environment problem is not a code fault.
+- `blocked` from the qa-verifier: show the status and `blocked_reason` at the QA gate, never the debugger.
 - An archivist `blocked` for a QA reason (a FAIL, an INCONCLUSIVE or no qa-verify-report): show it as a status and do not relaunch the archivist until a qa-verify PASS.

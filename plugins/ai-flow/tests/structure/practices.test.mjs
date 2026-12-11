@@ -915,3 +915,31 @@ function missing48Parts(source) {
 test('4.8 block has one assertion per part (REQ-039 S2)', () => {
   assert.deepEqual(missing48Parts(read('tests/structure/practices.test.mjs')), []);
 });
+
+// ---- 4.9 ----
+
+const INCONCLUSIVE_RATIONALE = [/not a code fault/i, /\bis an environment problem\b/i];
+
+/** Sentences of `text` that give the reason INCONCLUSIVE gets no rework: an environment problem, not a code fault. */
+function inconclusiveRationaleCount(text) {
+  return text.split(/(?<=\.)\s+|\n/).filter((s) => INCONCLUSIVE_RATIONALE.some((re) => re.test(s))).length;
+}
+
+function inconclusiveDedupeProblems(text) {
+  const count = inconclusiveRationaleCount(text);
+  return count === 1 ? [] : [`coordinating-qa states the INCONCLUSIVE environment rationale ${count} times`];
+}
+
+test('4.9 coordinating-qa states the INCONCLUSIVE environment rationale once (REQ-019 S1)', () => {
+  assert.equal(inconclusiveRationaleCount(qaDetail()), 1);
+  assert.deepEqual(inconclusiveDedupeProblems(qaDetail()), []);
+});
+
+test('negative: a coordinating-qa copy repeating the environment rationale in Blocked returns is flagged (REQ-019 S2)', () => {
+  const text = qaDetail();
+  const bullet = h2(text, 'Blocked returns').split('\n').find((l) => l.includes('`blocked` from the qa-verifier'));
+  assert.ok(bullet, 'Blocked returns has the qa-verifier bullet');
+  const copy = text.replace(bullet, `${bullet} A deploy or environment problem is not a code fault.`);
+  assert.equal(inconclusiveRationaleCount(copy), inconclusiveRationaleCount(text) + 1);
+  assert.deepEqual(inconclusiveDedupeProblems(copy), [`coordinating-qa states the INCONCLUSIVE environment rationale ${inconclusiveRationaleCount(copy)} times`]);
+});
