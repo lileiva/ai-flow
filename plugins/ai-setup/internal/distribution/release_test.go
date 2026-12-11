@@ -42,8 +42,14 @@ type scriptRun struct {
 // plus env (a later duplicate wins, so env can replace PATH).
 func runScript(t *testing.T, script, cwd string, env []string, args ...string) scriptRun {
 	t.Helper()
+	return runShell(t, "sh", script, cwd, env, args...)
+}
+
+// runShell is runScript with another shell, e.g. bash or zsh.
+func runShell(t *testing.T, shell, script, cwd string, env []string, args ...string) scriptRun {
+	t.Helper()
 	var stdout, stderr bytes.Buffer
-	cmd := exec.Command("sh", append([]string{script}, args...)...)
+	cmd := exec.Command(shell, append([]string{script}, args...)...)
 	cmd.Dir = cwd
 	cmd.Env = append(os.Environ(), env...)
 	cmd.Stdout = &stdout
