@@ -338,6 +338,7 @@ const TRUST_410_CHECKS = {
   '1.8 REQ-060 convention approved_spec': ['tests/structure/return-contract.test.mjs', 'negative: an engram-convention copy without approved_spec is flagged (REQ-060 S1)'],
   '2.1 REQ-061 verify|rework key': ['tests/structure/verification-trust.test.mjs', 'negative: a coordinating-apply copy without the verify|rework key is flagged (REQ-061 S4)'],
   '2.1 REQ-062 unattended clause': ['tests/structure/verification-trust.test.mjs', 'negative: an attempt ledger without the unattended clause is flagged (REQ-062 S4)'],
+  '2.2 REQ-061 cap single source': ['tests/structure/verification-trust.test.mjs', 'negative: the attempt cap stated in two sentences, or an implementer copy with "the attempt cap of 4", is flagged (REQ-061 S4)'],
 };
 
 const TRUST_410_NEGATIVE_REQS = ['REQ-055', 'REQ-056', 'REQ-057', 'REQ-058', 'REQ-059', 'REQ-060', 'REQ-061', 'REQ-062', 'REQ-077'];

@@ -509,3 +509,40 @@ test('negative: an attempt ledger without the unattended clause is flagged (REQ-
   assert.notEqual(copy, coordinatingApply);
   assert.deepEqual(attemptCapStopProblems(copy), ['cap does not hold unattended']);
 });
+
+const APPLY_SKILL = 'skills/coordinating-apply/SKILL.md';
+const CAP_POINTER_FILES = ['agents/implementer.md', 'agents/debugger.md'];
+const sentencesOf = (text) => text.split(/(?<=[.!?])\s+|\n+/);
+const statesAttemptCapNumber = (sentence) => /attempt cap/i.test(sentence) && /\d/.test(sentence);
+
+/** The attempt cap number lives in one sentence of the Attempt ledger; other files point to "the attempt cap" without a number. */
+function attemptCapSources(filesByPath) {
+  const problems = [];
+  const applyText = filesByPath[APPLY_SKILL] ?? '';
+  const applyNumbered = sentencesOf(applyText).filter(statesAttemptCapNumber);
+  if (applyNumbered.length !== 1) problems.push(`attempt cap stated in ${applyNumbered.length} sentences`);
+  else if (!attemptLedger(applyText).includes(applyNumbered[0])) problems.push('attempt cap sentence is outside the Attempt ledger');
+  for (const [file, text] of Object.entries(filesByPath)) {
+    if (file !== APPLY_SKILL && sentencesOf(text).some(statesAttemptCapNumber)) problems.push(`${file} states a number beside the attempt cap`);
+  }
+  for (const file of CAP_POINTER_FILES) {
+    if (!/attempt cap/i.test(filesByPath[file] ?? '')) problems.push(`${file} does not mention the attempt cap`);
+  }
+  return problems;
+}
+
+test('the attempt cap number is written in one sentence and other files say "the attempt cap" (REQ-061 S2)', () => {
+  assert.deepEqual(attemptCapSources(runtimeFiles()), []);
+});
+
+test('negative: the attempt cap stated in two sentences, or an implementer copy with "the attempt cap of 4", is flagged (REQ-061 S4)', () => {
+  const files = runtimeFiles();
+  const twoSentences = { ...files, [APPLY_SKILL]: `${files[APPLY_SKILL]}\nUnattended, the attempt cap is 5.\n` };
+  assert.notEqual(twoSentences[APPLY_SKILL], files[APPLY_SKILL]);
+  assert.deepEqual(attemptCapSources(twoSentences), ['attempt cap stated in 2 sentences']);
+
+  const implementerFile = 'agents/implementer.md';
+  const numbered = { ...files, [implementerFile]: files[implementerFile].replace('## When you are stuck\n', '## When you are stuck\n\nStop at the attempt cap of 4.\n') };
+  assert.notEqual(numbered[implementerFile], files[implementerFile]);
+  assert.deepEqual(attemptCapSources(numbered), [`${implementerFile} states a number beside the attempt cap`]);
+});

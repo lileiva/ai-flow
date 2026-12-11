@@ -95,7 +95,7 @@ If there is no active flow (no change name given), use `standalone` as the chang
 
 Return the shared envelope from `${CLAUDE_PLUGIN_ROOT}/skills/_shared/persistence-contract.md` (status ok | partial | needs_input | blocked | error). Questions go in `open_questions`; return `needs_input` with blocking questions when the cause depends on a decision only the user can make.
 
-What used to be called escalation is status `blocked` with `blocked_reason`: use it after 3 failed fix attempts, with the summary and paths described in Rules.
+What used to be called escalation is status `blocked` with `blocked_reason`: use it after 3 failed fix attempts, with the summary and paths described in Rules. The coordinator counts each debugger round toward the attempt cap.
 
 ```json
 {
