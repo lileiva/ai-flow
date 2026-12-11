@@ -211,7 +211,7 @@ func readText(t *testing.T, path string) string {
 }
 
 // renderedChecksums is release/checksums.json for v and the assets' sha256
-// in release order: the fixed layout the launcher reads with sed.
+// in release order, in the one-entry-per-line layout release-build.sh writes.
 func renderedChecksums(v string, sums []string) string {
 	var b strings.Builder
 	b.WriteString("{\n  \"schemaVersion\": 1,\n  \"version\": \"" + v + "\",\n  \"tag\": \"ai-setup--v" + v + "\",\n  \"assets\": {\n")
@@ -257,7 +257,7 @@ func assertReleaseChecksums(t *testing.T, doc []byte, v string) {
 
 // assertDist checks the release files in dist against the assets there:
 // SHA256SUMS lists each asset's sha256 in release order and checksums.json
-// carries the same hashes in the layout the launcher reads.
+// carries the same hashes in the layout renderedChecksums shows.
 func assertDist(t *testing.T, dist, v string) {
 	t.Helper()
 	assets := releaseAssets(v)

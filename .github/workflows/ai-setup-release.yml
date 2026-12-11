@@ -38,11 +38,15 @@ jobs:
             echo "::error::tag $GITHUB_REF_NAME is version $v, but $1 says ${2:-no version}"
             exit 1
           }
-          found=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' .claude-plugin/plugin.json)
+          # Whitespace is dropped first so that any JSON layout reads the same.
+          json_version() {
+            sed -e H -e '$!d' -e x -e 's/[[:space:]]//g' "$1" | sed -n 's/.*"version":"\([^"]*\)".*/\1/p'
+          }
+          found=$(json_version .claude-plugin/plugin.json)
           [ "$found" = "$v" ] || mismatch .claude-plugin/plugin.json "$found"
           found=$(sed -n 's/^const Version = "\(.*\)"$/\1/p' internal/version/version.go)
           [ "$found" = "$v" ] || mismatch internal/version/version.go "$found"
-          found=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' release/checksums.json)
+          found=$(json_version release/checksums.json)
           [ "$found" = "$v" ] || mismatch release/checksums.json "$found"
       - name: Build the release assets
         run: sh scripts/release-build.sh build
