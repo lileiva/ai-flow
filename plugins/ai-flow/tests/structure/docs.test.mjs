@@ -269,12 +269,23 @@ test('every relative markdown link in README resolves to a repo file', () => {
 
 // ---- .ai-flow.json schema: documented, written by the initializer, read by the guide (REQ-025, REQ-014 S6) ----
 
+/**
+ * Agent, skill and command names, read from the plugin tree. Not the README example: filtering by it
+ * would hide an undocumented key from the parity test.
+ */
+function pluginComponentNames() {
+  const entries = (dir) => fs.readdirSync(path.join(PLUGIN_ROOT, dir), { withFileTypes: true });
+  const mdBasenames = (dir) => entries(dir).filter((e) => e.isFile() && e.name.endsWith('.md')).map((e) => e.name.slice(0, -3));
+  const skillDirs = entries('skills').filter((e) => e.isDirectory()).map((e) => e.name);
+  return new Set([...mdBasenames('agents'), ...skillDirs, ...mdBasenames('commands')]);
+}
+
 /** Backticked keys that runtime md says it reads from `.ai-flow.json` (same line; table rows name agents, not keys). */
-function aiFlowJsonKeysRead(files, readFile) {
+function aiFlowJsonKeysRead(files, readFile, componentNames = pluginComponentNames()) {
   const keys = new Set();
   for (const f of files) {
     for (const line of readFile(f).split('\n').filter((l) => l.includes('`.ai-flow.json`') && !/^\s*\|/.test(l))) {
-      for (const [, k] of line.matchAll(/`([A-Za-z][A-Za-z0-9_]*)`/g)) keys.add(k);
+      for (const [, k] of line.matchAll(/`([A-Za-z][A-Za-z0-9_]*)`/g)) if (!componentNames.has(k)) keys.add(k);
     }
   }
   return [...keys].sort();
@@ -305,6 +316,24 @@ const undocumentedKeys = (example, keysRead) => keysRead.filter((k) => !(k in ex
 
 test('every key runtime md reads from .ai-flow.json is in the README example', () => {
   assert.deepEqual(undocumentedKeys(readmeConfigExample(), aiFlowJsonKeysRead(listRuntimeMd(), readPlugin)), []);
+});
+
+const oneLine = (line) => [['x.md'], () => line];
+
+test('an agent, skill or command name on a .ai-flow.json line is not a key; a real key is (REQ-022 S1)', () => {
+  const [files, readFile] = oneLine('The `verifier` reads `qaVerify` from `.ai-flow.json`');
+  assert.deepEqual(aiFlowJsonKeysRead(files, readFile), ['qaVerify']);
+  assert.deepEqual(aiFlowJsonKeysRead(...oneLine('The `implementer` and `debugger` read `testRunner` from `.ai-flow.json`')), ['testRunner']);
+});
+
+test('keys read from .ai-flow.json include testRunner, relatedTestsCommand and qaVerify (REQ-022 S2)', () => {
+  const keys = aiFlowJsonKeysRead(listRuntimeMd(), readPlugin);
+  for (const k of ['testRunner', 'relatedTestsCommand', 'qaVerify']) assert.ok(keys.includes(k), `${k} not read`);
+});
+
+test('negative: an undocumented zqSyntheticKey read from .ai-flow.json is reported by the parity check (REQ-022 S3)', () => {
+  const keysRead = aiFlowJsonKeysRead(...oneLine('The `verifier` reads `zqSyntheticKey` from `.ai-flow.json`'));
+  assert.deepEqual(undocumentedKeys(readmeConfigExample(), keysRead), ['zqSyntheticKey']);
 });
 
 test('negative: a README example without qaVerify fails the parity test (REQ-023 S2)', () => {
