@@ -982,3 +982,37 @@ test('explorer and planner do not require Retro items to be tagged (REQ-024 S6)'
     assert.doesNotMatch(md, /tag(ged)?[^.\n]*Retro|Retro[^.\n]*tag/i, f);
   }
 });
+
+const RETRO_ITEM_TAG_RE = /^- \[(\w+)\]/;
+const TAGS_NEEDING_CHECK = ['root', 'check', 'hook'];
+
+/** List items of a Retro block that lack a known destination tag, or a `check:` shape when the tag needs one. */
+function retroItemProblems(retroText) {
+  return retroText.split('\n').filter((line) => line.startsWith('- ')).filter((item) => {
+    const tag = item.match(RETRO_ITEM_TAG_RE)?.[1];
+    if (!RETRO_TAGS.includes(tag)) return true;
+    return TAGS_NEEDING_CHECK.includes(tag) && !/\bcheck:/.test(item);
+  });
+}
+
+const TAGGED_RETRO = '## Retro\n- [check] flaky run.sh - evidence: x - check: run-sh test\n';
+
+test('negative: a Retro with an untagged item flags only that item (REQ-024 S2)', () => {
+  assert.deepEqual(retroItemProblems(`${TAGGED_RETRO}- flaky docs\n`), ['- flaky docs']);
+});
+
+test('negative: a [check] item without a check shape is flagged; a [prose] item is not (REQ-024 S3)', () => {
+  const retro = '## Retro\n- [check] flaky run.sh - evidence: x\n- [prose] keep notes short - evidence: y\n';
+  assert.deepEqual(retroItemProblems(retro), ['- [check] flaky run.sh - evidence: x']);
+});
+
+test('negative: a Retro item tagged [doc] is flagged (REQ-024 S4)', () => {
+  const item = '- [doc] document the floor - evidence: x - check: none';
+  assert.deepEqual(retroItemProblems(`${TAGGED_RETRO}${item}\n`), [item]);
+});
+
+test('the archivist template example Retro item passes the item checker', () => {
+  const retro = retroBlock(read('agents/archivist.md'));
+  assert.match(retro, /^- \[check\] .*check:/m);
+  assert.deepEqual(retroItemProblems(retro), []);
+});
