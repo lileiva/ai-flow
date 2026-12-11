@@ -23,6 +23,10 @@ type Baseline struct {
 	Total  *json.Number                 `json:"total"`
 	Layers map[model.Layer]*json.Number `json:"layers"`
 	Checks map[string]Check             `json:"checks"`
+	// extended holds the checks the audit marks as needing the network or
+	// gh. A baseline never scores them, but an older or hand-edited one
+	// might, and the ratchet must still leave them out.
+	extended map[string]bool
 }
 
 // Check is a check's offline outcome. Score is exact, never rounded, so a
@@ -44,6 +48,7 @@ func FromReport(r report.Report) Baseline {
 		Total:         r.Score.Offline.Total,
 		Layers:        map[model.Layer]*json.Number{},
 		Checks:        map[string]Check{},
+		extended:      map[string]bool{},
 	}
 	for _, p := range r.Packs {
 		if p.Detected {
@@ -56,6 +61,8 @@ func FromReport(r report.Report) Baseline {
 	for _, c := range r.Checks {
 		if c.Offline {
 			b.Checks[c.ID] = Check{Status: c.Status, Score: c.Score, Metrics: c.Metrics}
+		} else {
+			b.extended[c.ID] = true
 		}
 	}
 	return b
