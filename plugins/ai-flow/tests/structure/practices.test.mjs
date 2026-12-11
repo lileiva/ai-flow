@@ -221,7 +221,7 @@ export const WATCH_46 = {
     if (!testDiff) return ['verifier: no Test Diff Check'];
     const p = [];
     if (!/renam[^.\n]*parametri[sz]ed[^.\n]*snapshot[^.\n]*WARNING/i.test(testDiff)) p.push('verifier: ambiguous diffs are not WARNING');
-    if (!/update[^.\n]*remove[^.\n]*unlisted[^.\n]*WARNING/i.test(testDiff)) p.push('verifier: update, remove and unlisted findings are not WARNING');
+    if (!/update[^.\n]*remove[^.\n]*unlisted assertion[^.\n]*WARNING/i.test(testDiff)) p.push('verifier: update, remove and unlisted findings are not WARNING');
     if (!/watch[^.\n]*missing[^.\n]*WARNING|missing[^.\n]*watch[^.\n]*WARNING/i.test(testDiff)) p.push('verifier: missing watch result is not WARNING');
     if (!/watch[^.\n]*fail[^.\n]*baseline[^.\n]*CRITICAL/i.test(testDiff)) p.push('verifier: failing non-baseline watch is not CRITICAL');
     return p;

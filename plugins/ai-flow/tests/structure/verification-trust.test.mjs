@@ -308,3 +308,40 @@ test('negative: a verifier copy without the count check or with a CRITICAL count
   assert.notEqual(criticalDrop, verifier);
   assert.deepEqual(countCheckProblems(criticalDrop, implementer), ['count drop is CRITICAL']);
 });
+
+const SILENCED_TEST_RULE = [
+  /(deleted|skipped)[^\n]*(focused|\.only)/i,
+  /without[^\n]*(update|remove)[^\n]*disposition/i,
+  /approved quarantine/i,
+  /CRITICAL/,
+];
+
+const testDiffLines = (verifierText) => withoutFences(sectionText(verifierText, 'Test Diff Check')).split('\n');
+const someLineMatches = (lines, patterns) => lines.some((line) => patterns.every((re) => re.test(line)));
+
+/** Test Diff Check severities: silenced tests and keep-test edits are CRITICAL, unlisted assertion edits WARNING. */
+function silencedTestProblems(verifierText) {
+  const lines = testDiffLines(verifierText);
+  const problems = [];
+  if (!someLineMatches(lines, SILENCED_TEST_RULE)) problems.push('unlisted deletion/skip/.only is not CRITICAL');
+  const unlistedAssertionWarning = lines.some(
+    (line) => /unlisted assertion/i.test(line) && /assertion-count drop/i.test(line) && /WARNING/.test(line) && !/CRITICAL/.test(line),
+  );
+  if (!unlistedAssertionWarning) problems.push('unlisted assertion edits are not WARNING');
+  if (!someLineMatches(lines, [/keep test[^.\n]*CRITICAL/i])) problems.push('keep-test assertion change is not CRITICAL');
+  return problems;
+}
+
+test('a test deleted, skipped or focused without a disposition or approved quarantine is CRITICAL (REQ-059 S1, S2)', () => {
+  assert.deepEqual(silencedTestProblems(verifier), []);
+});
+
+test('negative: a verifier copy with the 4.9 unlisted-deletion wording is flagged (REQ-059 S4)', () => {
+  const copy = verifier
+    .split('\n')
+    .filter((line) => !SILENCED_TEST_RULE.every((re) => re.test(line)))
+    .map((line) => (/^- The update, remove and unlisted/.test(line) ? '- The update, remove and unlisted findings in §5: WARNING.' : line))
+    .join('\n');
+  assert.notEqual(copy, verifier);
+  assert.deepEqual(silencedTestProblems(copy), ['unlisted deletion/skip/.only is not CRITICAL', 'unlisted assertion edits are not WARNING']);
+});

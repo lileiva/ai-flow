@@ -150,6 +150,7 @@ const RULES = {
     'verdict from evidence': /verdict[^.\n]*from evidence/i,
     'fresh run for every check': /run every check fresh/i,
     'keep-test assertion change is CRITICAL': /keep test[^.\n]*CRITICAL/i,
+    'silenced test is CRITICAL': /(deleted|skipped)[^.\n]*(focused|\.only)[^.\n]*CRITICAL/i,
   },
   archivist: {
     'no archive with CRITICAL issues': /do not archive[^.\n]*critical[^\n]*return blocked/i,
@@ -204,6 +205,12 @@ test('negative: an implementer copy without the failing-test rule fails the rule
 test('negative: a verifier copy without the keep-test rule fails the rules check', () => {
   const copy = agentText('verifier').split('\n').filter((l) => !/keep test[^.\n]*CRITICAL/i.test(l)).join('\n');
   assert.ok(missingRules(copy, 'verifier').includes('keep-test assertion change is CRITICAL'));
+});
+
+test('negative: a verifier copy without the silenced-test rule fails the rules check', () => {
+  const copy = agentText('verifier').split('\n').filter((l) => !RULES.verifier['silenced test is CRITICAL'].test(l)).join('\n');
+  assert.notEqual(copy, agentText('verifier'));
+  assert.ok(missingRules(copy, 'verifier').includes('silenced test is CRITICAL'));
 });
 
 test('negative: a qa-verifier copy without the preflight rule fails the rules check', () => {

@@ -330,9 +330,11 @@ const TRUST_410_CHECKS = {
   '1.3 REQ-055 verifier reads base_sha': ['tests/structure/verification-trust.test.mjs', 'negative: a verifier copy that diffs against the commit before the first task is flagged (REQ-055 S4)'],
   '1.4 REQ-057 count check': ['tests/structure/verification-trust.test.mjs', 'negative: a verifier copy without the count check or with a CRITICAL count drop is flagged (REQ-057 S4)'],
   '1.4 REQ-057 implementer count_delta': ['tests/structure/return-contract.test.mjs', 'negative: an implementer Return without count_delta is flagged (REQ-057 S2)'],
+  '1.5 REQ-059 silenced-test severity': ['tests/structure/verification-trust.test.mjs', 'negative: a verifier copy with the 4.9 unlisted-deletion wording is flagged (REQ-059 S4)'],
+  '1.5 REQ-059 coercion silenced-test rule': ['tests/structure/coercion.test.mjs', 'negative: a verifier copy without the silenced-test rule fails the rules check'],
 };
 
-const TRUST_410_NEGATIVE_REQS = ['REQ-055', 'REQ-056', 'REQ-057'];
+const TRUST_410_NEGATIVE_REQS = ['REQ-055', 'REQ-056', 'REQ-057', 'REQ-059'];
 
 test('every 4.10 trustworthy-verification check has a declared negative test (REQ-078 S1)', () => {
   const reqs = new Set(Object.keys(TRUST_410_CHECKS).flatMap((id) => id.match(/REQ-\d{3}/g) ?? []));

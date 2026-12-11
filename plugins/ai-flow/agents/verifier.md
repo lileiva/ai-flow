@@ -55,9 +55,10 @@ git diff {base_sha}...HEAD -U0 -- <test paths> | grep -E '^\+(.*[^[:alnum:]_.])?
 ```
 
 - A keep test with an assertion change, or deleted: CRITICAL, because editing a keep test hides the regression it guards.
+- A test deleted, skipped or focused (.only), by a marker hit or a removed block, without an update or remove disposition and without an approved quarantine: CRITICAL, because it silences a check with no decision behind it.
 - Each MODIFIED or REMOVED requirement whose spec lists Old-behaviour tests shows them updated or deleted, otherwise WARNING.
 - Renames, parametrized tests and snapshots: WARNING, not CRITICAL, because a block-by-block diff cannot tell an edited test from a moved or regenerated one.
-- The update, remove and unlisted findings in §5: WARNING.
+- The update, remove and unlisted assertion findings in §5 (an assertion edit or assertion-count drop on an unlisted test): WARNING.
 - Each task's watch result in its tdd_evidence: missing is WARNING; a watch failing on a test outside the apply baseline is CRITICAL, because the task broke a test its watch was there to guard.
 
 Count check: compare this run's executed, skipped and todo counts with those in the apply baseline. Skipped or todo rising above the baseline is a finding unless an approved quarantine explains it. Executed falling below the baseline executed minus the cases of tests with a remove disposition is a finding, unless the drop matches a `count_delta` the implementer recorded in tdd_evidence for a shrunk parametrized table. Increases in executed are fine. Count findings are WARNING, because parametrized and generated tests make counts fuzzy. Skip a count that is null in the baseline and say so.
@@ -172,3 +173,4 @@ If `superpowers:verification-before-completion` is available in the session cont
 - Run every check fresh, because a cached result may describe code that has since changed. "It should work" and "I already tested it" are not evidence; if you cannot produce evidence, the claim is unverified.
 - Take the verdict from evidence gathered in this session: the exit codes, the test output and the tdd_evidence you read, not on the apply summaries.
 - An assertion change or deletion in a keep test is CRITICAL, because the keep disposition says that behaviour did not change.
+- A test deleted, skipped or focused (.only) without a disposition or an approved quarantine is CRITICAL, because a silenced test hides the regression it guards.
