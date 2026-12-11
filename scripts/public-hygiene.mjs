@@ -3,6 +3,7 @@
 // published. Zero dependencies (node: built-ins only) so a sibling plugin can import it.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
@@ -51,6 +52,35 @@ export const GENERIC_RULES = Object.freeze([
     re: /\bsk-ant-[A-Za-z0-9_-]{20,}|\bghp_[A-Za-z0-9]{36}|\bgithub_pat_[A-Za-z0-9_]{22,}|\bAKIA[0-9A-Z]{16}\b|-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----/,
   },
 ]);
+
+const TOO_GENERIC_USER_NAMES = new Set(['root', 'user', 'admin', 'runner', 'ubuntu', 'node', 'ci']);
+const MIN_USER_NAME_LENGTH = 3;
+
+export const isTooGenericUserName = (name) =>
+  name.length < MIN_USER_NAME_LENGTH || TOO_GENERIC_USER_NAMES.has(name.toLowerCase());
+
+const escapeRegExp = (literal) => literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Rules for the machine running the scan (user name, home dir, git email), built at run time
+ * so these values are never committed. A too generic user name yields no local-user rule.
+ */
+export function localRules({ username = '', homedir = '', email = '' }) {
+  const rules = [];
+  if (username && !isTooGenericUserName(username)) {
+    rules.push({ id: 'local-user', re: new RegExp(`(?<![A-Za-z0-9_])${escapeRegExp(username)}(?![A-Za-z0-9_])`, 'i') });
+  }
+  if (homedir && homedir !== path.parse(homedir).root) {
+    rules.push({ id: 'local-home', re: new RegExp(`${escapeRegExp(homedir)}(?![\\w-])`, 'i') });
+  }
+  if (email) rules.push({ id: 'local-email', re: new RegExp(escapeRegExp(email), 'i') });
+  return rules;
+}
+
+function runtimeIdentity(root) {
+  const { username, homedir } = os.userInfo();
+  return { username, homedir, email: git(root, ['config', 'user.email']).stdout.trim() };
+}
 
 function hasHit(rule, text) {
   if (!rule.ignore) return rule.re.test(text);
@@ -156,7 +186,11 @@ export function parseArgs(argv) {
   return { options };
 }
 
-export function main(argv, env, { cwd = process.cwd(), stdout = process.stdout, stderr = process.stderr } = {}) {
+export function main(
+  argv,
+  env,
+  { cwd = process.cwd(), stdout = process.stdout, stderr = process.stderr, identity = runtimeIdentity } = {},
+) {
   const { options, error } = parseArgs(argv);
   if (error) {
     stderr.write(`public-hygiene: ${error}\n${USAGE}`);
@@ -178,6 +212,9 @@ export function main(argv, env, { cwd = process.cwd(), stdout = process.stdout, 
     stderr.write(allowlist.errors.map((message) => `public-hygiene: ${message}\n`).join(''));
     return 2;
   }
+  const local = identity(root);
+  if (local.username && isTooGenericUserName(local.username)) stderr.write('public-hygiene: local user name skipped: too generic\n');
+  const rules = [...GENERIC_RULES, ...localRules(local)];
   let scanned = 0;
   let findings = 0;
   for (const rel of listTrackedFiles(root)) {
@@ -187,7 +224,7 @@ export function main(argv, env, { cwd = process.cwd(), stdout = process.stdout, 
     if (text === null) continue;
     scanned += 1;
     const lines = text.split('\n');
-    for (const { line, rule } of scanText(text, GENERIC_RULES)) {
+    for (const { line, rule } of scanText(text, rules)) {
       if (isAllowlisted(allowlist.entries, { path: rel, line, rule }, lines[line - 1])) continue;
       stdout.write(`${rel}:${line}: ${rule}\n`);
       findings += 1;

@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { REPO_ROOT } from '../lib/plugin-files.mjs';
+import { isTooGenericUserName, localRules, main, scanText } from '../../../../scripts/public-hygiene.mjs';
 
 const CLI = path.join(REPO_ROOT, 'scripts', 'public-hygiene.mjs');
 
@@ -205,6 +206,60 @@ test('negative: an unparsable allowlist or a missing --allowlist file exits 2', 
   const missing = runCli(clean, {}, ['--allowlist', 'zq-missing.json']);
   assert.equal(missing.status, 2, missing.out);
   assert.match(missing.stderr, /allowlist/);
+});
+
+const randomToken = () => Math.random().toString(36).slice(2, 10);
+
+test('negative: runtime home dir and user name are reported as local-home and local-user without printing them (REQ-010 S1)', (t) => {
+  const username = `zq-local-${randomToken()}`;
+  const homedir = `/tmp/zq-home-${randomToken()}`;
+  const text = `x ${homedir}/y\n${username} wrote it\n`;
+  assert.deepEqual(scanText(text, localRules({ username, homedir })), [
+    { line: 1, rule: 'local-home' },
+    { line: 2, rule: 'local-user' },
+  ]);
+
+  const real = os.userInfo();
+  const repo = tempRepo({ 'a.md': `see ${real.homedir}/x\nwritten by ${real.username} today\n` });
+  const r = runCli(repo);
+  assert.equal(r.status, 1, 'expected local findings (output omitted: it may name the runtime user)');
+  const findings = findingLines(r.stdout);
+  assert.ok(findings.includes('a.md:1: local-home'), findings.join('\n'));
+  assert.ok(!r.out.includes(real.homedir), 'runtime home dir printed');
+  if (isTooGenericUserName(real.username)) {
+    t.diagnostic('runtime user name is in the too-generic set: local-user half skipped');
+    return;
+  }
+  assert.ok(findings.includes('a.md:2: local-user'), findings.join('\n'));
+  assert.ok(!r.out.toLowerCase().includes(real.username.toLowerCase()), 'runtime user name printed');
+});
+
+test('a user name inside a longer identifier is not reported (REQ-010 S2)', () => {
+  const username = `zq-local-${randomToken()}`;
+  const rules = localRules({ username, homedir: `/tmp/zq-home-${randomToken()}` });
+  assert.deepEqual(scanText(`${username}extra\nextra${username}\n`, rules), []);
+  assert.deepEqual(scanText(`by ${username.toUpperCase()}.\n`, rules), [{ line: 1, rule: 'local-user' }]);
+});
+
+test('a too generic user name is skipped with a note, the home dir and email still apply', () => {
+  const email = 'zq-local' + '@' + 'zq-synthetic.io';
+  const rules = localRules({ username: 'runner', homedir: '/tmp/zq-home-generic', email });
+  assert.deepEqual(rules.map((rule) => rule.id), ['local-home', 'local-email']);
+  assert.ok(localRules({ username: 'zq', homedir: '' }).every((rule) => rule.id !== 'local-user'));
+  assert.deepEqual(scanText(`mail ${email.toUpperCase()}\n`, rules), [{ line: 1, rule: 'local-email' }]);
+
+  const repo = tempRepo({ 'a.md': 'runner\n/tmp/zq-home-generic/x\n' });
+  const out = { stdout: '', stderr: '' };
+  const sink = (key) => ({ write: (chunk) => (out[key] += chunk) });
+  const status = main(['--no-commits'], {}, {
+    cwd: repo,
+    stdout: sink('stdout'),
+    stderr: sink('stderr'),
+    identity: () => ({ username: 'runner', homedir: '/tmp/zq-home-generic', email: '' }),
+  });
+  assert.equal(status, 1, out.stdout + out.stderr);
+  assert.deepEqual(findingLines(out.stdout), ['a.md:2: local-home']);
+  assert.match(out.stderr, /local user name skipped: too generic/);
 });
 
 const importSpecifiers = (source) =>
