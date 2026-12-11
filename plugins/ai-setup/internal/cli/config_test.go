@@ -120,7 +120,7 @@ const secretScanningCheck = "github-actions/secret-scanning-in-ci"
 func TestDisabledCheckReportedDisabled(t *testing.T) {
 	repo := repoWithUnclassifiedDeploy(t)
 	writeRepoFile(t, repo, ".ai-setup.json", `{"schemaVersion": 1, "disable": [
-		{"check": "`+secretScanningCheck+`", "justification": "Doppler"}
+		{"check": "`+secretScanningCheck+`", "justification": "scanned outside CI"}
 	]}`)
 
 	report := auditToFile(t, repo)
@@ -129,9 +129,9 @@ func TestDisabledCheckReportedDisabled(t *testing.T) {
 		if c.ID != secretScanningCheck {
 			continue
 		}
-		if c.Status != "disabled" || c.Justification != "Doppler" || c.Score != nil {
+		if c.Status != "disabled" || c.Justification != "scanned outside CI" || c.Score != nil {
 			t.Errorf("%s = status %q, justification %q, score %v; want disabled, %q, null",
-				c.ID, c.Status, c.Justification, c.Score, "Doppler")
+				c.ID, c.Status, c.Justification, c.Score, "scanned outside CI")
 		}
 		return
 	}

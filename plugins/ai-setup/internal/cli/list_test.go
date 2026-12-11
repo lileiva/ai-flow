@@ -120,7 +120,7 @@ func checkOf(t *testing.T, l listing, id string) listedCheck {
 	return listedCheck{}
 }
 
-const disableSecretScanning = `{"schemaVersion":1,"disable":[{"check":"github-actions/secret-scanning-in-ci","justification":"Doppler"}]}`
+const disableSecretScanning = `{"schemaVersion":1,"disable":[{"check":"github-actions/secret-scanning-in-ci","justification":"scanned outside CI"}]}`
 
 func TestListCheckFields(t *testing.T) {
 	repo := t.TempDir()
@@ -132,7 +132,7 @@ func TestListCheckFields(t *testing.T) {
 	for id, want := range map[string]listedCheck{
 		"core/agent-instructions-present":           {Layer: "agent-context", Requires: []string{}, Offline: true, Enabled: true},
 		"github-actions/prod-environment-reviewers": {Layer: "prod-protection", Requires: []string{"gh", "network"}, Offline: false, Enabled: true},
-		"github-actions/secret-scanning-in-ci":      {Layer: "secrets", Requires: []string{}, Offline: true, Enabled: false, Justification: "Doppler"},
+		"github-actions/secret-scanning-in-ci":      {Layer: "secrets", Requires: []string{}, Offline: true, Enabled: false, Justification: "scanned outside CI"},
 	} {
 		got := checkOf(t, l, id)
 		if got.Layer != want.Layer || !slices.Equal(got.Requires, want.Requires) || got.Requires == nil ||
@@ -241,7 +241,7 @@ func TestListTextShowsRequirementsAndDisabled(t *testing.T) {
 	}
 	for id, want := range map[string]string{
 		"github-actions/prod-environment-reviewers": "prod-protection extended (requires gh, network) enabled",
-		"github-actions/secret-scanning-in-ci":      "secrets offline disabled: Doppler",
+		"github-actions/secret-scanning-in-ci":      "secrets offline disabled: scanned outside CI",
 	} {
 		line := lineWith(got.stdout, id)
 		if words := strings.Join(strings.Fields(line), " "); words != id+" "+want {

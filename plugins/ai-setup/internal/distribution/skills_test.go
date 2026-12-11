@@ -52,7 +52,7 @@ func TestAbsolutePathPatternSparesSlashCommands(t *testing.T) {
 		`sh "/opt/ai-setup/scripts/ai-setup"`:           true,
 		"cache in ~/.cache/ai-setup":                    true,
 		`AI_SETUP_BIN=C:\tools\ai-setup.exe`:            true,
-		"`/home/dev/bin/ai-setup`":                      true,
+		"`/home/user/bin/ai-setup`":                     true,
 		"apply it with `/ai-setup:setup <recipe-id>`":   false,
 		`sh "${CLAUDE_PLUGIN_ROOT}/scripts/ai-setup"`:   false,
 		`--json "$tmp/report.json"`:                     false,

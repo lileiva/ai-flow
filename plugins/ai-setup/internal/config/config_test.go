@@ -184,12 +184,12 @@ func TestConfigUnreadable(t *testing.T) {
 
 func TestParseReadsDisableJustification(t *testing.T) {
 	cfg := parse(t, `{"schemaVersion": 1, "disable": [
-		{"check": "github-actions/secret-scanning-in-ci", "justification": "Doppler"}
+		{"check": "github-actions/secret-scanning-in-ci", "justification": "scanned outside CI"}
 	]}`)
 
 	got, ok := cfg.Justification("github-actions/secret-scanning-in-ci")
-	if !ok || got != "Doppler" {
-		t.Errorf("Justification(secret-scanning-in-ci) = (%q, %v), want (%q, true)", got, ok, "Doppler")
+	if !ok || got != "scanned outside CI" {
+		t.Errorf("Justification(secret-scanning-in-ci) = (%q, %v), want (%q, true)", got, ok, "scanned outside CI")
 	}
 	if got, ok := cfg.Justification("core/agent-instructions-present"); ok {
 		t.Errorf("Justification(agent-instructions-present) = (%q, true), want not disabled", got)
@@ -250,7 +250,7 @@ func TestWarningsNameUnknownIDs(t *testing.T) {
 		"weights": {"checks": {"core/agent-instructions-present": 2, "core/gone": 1}},
 		"disable": [
 			{"check": "nope/x", "justification": "typo"},
-			{"check": "github-actions/secret-scanning-in-ci", "justification": "Doppler"}
+			{"check": "github-actions/secret-scanning-in-ci", "justification": "scanned outside CI"}
 		],
 		"options": {"github-actions": {}, "core/agent-instructions-present": {}, "rust": {}, "core/missing": {}}
 	}`)

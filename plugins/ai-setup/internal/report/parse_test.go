@@ -19,7 +19,7 @@ func TestParseRoundTripsEveryRenderedField(t *testing.T) {
 	r := finished(report.ModeExtended,
 		check("core/a", model.LayerCI, failed),
 		extendedCheck("core/b", model.LayerSecrets, model.Unavailable("missing requirement: gh")),
-		report.DisabledCheck(report.Entry{ID: "core/c", Pack: "core", Layer: model.LayerEscapes, Weight: 1, Offline: true}, "Doppler"),
+		report.DisabledCheck(report.Entry{ID: "core/c", Pack: "core", Layer: model.LayerEscapes, Weight: 1, Offline: true}, "scanned outside CI"),
 	)
 	r.Warnings = []string{"config: weights.checks: unknown check \"core/z\""}
 	doc := jsonx.Marshal(r)

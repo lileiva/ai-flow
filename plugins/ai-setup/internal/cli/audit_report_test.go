@@ -100,7 +100,7 @@ func layerOf(t *testing.T, report fullReport, id string) fullLayer {
 
 func TestAuditReportValidatesReportV1(t *testing.T) {
 	repo := copyFixture(t, failFixtureRepo)
-	writeRepoFile(t, repo, ".ai-setup.json", `{"schemaVersion": 1, "disable": [{"check": "`+secretScanningCheck+`", "justification": "Doppler"}]}`)
+	writeRepoFile(t, repo, ".ai-setup.json", `{"schemaVersion": 1, "disable": [{"check": "`+secretScanningCheck+`", "justification": "scanned outside CI"}]}`)
 
 	b := auditRaw(t, repo, "--packs-dir", absPath(t, "testdata/requires-packs"))
 

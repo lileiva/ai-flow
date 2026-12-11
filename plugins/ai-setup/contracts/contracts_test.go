@@ -174,7 +174,7 @@ const validConfig = `{
 	"schemaVersion": 1,
 	"weights": {"layers": {"ci": 3, "secrets": 1}, "checks": {"github-actions/ci-on-pull-request": 2}},
 	"threshold": 5,
-	"disable": [{"check": "github-actions/secret-scanning-in-ci", "justification": "Doppler"}],
+	"disable": [{"check": "github-actions/secret-scanning-in-ci", "justification": "scanned outside CI"}],
 	"baseline": ".ai-setup/baseline.json"
 }`
 
@@ -191,11 +191,11 @@ func TestConfigUnknownLayerInvalid(t *testing.T) {
 }
 
 func TestConfigDisableWithoutJustificationInvalid(t *testing.T) {
-	mustRejectMutation(t, contracts.ConfigV1, validConfig, [2]string{`, "justification": "Doppler"`, ``})
+	mustRejectMutation(t, contracts.ConfigV1, validConfig, [2]string{`, "justification": "scanned outside CI"`, ``})
 }
 
 func TestConfigDisableBlankJustificationInvalid(t *testing.T) {
-	mustRejectMutation(t, contracts.ConfigV1, validConfig, [2]string{`"Doppler"`, `"  "`})
+	mustRejectMutation(t, contracts.ConfigV1, validConfig, [2]string{`"scanned outside CI"`, `"  "`})
 }
 
 func TestConfigThresholdOutOfRangeInvalid(t *testing.T) {
@@ -268,7 +268,7 @@ const validReport = `{
 	"checks": [{
 		"id": "github-actions/secret-scanning-in-ci", "pack": "github-actions", "layer": "secrets",
 		"weight": 1, "offline": true, "status": "disabled", "score": null,
-		"summary": "", "evidence": [], "justification": "Doppler"
+		"summary": "", "evidence": [], "justification": "scanned outside CI"
 	}, {
 		"id": "github-actions/qa-deploy-gated-on-ci", "pack": "github-actions", "layer": "qa-deploy",
 		"weight": 1, "offline": true, "status": "fail", "score": 0, "summary": "ungated",
@@ -284,7 +284,7 @@ func TestReportDisabledStatusValid(t *testing.T) {
 }
 
 func TestReportDisabledRequiresJustification(t *testing.T) {
-	mustRejectMutation(t, contracts.ReportV1, validReport, [2]string{`, "justification": "Doppler"`, ``})
+	mustRejectMutation(t, contracts.ReportV1, validReport, [2]string{`, "justification": "scanned outside CI"`, ``})
 }
 
 func TestReportAbsoluteEvidenceInvalid(t *testing.T) {
