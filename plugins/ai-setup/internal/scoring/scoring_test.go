@@ -1,8 +1,10 @@
 package scoring_test
 
 import (
+	"fmt"
 	"testing"
 
+	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/jsonx"
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/model"
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/scoring"
 )
@@ -165,4 +167,105 @@ func TestSkipOnlyLayerUncovered(t *testing.T) {
 	assertUncovered(t, got, model.LayerSecrets)
 	assertLayer(t, got, model.LayerCI, 1)
 	assertCoverage(t, got, 1)
+}
+
+func assertTotal(t *testing.T, s scoring.Scores, want float64) {
+	t.Helper()
+	if s.Total == nil {
+		t.Fatalf("total = <nil>, want %.2f", want)
+	}
+	if *s.Total != want {
+		t.Errorf("total = %v, want %v", *s.Total, want)
+	}
+}
+
+func TestTotalEqualLayers(t *testing.T) {
+	got := scoring.Compute([]scoring.Scored{
+		scored("a/ci", model.LayerCI, model.Pass()),
+		scored("a/coverage", model.LayerCoverage, model.Warn(0.5)),
+		scored("a/escapes", model.LayerEscapes, model.Fail()),
+		scored("a/secrets", model.LayerSecrets, model.Warn(0.5)),
+	}, scoring.Weights{})
+	assertTotal(t, got, 5)
+}
+
+func TestTotalNoCoverageNull(t *testing.T) {
+	got := scoring.Compute([]scoring.Scored{
+		scored("a/skip", model.LayerSecrets, model.Skip("n/a")),
+		scored("a/needs-gh", model.LayerProdProtection, model.Unavailable("missing requirement: gh")),
+	}, scoring.Weights{})
+	if got.Total != nil {
+		t.Errorf("total = %v, want <nil> (no layer covered)", *got.Total)
+	}
+}
+
+func TestTotalLayerWeights(t *testing.T) {
+	got := scoring.Compute([]scoring.Scored{
+		scored("a/ci", model.LayerCI, model.Pass()),
+		scored("a/secrets", model.LayerSecrets, model.Fail()),
+	}, scoring.Weights{Layers: map[model.Layer]int{model.LayerCI: 3}})
+	assertTotal(t, got, 7.5)
+}
+
+func TestLayerWeightZeroExcluded(t *testing.T) {
+	checks := []scoring.Scored{
+		scored("a/ci", model.LayerCI, model.Pass()),
+		scored("a/secrets", model.LayerSecrets, model.Fail()),
+	}
+	got := scoring.Compute(checks, scoring.Weights{Layers: map[model.Layer]int{model.LayerSecrets: 0}})
+	assertTotal(t, got, 10)
+	assertLayer(t, got, model.LayerSecrets, 0)
+	assertCoverage(t, got, 2)
+
+	onlyZeroWeighted := scoring.Compute(checks, scoring.Weights{Layers: map[model.Layer]int{
+		model.LayerCI: 0, model.LayerSecrets: 0,
+	}})
+	if onlyZeroWeighted.Total != nil {
+		t.Errorf("total with every covered layer weighted 0 = %v, want <nil>", *onlyZeroWeighted.Total)
+	}
+}
+
+func TestLayerWeightsReported(t *testing.T) {
+	got := scoring.Compute(nil, scoring.Weights{Layers: map[model.Layer]int{
+		model.LayerCI: 3, model.LayerSecrets: 0,
+	}})
+	want := map[model.Layer]int{model.LayerCI: 3, model.LayerSecrets: 0}
+	for _, l := range got.Layers {
+		w, configured := want[l.ID]
+		if !configured {
+			w = 1
+		}
+		if l.Weight != w {
+			t.Errorf("layer %s weight = %d, want %d", l.ID, l.Weight, w)
+		}
+	}
+}
+
+func TestCheckScoreNotRounded(t *testing.T) {
+	got := scoring.Compute([]scoring.Scored{
+		scored("a/escapes", model.LayerEscapes, model.Warn(0.375)),
+	}, scoring.Weights{})
+	assertLayer(t, got, model.LayerEscapes, 0.375)
+	if fixed := jsonx.Fixed2(*layerScore(t, got, model.LayerEscapes)); fixed != "0.38" {
+		t.Errorf("layer escapes in JSON = %s, want 0.38", fixed)
+	}
+}
+
+func TestTotalCents(t *testing.T) {
+	for _, tc := range []struct {
+		total float64
+		want  int64
+	}{
+		{3.905, 391},
+		{3.904, 390},
+		{5, 500},
+		{0, 0},
+	} {
+		if got := scoring.Cents(tc.total); got != tc.want {
+			t.Errorf("Cents(%v) = %d, want %d", tc.total, got, tc.want)
+		}
+		if fixed, cents := jsonx.Fixed2(tc.total), scoring.Cents(tc.total); string(fixed) != fmt.Sprintf("%d.%02d", cents/100, cents%100) {
+			t.Errorf("Cents(%v) = %d disagrees with Fixed2 = %s", tc.total, cents, fixed)
+		}
+	}
 }

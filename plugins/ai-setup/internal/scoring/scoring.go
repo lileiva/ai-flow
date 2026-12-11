@@ -1,8 +1,9 @@
-// Package scoring turns check results into layer scores.
+// Package scoring turns check results into layer scores and a total.
 package scoring
 
 import (
 	"cmp"
+	"math"
 	"slices"
 
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/model"
@@ -20,9 +21,11 @@ type Scored struct {
 }
 
 // Weights are the configured weight overrides. A check weight replaces the
-// manifest weight; 0 leaves the check out of its layer.
+// manifest weight; 0 leaves the check out of its layer. A layer weighs 1
+// unless configured; 0 leaves the layer out of the total.
 type Weights struct {
 	Checks map[string]int
+	Layers map[model.Layer]int
 }
 
 func (w Weights) check(c Scored) int {
@@ -32,10 +35,19 @@ func (w Weights) check(c Scored) int {
 	return c.Weight
 }
 
-// Scores holds every layer in canonical order and how many are covered.
+func (w Weights) layer(id model.Layer) int {
+	if weight, ok := w.Layers[id]; ok {
+		return weight
+	}
+	return 1
+}
+
+// Scores holds every layer in canonical order, how many are covered and the
+// total out of 10. A nil Total means no covered layer has a weight above 0.
 type Scores struct {
 	Layers   []LayerScore
 	Coverage Coverage
+	Total    *float64
 }
 
 type Coverage struct {
@@ -46,12 +58,14 @@ type Coverage struct {
 // LayerScore is a layer's weighted mean; a nil Score means no check counted
 // in the layer, so it is uncovered.
 type LayerScore struct {
-	ID    model.Layer
-	Score *float64
+	ID     model.Layer
+	Weight int
+	Score  *float64
 }
 
 // Compute scores each layer as the weighted mean of its pass, warn, fail
-// and error checks. Checks are summed in id order and every product is
+// and error checks, and the total as 10 times the weighted mean of the
+// covered layers. Checks are summed in id order and every product is
 // converted explicitly, so no fused multiply-add can make the result differ
 // between platforms.
 func Compute(checks []Scored, w Weights) Scores {
@@ -62,24 +76,42 @@ func Compute(checks []Scored, w Weights) Scores {
 	s := Scores{Coverage: Coverage{Of: len(layers)}}
 	for _, layer := range layers {
 		var sum float64
-		var total int
+		var weights int
 		for _, c := range byID {
 			if c.Layer != layer || !counts(c) {
 				continue
 			}
 			weight := w.check(c)
 			sum += float64(float64(weight) * value(c))
-			total += weight
+			weights += weight
 		}
-		ls := LayerScore{ID: layer}
-		if total > 0 {
-			score := sum / float64(total)
+		ls := LayerScore{ID: layer, Weight: w.layer(layer)}
+		if weights > 0 {
+			score := sum / float64(weights)
 			ls.Score = &score
 			s.Coverage.Covered++
 		}
 		s.Layers = append(s.Layers, ls)
 	}
+	s.Total = total(s.Layers)
 	return s
+}
+
+func total(layers []LayerScore) *float64 {
+	var sum float64
+	var weights int
+	for _, l := range layers {
+		if l.Score == nil {
+			continue
+		}
+		sum += float64(float64(l.Weight) * *l.Score)
+		weights += l.Weight
+	}
+	if weights == 0 {
+		return nil
+	}
+	t := float64(10*sum) / float64(weights)
+	return &t
 }
 
 func counts(c Scored) bool {
@@ -100,4 +132,11 @@ func value(c Scored) float64 {
 		return 0
 	}
 	return *c.Score
+}
+
+// Cents is a total in whole hundredths, rounded exactly as jsonx.Fixed2 prints
+// it, so the ratchet compares the same two decimals the report shows. The
+// explicit conversion keeps the multiplication from fusing into an FMA.
+func Cents(total float64) int64 {
+	return int64(math.Round(float64(total * 100)))
 }
