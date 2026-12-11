@@ -51,6 +51,48 @@ test('run.sh reads the structure summary from the TAP file the reporter wrote (R
   }
 });
 
+const REPORT_FILE_RE = /\.tap$|(^|\/)evals\.out$|(^|\/)structure\.err$/;
+
+function untrackedReports() {
+  const res = spawnSync('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: PLUGIN_ROOT, encoding: 'utf8' });
+  return res.stdout.split('\n').filter((l) => l.startsWith('?? ')).map((l) => l.slice(3)).filter((f) => REPORT_FILE_RE.test(f));
+}
+
+test('run.sh leaves no TAP report file in the repo (REQ-001 S3)', () => {
+  const r = runSh();
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(untrackedReports(), []);
+});
+
+/** record_suite must grep a report file, never a here-string of captured output. */
+export function recordSuiteSourceProblems(runShText) {
+  const body = runShText.match(/^record_suite\(\) \{\n[\s\S]*?^\}$/m)?.[0];
+  if (!body) return ['run.sh has no record_suite function'];
+  const problems = [];
+  if (/grep[^\n]*<<<\s*"\$/.test(body)) problems.push('record_suite reads a here-string');
+  if (!/grep -s?E '\^\(#\|ℹ\) tests[^\n]*"\$report"/.test(body)) problems.push('record_suite does not read a report file');
+  return problems;
+}
+
+const RECORD_SUITE_48 = `record_suite() {
+  local name="$1" rc="$2" out="$3" n p f
+  n="$(grep -E '^(#|ℹ) tests [0-9]+' <<<"$out" | tail -1 | awk '{print $3}')"
+  p="$(grep -E '^(#|ℹ) pass [0-9]+' <<<"$out" | tail -1 | awk '{print $3}')"
+  f="$(grep -E '^(#|ℹ) fail [0-9]+' <<<"$out" | tail -1 | awk '{print $3}')"
+}
+`;
+
+test('record_suite parses report files, not captured output (REQ-001 S4)', () => {
+  assert.deepEqual(recordSuiteSourceProblems(fs.readFileSync(RUN_SH, 'utf8')), []);
+});
+
+test('negative: a run.sh copy that greps a here-string of captured output is flagged (REQ-001 S4)', () => {
+  assert.deepEqual(recordSuiteSourceProblems(`#!/usr/bin/env bash\n${RECORD_SUITE_48}record_suite structure 0 "$OUT"\n`), [
+    'record_suite reads a here-string',
+    'record_suite does not read a report file',
+  ]);
+});
+
 // ---- Behavior ----
 const fx = (n) => path.join(FIX, n);
 const NODE_DIR = path.dirname(process.execPath);
