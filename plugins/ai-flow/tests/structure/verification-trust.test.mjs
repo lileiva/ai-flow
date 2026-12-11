@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PLUGIN_ROOT, listRuntimeMd } from '../lib/plugin-files.mjs';
-import { sectionText } from '../lib/budgets.mjs';
+import { sectionText, cap } from '../lib/budgets.mjs';
 
 const read = (f) => fs.readFileSync(path.join(PLUGIN_ROOT, f), 'utf8');
 
@@ -870,4 +870,21 @@ test('negative: a core copy missing the slow-test early stop is flagged naming i
   const copy = core.replace(/,? a slow test/, '');
   assert.notEqual(copy, core);
   assert.deepEqual(coreProofProblems(copy), ['early stop missing: slow test']);
+});
+
+const CORE_MIN_HEADROOM = 100;
+
+function coreHeadroomProblems(text, limit = cap('core')) {
+  const left = limit - text.length;
+  return left < CORE_MIN_HEADROOM ? [`core headroom ${left} < ${CORE_MIN_HEADROOM}`] : [];
+}
+
+test('the core keeps at least 100 chars of headroom under its cap (REQ-076 S1)', () => {
+  assert.deepEqual(coreHeadroomProblems(core), []);
+});
+
+test('negative: a core copy padded to cap minus 99 is flagged by the headroom check (REQ-076 S4)', () => {
+  const padded = core + 'x'.repeat(cap('core') - 99 - core.length);
+  assert.notEqual(padded, core);
+  assert.deepEqual(coreHeadroomProblems(padded), ['core headroom 99 < 100']);
 });
