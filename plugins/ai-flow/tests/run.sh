@@ -13,6 +13,10 @@
 #   AIFLOW_TESTS_EVALS_CMD       command for the evals tooling step
 #   AIFLOW_TESTS_MIN_EXECUTED    executed-test floor (default 790)
 #   AIFLOW_TESTS_EVAL_CACHE_DIR  the .eval-cache dir checked for the prepare.mjs hint (default <repo>/.eval-cache)
+#   AIFLOW_TESTS_KEEP_REPORTS=1  keep the per-run report dir (structure.tap, evals.out) and print `reports kept in <dir>`
+#
+# Each suite's summary is parsed from a report file in a per-run temp dir, not from captured output; the dir is
+# removed on exit unless a suite CRASHED or AIFLOW_TESTS_KEEP_REPORTS=1.
 #
 # Prerequisite: `node plugins/ai-flow/evals/tooling/prepare.mjs` once (network) builds .eval-cache/. Without it
 # about 47 evals tests skip and a few fail; run.sh then prints a hint naming prepare.mjs.
@@ -50,17 +54,25 @@ if ! [[ "$NODE_MAJOR" =~ ^[0-9]+$ ]] || [ "$NODE_MAJOR" -lt 20 ]; then
   exit 1
 fi
 
-# Parse a node:test summary (spec `ℹ tests N` or TAP `# tests N`) and record the suite result.
-# Usage: record_suite <name> <exit-status> <output>; sets <NAME>_N.
+RUN_DIR="$(mktemp -d "${TMPDIR:-/tmp}/aiflow-run.XXXXXX")" || { echo "FAIL: cannot create a report dir"; summary_line; exit 1; }
+KEEP_REPORTS="${AIFLOW_TESTS_KEEP_REPORTS:-}"
+cleanup_reports() {
+  [ "$KEEP_REPORTS" = "1" ] || rm -rf "$RUN_DIR"
+}
+trap cleanup_reports EXIT
+
+# Parse a node:test summary (spec `ℹ tests N` or TAP `# tests N`) from a report file and record the suite result.
+# Usage: record_suite <name> <exit-status> <report-file>; sets <NAME>_N.
 record_suite() {
-  local name="$1" rc="$2" out="$3" n p f
-  n="$(grep -E '^(#|ℹ) tests [0-9]+' <<<"$out" | tail -1 | awk '{print $3}')"
-  p="$(grep -E '^(#|ℹ) pass [0-9]+' <<<"$out" | tail -1 | awk '{print $3}')"
-  f="$(grep -E '^(#|ℹ) fail [0-9]+' <<<"$out" | tail -1 | awk '{print $3}')"
+  local name="$1" rc="$2" report="$3" n p f
+  n="$(grep -sE '^(#|ℹ) tests [0-9]+' "$report" | tail -1 | awk '{print $3}')"
+  p="$(grep -sE '^(#|ℹ) pass [0-9]+' "$report" | tail -1 | awk '{print $3}')"
+  f="$(grep -sE '^(#|ℹ) fail [0-9]+' "$report" | tail -1 | awk '{print $3}')"
   if [ -z "$n" ]; then
     SUMMARY+=("${name}: CRASHED (no summary) exit ${rc}")
     FAILED=$((FAILED + 1))
     STATUS=1
+    KEEP_REPORTS=1
     n=0
   else
     EXECUTED=$((EXECUTED + n))
@@ -77,7 +89,7 @@ record_suite() {
   local line
   while IFS= read -r line; do
     [ -n "$line" ] && SUMMARY+=("FAIL [${name}] ${line}")
-  done < <(grep -E '^[[:space:]]*not ok [0-9]+ - |^✖ ' <<<"$out" | grep -v '✖ failing tests:' \
+  done < <(grep -sE '^[[:space:]]*not ok [0-9]+ - |^✖ ' "$report" | grep -v '✖ failing tests:' \
     | sed -E 's/^[[:space:]]*not ok [0-9]+ - //; s/^✖ //; s/ \([0-9.]+ms\)$//' | sort -u)
   printf -v "$(tr '[:lower:]' '[:upper:]' <<<"$name")_N" '%s' "$n"
 }
@@ -115,23 +127,23 @@ echo "=== structure ==="
 set -f
 read -ra GLOBS <<<"$STRUCTURE_GLOB"
 set +f
-STRUCTURE_OUT="$(node --test --test-reporter=tap "${GLOBS[@]}" 2>&1)"
+node --test --test-reporter=tap --test-reporter-destination="$RUN_DIR/structure.tap" "${GLOBS[@]}" 2>"$RUN_DIR/structure.err"
 STRUCTURE_RC=$?
-echo "$STRUCTURE_OUT"
-record_suite structure "$STRUCTURE_RC" "$STRUCTURE_OUT"
+cat "$RUN_DIR/structure.tap" "$RUN_DIR/structure.err" 2>/dev/null
+record_suite structure "$STRUCTURE_RC" "$RUN_DIR/structure.tap"
 
 # --- evals tooling ---
 echo "=== evals ==="
-EVALS_OUT="$(bash -c "$EVALS_CMD" 2>&1)"
+bash -c "$EVALS_CMD" >"$RUN_DIR/evals.out" 2>&1
 EVALS_RC=$?
-echo "$EVALS_OUT"
-record_suite evals "$EVALS_RC" "$EVALS_OUT"
+cat "$RUN_DIR/evals.out"
+record_suite evals "$EVALS_RC" "$RUN_DIR/evals.out"
 
 # --- summary ---
 echo "=== summary ==="
 printf '%s\n' "${SUMMARY[@]}"
 # W4: cache-dependent evals tests skip (reason "no .eval-cache...") or fail when prepare.mjs has not been run.
-CACHE_SKIPS="$(grep -cE '(# SKIP|^﹣ .*#) no \.eval-cache' <<<"$EVALS_OUT")"
+CACHE_SKIPS="$(grep -cE '(# SKIP|^﹣ .*#) no \.eval-cache' "$RUN_DIR/evals.out")"
 if [ ! -d "$EVAL_CACHE_DIR" ] || [ "${CACHE_SKIPS:-0}" -gt 0 ]; then
   [ -d "$EVAL_CACHE_DIR" ] && CACHE_STATE="is incomplete" || CACHE_STATE="is missing"
   echo "NOTE: .eval-cache ${CACHE_STATE} (${CACHE_SKIPS:-0} evals tests skipped for it): run \`node plugins/ai-flow/evals/tooling/prepare.mjs\` first (once, needs network). Without it cache-dependent evals tests skip or fail and the run can miss MIN_EXECUTED."
@@ -140,5 +152,6 @@ if [ "$EXECUTED" -lt "$MIN_EXECUTED" ]; then
   echo "FAIL: executed ${EXECUTED} is below MIN_EXECUTED ${MIN_EXECUTED}"
   STATUS=1
 fi
+[ "$KEEP_REPORTS" = "1" ] && echo "reports kept in ${RUN_DIR}"
 summary_line
 exit "$STATUS"
