@@ -18,6 +18,8 @@ function runSh(env = {}, { cwd = PLUGIN_ROOT } = {}) {
     AIFLOW_TESTS_STRUCTURE_GLOB: path.join(FIX, 'pass.test.mjs'),
     AIFLOW_TESTS_EVALS_CMD: `bash ${path.join(FIX, 'fake-evals.sh')}`,
     AIFLOW_TESTS_MIN_EXECUTED: '0',
+    AIFLOW_TESTS_MIN_STRUCTURE: '0',
+    AIFLOW_TESTS_MIN_EVALS: '0',
     ...env,
   };
   for (const k of Object.keys(merged)) if (merged[k] === undefined) delete merged[k];
@@ -178,6 +180,53 @@ test('executed count below the floor fails the run', () => {
   const r = runSh({ AIFLOW_TESTS_MIN_EXECUTED: '1000' });
   assert.notEqual(r.status, 0);
   assert.match(r.stdout, /executed 5 is below MIN_EXECUTED 1000/);
+  assert.match(r.last, /^executed: 5 /);
+});
+
+test('a suite below its own floor fails naming the count and the floor (REQ-003 S1)', () => {
+  const r = runSh({ AIFLOW_TESTS_MIN_STRUCTURE: '5' });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stdout, /FAIL: structure executed 2 is below its floor 5/);
+  assert.match(r.last, /^executed: 5 /);
+});
+
+test('the default structure floor catches a missing structure suite (REQ-003 S2)', () => {
+  const r = runSh({ AIFLOW_TESTS_MIN_STRUCTURE: undefined, AIFLOW_TESTS_MIN_EXECUTED: undefined });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stdout, /FAIL: structure executed 2 is below its floor 750/);
+});
+
+/** Default floors in run.sh: a structure floor of at least 750 and a total derived from the suite floors. */
+export function floorPinProblems(runShText) {
+  const problems = [];
+  const structureDefault = runShText.match(/\$\{AIFLOW_TESTS_MIN_STRUCTURE:-(\d+)\}/)?.[1];
+  if (structureDefault === undefined) problems.push('no structure floor default');
+  else if (Number(structureDefault) < 750) problems.push('structure floor default <750');
+  if (/\$\{AIFLOW_TESTS_MIN_EXECUTED:-\d+\}/.test(runShText)) {
+    problems.push(`single MIN_EXECUTED default ${runShText.match(/\$\{AIFLOW_TESTS_MIN_EXECUTED:-(\d+)\}/)[1]}`);
+  }
+  return problems;
+}
+
+test('run.sh pins a structure floor of at least 750 and derives the total (REQ-003 S3)', () => {
+  assert.deepEqual(floorPinProblems(fs.readFileSync(RUN_SH, 'utf8')), []);
+});
+
+test('negative: a run.sh copy with the old single 790 floor or a structure floor below 750 is flagged (REQ-003 S3)', () => {
+  assert.deepEqual(floorPinProblems('MIN_EXECUTED="${AIFLOW_TESTS_MIN_EXECUTED:-790}"\n'), [
+    'no structure floor default',
+    'single MIN_EXECUTED default 790',
+  ]);
+  const real = fs.readFileSync(RUN_SH, 'utf8');
+  const lowered = real.replace(/\$\{AIFLOW_TESTS_MIN_STRUCTURE:-\d+\}/, '${AIFLOW_TESTS_MIN_STRUCTURE:-700}');
+  assert.deepEqual(floorPinProblems(lowered), ['structure floor default <750']);
+});
+
+test('a suite far above its floor prints a stale-floor note without failing', () => {
+  const r = runSh({ AIFLOW_TESTS_MIN_STRUCTURE: '1' });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /NOTE: structure floor 1 is stale \(executed 2\): raise it in tests\/run\.sh/);
+  assert.doesNotMatch(r.stdout, /NOTE: evals floor/, 'a floor of 0 is an opt-out, not stale');
   assert.match(r.last, /^executed: 5 /);
 });
 
