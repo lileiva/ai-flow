@@ -198,3 +198,73 @@ test('the substituted marker fence reports only added marker lines in a temp git
     "+describe.only('suite', () => {",
   ]);
 });
+
+const BASELINE_FIELDS = [
+  ['base_sha', /base_sha/],
+  ['executed', /executed/],
+  ['skipped', /skipped/],
+  ['todo', /todo/],
+  ['command', /command/],
+  ['exit code', /exit/],
+  ['failing tests', /fail/],
+];
+
+const applyBaselineParagraph = (applyText) => applyText.match(/^Baseline\..*$/m)?.[0] ?? '';
+
+const contractApplyBaseline = (contractText) =>
+  sectionText(contractText, 'Evidence Records').match(/^### apply-baseline\n([\s\S]*?)(?=^#|(?![\s\S]))/m)?.[1] ?? '';
+
+/** Apply-baseline fields that coordinating-apply's Baseline paragraph or persistence-contract's record leaves out. */
+function baselineFieldProblems(applyText, contractText) {
+  const docs = [
+    ['coordinating-apply', applyBaselineParagraph(applyText)],
+    ['persistence-contract', contractApplyBaseline(contractText)],
+  ];
+  return docs.flatMap(([doc, text]) =>
+    BASELINE_FIELDS.filter(([, re]) => !re.test(text)).map(([field]) => `${doc} apply-baseline lacks ${field}`),
+  );
+}
+
+const withoutFences = (text) => text.replace(/^```[\s\S]*?^```\n?/gm, '');
+
+/** The verifier must take its diff base from apply-baseline's base_sha, inferring it only for a baseline without one. */
+function verifierBaseProblems(verifierText) {
+  const baseline = sectionText(verifierText, 'Baseline');
+  const testDiffProse = withoutFences(sectionText(verifierText, 'Test Diff Check'));
+  const inferringSentences = withoutFences(verifierText)
+    .split(/(?<=\.)\s+/)
+    .filter((sentence) => /commit before the (change's )?first task/.test(sentence));
+  const readsBaseSha =
+    /base_sha/.test(baseline) &&
+    /apply-baseline/.test(baseline) &&
+    /git diff \{base_sha\}\.\.\.HEAD[^\n]*yourself|yourself[^\n]*git diff \{base_sha\}\.\.\.HEAD/.test(testDiffProse) &&
+    inferringSentences.every((sentence) => /base_sha/.test(sentence));
+  return readsBaseSha ? [] : ['verifier does not read base_sha'];
+}
+
+const coordinatingApply = read('skills/coordinating-apply/SKILL.md');
+const persistenceContract = read('skills/_shared/persistence-contract.md');
+
+test('the apply baseline names base_sha, executed, skipped and todo in coordinating-apply and persistence-contract (REQ-055 S1)', () => {
+  assert.deepEqual(baselineFieldProblems(coordinatingApply, persistenceContract), []);
+});
+
+test('the verifier diffs against base_sha read from apply-baseline (REQ-055 S2)', () => {
+  assert.deepEqual(verifierBaseProblems(verifier), []);
+});
+
+test('negative: a coordinating-apply copy without base_sha is flagged naming the field (REQ-055 S3)', () => {
+  const paragraph = applyBaselineParagraph(coordinatingApply);
+  const copy = coordinatingApply.replace(paragraph, paragraph.replace(/`?base_sha`?/g, 'the base'));
+  assert.notEqual(copy, coordinatingApply);
+  assert.deepEqual(baselineFieldProblems(copy, persistenceContract), ['coordinating-apply apply-baseline lacks base_sha']);
+});
+
+test('negative: a verifier copy that diffs against the commit before the first task is flagged (REQ-055 S4)', () => {
+  const fence = verifier.match(/^```bash\n[\s\S]*?^```\n/m)[0];
+  const [beforeFence, afterFence] = verifier.split(fence);
+  const inferBase = (text) => text.replace(/base_sha/g, 'base');
+  const copy = inferBase(beforeFence) + fence + inferBase(afterFence);
+  assert.notEqual(copy, verifier);
+  assert.deepEqual(verifierBaseProblems(copy), ['verifier does not read base_sha']);
+});

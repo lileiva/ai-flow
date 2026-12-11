@@ -63,6 +63,24 @@ Envelope fields: `status`, `executive_summary`, `artifacts`, `next_recommended`,
 - `evidence`: phase-specific object, omitted when the phase has none. The implementer's TDD record lives at `evidence.tdd_evidence` as a JSON object inside the envelope. It is never a markdown block or prose beside the envelope, so the coordinator reads it from one place.
 - Sub-agents never ask the user directly. They return open_questions and the coordinator asks.
 
+## Evidence Records
+
+### apply-baseline
+
+The coordinator saves `flow/{change-name}/apply-baseline` once, before the first task, and the implementers and the verifier read it:
+
+```json
+{"base_sha": "<sha>", "command": "npm test", "exit": 0, "executed": 412, "skipped": 3, "todo": 1, "failing": ["path > name"]}
+```
+
+- `base_sha`: `git rev-parse HEAD` on the untouched branch; the verifier diffs against it.
+- `command` and `exit`: the full-suite command and its exit code.
+- `failing`: the tests that already fail before the change.
+- `executed`: tests that ran, passing plus failing.
+- `skipped`: skipped tests plus expected-failure (xfail) tests, whose failure does not fail the run.
+- `todo`: todo or pending tests.
+- A count is null when the runner prints none; the verifier then skips that count and says so.
+
 ## DAG State Persistence
 
 The coordinator owns the DAG state and saves it after each phase transition. The proposer (pending-approval state, after saving the proposal) and the archivist (archived state) also write it. Every writer reads the current state first and upserts the full document:

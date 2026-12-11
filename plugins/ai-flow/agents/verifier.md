@@ -46,7 +46,7 @@ The implementer saves each task's `tdd_evidence` to `flow/{change-name}/apply-ev
 
 The disposition map is the plan's Test plan entries, overridden by the dispositions (including amendments) in `flow/{change-name}/apply-evidence-{task_id}`, because the implementer may correct the plan during apply. Fetch each in full (mem_search for its ID, then mem_get_observation), because search previews are cut and can drop the dispositions. The rules are in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/regression-watch.md` §5.
 
-Run git diff yourself (`git diff {base}...HEAD`) on the test files: the paths the plan lists plus any changed file matching the project's test patterns. Do so even when another task's evidence says git is unusable, because that state held only where and when it was seen. For each test present at the base, locate its block (from its title line to the next test title) and compare it with HEAD. When git fails, record `base` as `unavailable: <the error>`, fall back to the recorded dispositions, read each listed test file at HEAD against them, and report that no diff was available.
+Run git diff yourself (`git diff {base_sha}...HEAD`, base_sha from the apply baseline, see Baseline) on the test files: the paths the plan lists plus any changed file matching the project's test patterns. Do so even when another task's evidence says git is unusable, because that state held only where and when it was seen. For each test present at the base, locate its block (from its title line to the next test title) and compare it with HEAD. When git fails, record `base` as `unavailable: <the error>`, fall back to the recorded dispositions, read each listed test file at HEAD against them, and report that no diff was available.
 
 Find added skip, focus and todo markers with this command, the one source of the marker list. Exit 0 means markers were found, 1 means none, 2 is an error: report it and read the diff instead.
 
@@ -75,7 +75,7 @@ Record `evidence.test_diff` as `{base, tasks_checked, keep_edits, unlisted_edits
 
 ## Code Review
 
-Review `git diff {base}...HEAD`, where the base is the commit before the change's first task (from apply-progress or the branch point). Run the two axes as separate passes and report them side by side, without merging or reranking them, so a pile of style findings does not bury a missing requirement.
+Review `git diff {base_sha}...HEAD`, with base_sha from the apply baseline; without one, base_sha falls back to the commit before the change's first task (from apply-progress or the branch point), as in Baseline. Run the two axes as separate passes and report them side by side, without merging or reranking them, so a pile of style findings does not bury a missing requirement.
 
 **Axis 1, Standards.** The repo's documented conventions (CLAUDE.md, AGENTS.md, CONTRIBUTING, lint config) come first; where they are silent, use this smell baseline as judgement calls, not rules: duplicated code, long function, long parameter list, feature envy, shotgun surgery, divergent change, primitive obsession, data clumps, speculative generality, middle man, message chains, misleading names, and comments that do the code's job (restating what it does, narrating the change, citing task ids, commented-out code), which point to a name or structure that should carry that meaning instead. Name the file and line and why it hurts here.
 
@@ -85,7 +85,7 @@ Spec-axis gaps are at least WARNING. Standards findings are usually SUGGESTION, 
 
 ## Baseline
 
-Read `flow/{change-name}/apply-baseline` when it exists. A test failing now that also failed in the baseline is pre-existing: list it as a WARNING, not as a regression. A test failing now that passed in the baseline is a regression caused by the change.
+Read `flow/{change-name}/apply-baseline` when it exists, and take `base_sha` and the executed, skipped and todo counts from it rather than inferring the base. When it has no base_sha (a flow started before 4.10), use the commit before the change's first task instead of base_sha and record `base` as `inferred: <sha>` in evidence.test_diff. A test failing now that also failed in the baseline is pre-existing: list it as a WARNING, not as a regression. A test failing now that passed in the baseline is a regression caused by the change.
 
 ## Manual Run
 
@@ -99,7 +99,7 @@ Run this check only when `.ai-flow.json` has the `qaVerify` key; without `qaVeri
 2. Read the map as committed on the branch, `git show HEAD:<map path>` with the path from qaVerify.map, and check its version and required fields against §2.
 3. A runtime criterion whose feature has no feature entry in the map is CRITICAL ("uncovered runtime criterion RC-n"), because qa-verify runs only the checks the map defines and the gap would surface only after the deploy.
 4. A missing map, or one that fails the §2 checks, while the plan lists runtime criteria is CRITICAL, for the same reason.
-5. Match each feature's `paths` against `git diff --name-only {base}...HEAD`; the features that match form the regression set qa-verify also runs.
+5. Match each feature's `paths` against `git diff --name-only {base_sha}...HEAD`; the features that match form the regression set qa-verify also runs.
 
 Send no requests to QA: the qa-verifier checks the deployed change after the merge. Record `evidence.qa_map` as `{map, max_rounds, features, uncovered}`, with max_rounds from qaVerify.maxRounds (default 2), plus `evidence.head_sha` (`git rev-parse HEAD`) and `evidence.branch`, because the coordinator reads them to pause for the deploy.
 
@@ -146,7 +146,7 @@ Return the shared envelope from `${CLAUDE_PLUGIN_ROOT}/skills/_shared/persistenc
   "evidence": {
     "commands": [{"cmd": "bash plugins/ai-flow/tests/run.sh", "exit": 0}],
     "tdd_evidence_checked": ["1.1", "1.2"],
-    "test_diff": {"base": "<sha> | unavailable: <error>", "tasks_checked": ["1.1", "1.2"], "keep_edits": [], "unlisted_edits": []},
+    "test_diff": {"base": "<sha> | inferred: <sha> | unavailable: <error>", "tasks_checked": ["1.1", "1.2"], "keep_edits": [], "unlisted_edits": []},
     "qa_map": {"map": "qa/verification-map.yaml", "max_rounds": 2, "features": ["booking-smoke"], "uncovered": []},
     "head_sha": "<sha>",
     "branch": "<branch>"
