@@ -108,7 +108,17 @@ test('no early abort: a failing structure test does not stop the evals step (REQ
 test('a suite that exits without a summary is reported CRASHED, not as 0 passed (REQ-001 S3)', () => {
   const r = runSh({ AIFLOW_TESTS_EVALS_CMD: `bash ${fx('fake-crash.sh')}` });
   assert.notEqual(r.status, 0);
-  assert.match(r.stdout, /evals: CRASHED \(no summary\)/);
+  assert.match(r.stdout, /evals: CRASHED \(no summary\) exit 3/);
+  assert.ok(Number(r.stdout.match(/evals: report (\d+) bytes/)?.[1]) > 0, r.stdout);
+  for (let i = 6; i <= 25; i++) assert.match(r.stdout, new RegExp(`^  \\| line ${i}$`, 'm'));
+  assert.doesNotMatch(r.stdout, /^  \| line 5$/m);
+});
+
+test('negative: a passing suite prints no CRASHED and no tail section (REQ-002 S5)', () => {
+  const r = runSh();
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stdout, /CRASHED/);
+  assert.doesNotMatch(r.stdout, /^  \| /m);
 });
 
 test('a structure file with a syntax error fails the run (REQ-001 S3)', () => {
