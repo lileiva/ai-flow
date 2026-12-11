@@ -124,13 +124,34 @@ test('apply launch carries subagent_type ai-flow:implementer and task-based mode
 
 const PACK_PLACEHOLDERS = [/Project/, /Change/, /Repo/, /Task id/i, /plan key/i, /scenarios?\/decisions|cited scenarios/i, /test command/i, /Completed tasks/i, /TDD mode/i, /Return the tdd_evidence block/i, /Test plan/i, /Regression watch/i];
 const WATCH_EVIDENCE_FIELDS = ['watch.command', 'watch.tier', 'watch.result', 'dispositions'];
+const PACK_EVIDENCE_FIELDS = [...WATCH_EVIDENCE_FIELDS, 'out_of_watch'];
 const BATCH_WORDING = [/at the end/i, /after each batch/i, /all batches/i, /Execute Batches/i];
+
+/** The task pack list: from "Task pack." to the first blank line after its bullets. */
+export function packBlockOf(section) {
+  const start = section.search(/^Task pack\./m);
+  if (start === -1) return '';
+  const rest = section.slice(start);
+  const end = rest.search(/\n\s*\n/);
+  return end === -1 ? rest : rest.slice(0, end);
+}
+
+function packIntentProblems(section) {
+  const pack = packBlockOf(section);
+  const p = [];
+  if (!/^- Constraints:[^\n]*check that proves it[^\n]*not a proxy/m.test(pack)) p.push('task pack lacks Constraints');
+  const evidenceLine = pack.split('\n').find((l) => /Return the tdd_evidence block/i.test(l)) ?? '';
+  for (const f of PACK_EVIDENCE_FIELDS) if (!evidenceLine.includes(f)) p.push(`task pack evidence line lacks ${f}`);
+  if (!/coordinator adds[^\n]*Reason:/i.test(section)) p.push('apply section lacks the Reason: rule');
+  return p;
+}
 
 /** Problems with the apply task pack and the evidence check. */
 export function applyPackProblems(text) {
   const s = applySection(text);
   const p = [];
   for (const re of PACK_PLACEHOLDERS) if (!re.test(s)) p.push(`task pack lacks ${re}`);
+  p.push(...packIntentProblems(s));
   for (const re of BATCH_WORDING) if (re.test(s)) p.push(`batch-style wording ${re}`);
   for (const f of ['test_files', 'red.failing', 'red.after_test_write', 'red_before_impl', 'green.summary', 'verify_command', ...WATCH_EVIDENCE_FIELDS]) {
     if (!s.includes(f)) p.push(`evidence check lacks ${f}`);
@@ -155,6 +176,27 @@ test('negative: a task pack without Regression watch is flagged (REQ-013 S2)', (
 test('negative: an evidence check without watch.result is flagged (REQ-014 S2)', () => {
   const bad = read(APPLY_DETAIL).replace(/watch\.result/g, '');
   assert.ok(applyPackProblems(bad).includes('evidence check lacks watch.result'));
+});
+
+test('negative: a task pack without the Constraints bullet is flagged (REQ-023 S2)', () => {
+  const bad = read(APPLY_DETAIL).replace(/^- Constraints:.*\n/m, '');
+  assert.ok(applyPackProblems(bad).includes('task pack lacks Constraints'));
+});
+
+test('negative: a task pack whose evidence line lacks watch.command, watch.tier, watch.result, dispositions or out_of_watch is flagged for each (REQ-023 S3)', () => {
+  const text = read(APPLY_DETAIL);
+  const evidenceLine = text.split('\n').find((l) => l.startsWith('- "Return the tdd_evidence block"'));
+  assert.ok(evidenceLine, 'pack evidence line present');
+  const flagged = PACK_EVIDENCE_FIELDS.map((f) => {
+    const bad = text.replace(evidenceLine, evidenceLine.split(f).join(''));
+    return applyPackProblems(bad).filter((x) => x.startsWith('task pack evidence line lacks'));
+  });
+  assert.deepEqual(flagged, PACK_EVIDENCE_FIELDS.map((f) => [`task pack evidence line lacks ${f}`]));
+});
+
+test('negative: an apply section without the Reason: rule for coordinator-added tasks is flagged (REQ-023 S4)', () => {
+  const bad = read(APPLY_DETAIL).replace(/^A task the coordinator adds.*\n/m, '');
+  assert.ok(applyPackProblems(bad).includes('apply section lacks the Reason: rule'));
 });
 
 test('negative: a pack that runs tests "at the end" is flagged', () => {
