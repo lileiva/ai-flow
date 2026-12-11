@@ -3,18 +3,61 @@
 package baseline
 
 import (
+	"encoding/json"
+
+	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/checkresult"
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/jsonx"
+	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/model"
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/report"
 )
 
-// Baseline is a baseline.v1 document.
+// Baseline is a baseline.v1 document. It has no timestamp and its maps
+// encode with sorted keys, so the same audit always gives the same bytes.
 type Baseline struct {
-	SchemaVersion int `json:"schemaVersion"`
+	SchemaVersion int              `json:"schemaVersion"`
+	Generator     report.Generator `json:"generator"`
+	// Packs maps each detected pack to its version.
+	Packs  map[string]string            `json:"packs"`
+	Mode   report.Mode                  `json:"mode"`
+	Total  *json.Number                 `json:"total"`
+	Layers map[model.Layer]*json.Number `json:"layers"`
+	Checks map[string]Check             `json:"checks"`
 }
 
-// FromReport takes the baseline of an audit report.
+// Check is a check's offline outcome. Score is exact, never rounded, so a
+// single extra finding lowers it.
+type Check struct {
+	Status  model.Status                  `json:"status"`
+	Score   *float64                      `json:"score"`
+	Metrics map[string]checkresult.Metric `json:"metrics,omitempty"`
+}
+
+// FromReport takes the baseline of an audit report from its offline part
+// only, so a report of either mode gives the same baseline.
 func FromReport(r report.Report) Baseline {
-	return Baseline{SchemaVersion: 1}
+	b := Baseline{
+		SchemaVersion: 1,
+		Generator:     r.Generator,
+		Packs:         map[string]string{},
+		Mode:          report.ModeOffline,
+		Total:         r.Score.Offline.Total,
+		Layers:        map[model.Layer]*json.Number{},
+		Checks:        map[string]Check{},
+	}
+	for _, p := range r.Packs {
+		if p.Detected {
+			b.Packs[p.Name] = p.Version
+		}
+	}
+	for _, l := range r.Layers {
+		b.Layers[l.ID] = l.Offline.Score
+	}
+	for _, c := range r.Checks {
+		if c.Offline {
+			b.Checks[c.ID] = Check{Status: c.Status, Score: c.Score, Metrics: c.Metrics}
+		}
+	}
+	return b
 }
 
 // Encode returns b in ai-setup's canonical JSON form.
