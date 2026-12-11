@@ -160,19 +160,36 @@ func DisabledCheck(e Entry, justification string) Check {
 
 // Finish puts packs, checks and warnings in a stable order and scores the
 // layers. Check weights are taken as already overridden by the config;
-// layerWeights are the configured layer weights.
+// layerWeights are the configured layer weights. The offline score counts
+// only the checks that run offline, so it is the same in both modes; the
+// extended score, computed only in extended mode, counts every check.
 func (r *Report) Finish(layerWeights map[model.Layer]int) {
 	slices.SortFunc(r.Packs, func(a, b Pack) int { return cmp.Compare(a.Name, b.Name) })
 	slices.SortFunc(r.Checks, func(a, b Check) int { return cmp.Compare(a.ID, b.ID) })
 	slices.Sort(r.Warnings)
-	scores := scoring.Compute(r.scored(), scoring.Weights{Layers: layerWeights})
-	r.Layers = r.layers(scores)
-	r.Score.Offline = total(scores)
+	weights := scoring.Weights{Layers: layerWeights}
+	offline := scoring.Compute(r.scored(func(c Check) bool { return c.Offline }), weights)
+	r.Layers = r.layers(offline)
+	r.Score.Offline = total(offline)
+	if r.Mode != ModeExtended {
+		return
+	}
+	extended := scoring.Compute(r.scored(func(Check) bool { return true }), weights)
+	for i, l := range extended.Layers {
+		s := layerScore(l)
+		r.Layers[i].Extended = &s
+	}
+	t := total(extended)
+	r.Score.Extended = &t
 }
 
-func (r *Report) scored() []scoring.Scored {
+// scored returns the checks that count in a score as scoring inputs.
+func (r *Report) scored(counts func(Check) bool) []scoring.Scored {
 	scored := make([]scoring.Scored, 0, len(r.Checks))
 	for _, c := range r.Checks {
+		if !counts(c) {
+			continue
+		}
 		scored = append(scored, scoring.Scored{
 			ID:       c.ID,
 			Layer:    c.Layer,
@@ -197,11 +214,15 @@ func (r *Report) layers(s scoring.Scores) []Layer {
 		layers = append(layers, Layer{
 			ID:      l.ID,
 			Weight:  l.Weight,
-			Offline: LayerScore{Score: fixed2(l.Score), Covered: l.Score != nil},
+			Offline: layerScore(l),
 			Checks:  ids,
 		})
 	}
 	return layers
+}
+
+func layerScore(l scoring.LayerScore) LayerScore {
+	return LayerScore{Score: fixed2(l.Score), Covered: l.Score != nil}
 }
 
 func total(s scoring.Scores) Total {
