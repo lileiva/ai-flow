@@ -262,6 +262,71 @@ test('a too generic user name is skipped with a note, the home dir and email sti
   assert.match(out.stderr, /local user name skipped: too generic/);
 });
 
+const NOT_CONFIGURED = 'private denylist not configured: generic rules only';
+
+function denylistFile(content) {
+  const file = path.join(tempDir('zq-denylist-'), 'zq-denylist');
+  fs.writeFileSync(file, content);
+  return file;
+}
+
+test('negative: an AIFLOW_HYGIENE_PATTERNS literal is reported as private-env:1 without printing the pattern (REQ-011 S1)', () => {
+  const repo = tempRepo({ 'a.md': 'ZQ-Synthetic-Corp rocks\n', 'b.md': 'zq-synthetic-corporate is a longer word\n' });
+  const r = runCli(repo, { AIFLOW_HYGIENE_PATTERNS: 'zq-synthetic-corp' });
+  assert.equal(r.status, 1, r.stdout);
+  assert.deepEqual(findingLines(r.stdout), ['a.md:1: private-env:1']);
+  assert.doesNotMatch(r.out, /zq-synthetic-corp/i);
+});
+
+test('negative: a denylist file pattern is reported as private-file:N (REQ-011 S2)', () => {
+  const file = denylistFile('# c\n\nzq-synthetic-tracker\n/zq-synthetic-re+gex/\n');
+  const repo = tempRepo({ 'a.md': 'plain\nsee zq-synthetic-tracker-123\nzq-synthetic-reeegex\n' });
+  const r = runCli(repo, { AIFLOW_HYGIENE_DENYLIST_FILE: file });
+  assert.equal(r.status, 1, r.stdout);
+  assert.deepEqual(findingLines(r.stdout), ['a.md:2: private-file:3', 'a.md:3: private-file:4']);
+  assert.doesNotMatch(r.out, /zq-synthetic-tracker|zq-synthetic-re/);
+  assert.ok(!r.out.includes(file) && !r.out.includes(path.dirname(file)), 'denylist path printed');
+});
+
+test('a denylist file at the default path under HOME is applied', () => {
+  const home = tempDir('zq-home-');
+  fs.mkdirSync(path.join(home, '.config', 'ai-flow'), { recursive: true });
+  fs.writeFileSync(path.join(home, '.config', 'ai-flow', 'public-hygiene-denylist'), 'zq-synthetic-tracker\n');
+  const repo = tempRepo({ 'a.md': 'zq-synthetic-tracker\n' });
+  const r = runCli(repo, { HOME: home });
+  assert.equal(r.status, 1, r.stdout);
+  assert.deepEqual(findingLines(r.stdout), ['a.md:1: private-file:1']);
+  assert.ok(!r.out.includes(NOT_CONFIGURED));
+});
+
+test('without a private file or env the run notes generic rules only and exits 0 (REQ-011 S3)', () => {
+  const repo = tempRepo({ 'a.md': 'plain\n' });
+  const r = runCli(repo);
+  assert.equal(r.status, 0, r.out);
+  assert.ok(r.stderr.includes(NOT_CONFIGURED), r.stderr);
+});
+
+test('a configured private rule prints no not-configured note (REQ-011 S4)', () => {
+  const repo = tempRepo({ 'a.md': 'plain\n' });
+  const viaEnv = runCli(repo, { AIFLOW_HYGIENE_PATTERNS: 'zq-synthetic-corp, /zq-synthetic-x/i' });
+  assert.equal(viaEnv.status, 0, viaEnv.out);
+  assert.ok(!viaEnv.out.includes(NOT_CONFIGURED), viaEnv.stderr);
+  assert.match(viaEnv.stderr, /private denylist: 0 file patterns, 2 env patterns/);
+  const viaFile = runCli(repo, { AIFLOW_HYGIENE_DENYLIST_FILE: denylistFile('zq-synthetic-tracker\n') });
+  assert.equal(viaFile.status, 0, viaFile.out);
+  assert.ok(!viaFile.out.includes(NOT_CONFIGURED), viaFile.stderr);
+  assert.match(viaFile.stderr, /private denylist: 1 file patterns, 0 env patterns/);
+});
+
+test('denylist comments and blank lines are ignored (REQ-011 S6)', () => {
+  const file = denylistFile('# zq-synthetic-word\n\n   \n  # zq-synthetic-other\nzq-synthetic-only\n');
+  const repo = tempRepo({ 'a.md': 'zq-synthetic-word\nzq-synthetic-other\n# c\n' });
+  const r = runCli(repo, { AIFLOW_HYGIENE_DENYLIST_FILE: file });
+  assert.equal(r.status, 0, r.stdout);
+  assert.deepEqual(findingLines(r.stdout), []);
+  assert.match(r.stderr, /private denylist: 1 file patterns, 0 env patterns/);
+});
+
 const importSpecifiers = (source) =>
   [...source.matchAll(/^\s*import\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]|\bimport\(\s*['"]([^'"]+)['"]\s*\)/gm)].map(
     (m) => m[1] ?? m[2],
