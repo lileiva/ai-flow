@@ -5,6 +5,7 @@ package baseline
 import (
 	"encoding/json"
 
+	"github.com/lileiva/ai-flow/plugins/ai-setup/contracts"
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/checkresult"
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/jsonx"
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/model"
@@ -63,4 +64,17 @@ func FromReport(r report.Report) Baseline {
 // Encode returns b in ai-setup's canonical JSON form.
 func (b Baseline) Encode() []byte {
 	return jsonx.Marshal(b)
+}
+
+// Parse decodes a baseline.v1 document, rejecting any document the schema
+// rejects, an unknown schemaVersion included.
+func Parse(doc []byte) (Baseline, error) {
+	if err := contracts.Validate(contracts.BaselineV1, doc); err != nil {
+		return Baseline{}, err
+	}
+	var b Baseline
+	// The schema has already checked every field's type, so decoding
+	// cannot fail.
+	_ = json.Unmarshal(doc, &b)
+	return b, nil
 }

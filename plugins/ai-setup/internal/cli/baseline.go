@@ -62,32 +62,9 @@ func runBaseline(args []string, stdout, stderr io.Writer) int {
 // returns false.
 func parseBaseline(args []string, stderr io.Writer) (baselineOptions, bool) {
 	var opts baselineOptions
-	fs := flag.NewFlagSet("baseline", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	fs.Usage = func() {
-		fmt.Fprintln(stderr, baselineUsage)
-		fs.PrintDefaults()
-	}
+	fs := repoFlagSet("baseline", baselineUsage, &opts, stderr)
 	fs.BoolVar(&opts.update, "update", false, "write the baseline (required: the baseline changes only on request)")
-	fs.StringVar(&opts.report, "report", "", "take the scores from this saved report `file` instead of auditing")
-	fs.StringVar(&opts.baseline, "baseline", "", "write the baseline to `file` instead of the config's or <repo>/"+defaultBaselinePath)
-	fs.StringVar(&opts.config, "config", "", "read the config from `file` instead of <repo>/"+config.FileName)
-	fs.Var(&opts.packDirs, "packs-dir", "also load third-party packs from `dir` (repeatable)")
-	if err := fs.Parse(args); err != nil {
-		return opts, false
-	}
-	if fs.NArg() == 0 {
-		fmt.Fprintln(stderr, "ai-setup: missing repo")
-		fs.Usage()
-		return opts, false
-	}
-	opts.repo = fs.Arg(0)
-	if err := fs.Parse(fs.Args()[1:]); err != nil {
-		return opts, false
-	}
-	if fs.NArg() > 0 {
-		fmt.Fprintf(stderr, "ai-setup: unexpected argument %q\n", fs.Arg(0))
-		fs.Usage()
+	if !parseRepoArgs(fs, args, &opts, stderr) {
 		return opts, false
 	}
 	if !opts.update {
@@ -96,6 +73,45 @@ func parseBaseline(args []string, stderr io.Writer) (baselineOptions, bool) {
 		return opts, false
 	}
 	return opts, true
+}
+
+// repoFlagSet is the flag set baseline and ratchet share: where the scores
+// come from, where the baseline lives, the config and the packs.
+func repoFlagSet(name, usage string, opts *baselineOptions, stderr io.Writer) *flag.FlagSet {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() {
+		fmt.Fprintln(stderr, usage)
+		fs.PrintDefaults()
+	}
+	fs.StringVar(&opts.report, "report", "", "take the scores from this saved report `file` instead of auditing")
+	fs.StringVar(&opts.baseline, "baseline", "", "use the baseline `file` instead of the config's or <repo>/"+defaultBaselinePath)
+	fs.StringVar(&opts.config, "config", "", "read the config from `file` instead of <repo>/"+config.FileName)
+	fs.Var(&opts.packDirs, "packs-dir", "also load third-party packs from `dir` (repeatable)")
+	return fs
+}
+
+// parseRepoArgs parses args as `<repo>` with the flags on either side of
+// it; on a usage error it reports to stderr and returns false.
+func parseRepoArgs(fs *flag.FlagSet, args []string, opts *baselineOptions, stderr io.Writer) bool {
+	if err := fs.Parse(args); err != nil {
+		return false
+	}
+	if fs.NArg() == 0 {
+		fmt.Fprintln(stderr, "ai-setup: missing repo")
+		fs.Usage()
+		return false
+	}
+	opts.repo = fs.Arg(0)
+	if err := fs.Parse(fs.Args()[1:]); err != nil {
+		return false
+	}
+	if fs.NArg() > 0 {
+		fmt.Fprintf(stderr, "ai-setup: unexpected argument %q\n", fs.Arg(0))
+		fs.Usage()
+		return false
+	}
+	return true
 }
 
 // offlineReport is the saved report --report names or, without it, a fresh
