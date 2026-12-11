@@ -358,6 +358,7 @@ const TRUST_410_CHECKS = {
   '4.1 REQ-074 continuation bound': ['tests/structure/verification-trust.test.mjs', 'negative: a core copy without a continuation bound is flagged (REQ-074 S2)'],
   '4.1 REQ-075 early stops': ['tests/structure/verification-trust.test.mjs', 'negative: a core copy missing the slow-test early stop is flagged naming it (REQ-075 S2)'],
   '4.2 REQ-076 headroom': ['tests/structure/verification-trust.test.mjs', 'negative: a core copy padded to cap minus 99 is flagged by the headroom check (REQ-076 S4)'],
+  '4.2 REQ-068 core rule-proposal bullet': ['tests/structure/verification-trust.test.mjs', 'negative: a core rule-proposal bullet that allows unattended approval is flagged (REQ-068 S4)'],
 };
 
 const TRUST_410_NEGATIVE_REQS = ['REQ-055', 'REQ-056', 'REQ-057', 'REQ-058', 'REQ-059', 'REQ-060', 'REQ-061', 'REQ-062', 'REQ-063', 'REQ-064', 'REQ-065', 'REQ-066', 'REQ-067', 'REQ-068', 'REQ-069', 'REQ-070', 'REQ-071', 'REQ-072', 'REQ-073', 'REQ-074', 'REQ-075', 'REQ-076', 'REQ-077'];

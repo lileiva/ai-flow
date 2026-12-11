@@ -121,6 +121,7 @@ Subagents never launch another phase agent and cannot ask the user, so they retu
 - `blocked`: load ai-flow:coordinating-apply and follow its blocked routing.
 - A text-only return is a report, not proof: check its status, evidence (exit codes) and artifact keys before calling a phase done. Not done while its agent or a background command still runs.
 - Unattended, continue a stopped phase at most 2 times, then stop and report. A long phase, a filling context, a slow test or "it should work" is no reason to stop early or call it done.
+- After archive, ask the user the archivist's rule proposals and relaunch it with the answers; unattended, approve none (they stay proposed).
 
 ### DAG State Updates
 
