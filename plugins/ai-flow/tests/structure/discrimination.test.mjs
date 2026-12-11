@@ -1,4 +1,4 @@
-// Discrimination audit (REQ-008 S1): every B2, B2b, 4.6 regression-watch, 4.7 TDD core card and 4.8 qa-verify check has a negative test that runs it on a seeded violation.
+// Discrimination audit (REQ-008 S1): every B2, B2b, 4.6 regression-watch, 4.7 TDD core card, 4.8 qa-verify and 4.9 structural-lessons check has a negative test that runs it on a seeded violation.
 // Also: main is untouched by B2 (REQ-022 S2).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -257,6 +257,68 @@ test('every 4.8 qa-verify check has a declared negative test (REQ-039 S3)', () =
   assert.deepEqual(missingNegatives(QA_48_CHECKS, readPluginFile), []);
 });
 
+// ---- 4.9 structural-lessons checks (REQ-028): check id -> [test file relative to the plugin root, negative test title] ----
+const STRUCTURAL_49_CHECKS = {
+  '2.2 REQ-001 record_suite parses a report file': ['tests/structure/run-sh.test.mjs', 'negative: a run.sh copy that greps a here-string of captured output is flagged (REQ-001 S4)'],
+  '2.2 REQ-002 no crash report on a passing suite': ['tests/structure/run-sh.test.mjs', 'negative: a passing suite prints no CRASHED and no tail section (REQ-002 S5)'],
+  '2.3 REQ-002 crash by signal': ['tests/structure/run-sh.test.mjs', 'a suite killed by a signal is reported CRASHED with the signal name (REQ-002 S2)'],
+  '2.3 REQ-002 crash with empty output': ['tests/structure/run-sh.test.mjs', 'a suite with empty output is reported CRASHED with 0 bytes and an empty tail (REQ-002 S3)'],
+  '2.4 REQ-003 suite below its floor': ['tests/structure/run-sh.test.mjs', 'a suite below its own floor fails naming the count and the floor (REQ-003 S1)'],
+  '2.4 REQ-003 pinned per-suite floors': ['tests/structure/run-sh.test.mjs', 'negative: a run.sh copy with the old single 790 floor or a structure floor below 750 is flagged (REQ-003 S3)'],
+  '2.5 REQ-004 shared working-git fixture': ['evals/tooling/test/overlay-git.test.mjs', 'negative: a scaffold without the working-git copy and an overlay shipping its own git.sh are each flagged (REQ-004)'],
+  '2.5 REQ-005 overlay git without the helper': ['evals/tooling/test/overlay-git.test.mjs', 'negative: an overlay script running git rev-parse HEAD without the helper is reported by path (REQ-005 S2)'],
+  '1.4 REQ-006 qa grader imports tdd internals': ['evals/tooling/test/bash-effects.test.mjs', 'negative: a qa.mjs copy importing READ_ONLY_COMMANDS from ./tdd.mjs is flagged (REQ-006 S2)'],
+  '1.4 REQ-006 redirected read stays a read': ['evals/tooling/test/qa.test.mjs', 'a read whose output goes to a file is still a read: no network call, no check run (REQ-006 S3)'],
+  '3.1 REQ-008 unknown flag': ['tests/structure/public-hygiene.test.mjs', 'negative: an unknown flag exits 2 with a usage message (REQ-008 S3)'],
+  '3.1 REQ-008 not a work tree': ['tests/structure/public-hygiene.test.mjs', 'negative: a directory outside a git work tree exits 2 with a diagnostic (REQ-008 S4)'],
+  '3.2 REQ-008 REQ-009 tracked home path': ['tests/structure/public-hygiene.test.mjs', 'negative: a tracked home path is reported as path:line: home-path and the path text is not printed (REQ-008 S2, REQ-009 S1)'],
+  '3.2 REQ-009 non-reserved email': ['tests/structure/public-hygiene.test.mjs', 'negative: a non-reserved email is reported with the email rule (REQ-009 S2)'],
+  '3.2 REQ-009 limit reset time zone': ['tests/structure/public-hygiene.test.mjs', 'negative: a CLI limit reset line with an Area/Location zone is reported (REQ-009 S4)'],
+  '3.2 REQ-009 home-slug, temp-path, claude-tmp and credential rules': ['tests/structure/public-hygiene.test.mjs', 'negative: home-slug, temp-path, claude-tmp and credential samples are each reported with their rule id'],
+  '3.3 REQ-009 allowlist entry needs a reason': ['tests/structure/public-hygiene.test.mjs', 'negative: an allowlist entry without a reason exits 2 naming the entry (REQ-009 S7)'],
+  '3.3 REQ-009 allowlist excludes private and local rules': ['tests/structure/public-hygiene.test.mjs', 'negative: an allowlist entry for a private or local rule exits 2'],
+  '3.3 REQ-009 unparsable or missing allowlist': ['tests/structure/public-hygiene.test.mjs', 'negative: an unparsable allowlist or a missing --allowlist file exits 2'],
+  '3.4 REQ-010 runtime local needles': ['tests/structure/public-hygiene.test.mjs', 'negative: runtime home dir and user name are reported as local-home and local-user without printing them (REQ-010 S1)'],
+  '3.5 REQ-011 env pattern': ['tests/structure/public-hygiene.test.mjs', 'negative: an AIFLOW_HYGIENE_PATTERNS literal is reported as private-env:1 without printing the pattern (REQ-011 S1)'],
+  '3.5 REQ-011 denylist file pattern': ['tests/structure/public-hygiene.test.mjs', 'negative: a denylist file pattern is reported as private-file:N (REQ-011 S2)'],
+  '3.6 REQ-011 unreadable denylist file': ['tests/structure/public-hygiene.test.mjs', 'negative: an unreadable AIFLOW_HYGIENE_DENYLIST_FILE exits 2, not the not-configured note (REQ-011 S5)'],
+  '3.6 REQ-008 invalid env regex': ['tests/structure/public-hygiene.test.mjs', 'negative: an invalid regex in AIFLOW_HYGIENE_PATTERNS exits 2 naming the source, not the pattern (REQ-008 S5)'],
+  '3.6 REQ-011 invalid denylist line': ['tests/structure/public-hygiene.test.mjs', 'negative: an invalid regex line in the denylist file exits 2 naming its line'],
+  '3.7 REQ-012 commit message home path': ['tests/structure/public-hygiene.test.mjs', 'negative: a home path in a commit message after origin/main is reported as commit:<sha12>:2: home-path (REQ-012 S1)'],
+  '3.7 REQ-012 explicit base not found': ['tests/structure/public-hygiene.test.mjs', 'negative: an explicit --base that names no commit exits 2'],
+  '1.1 REQ-014 cap literal outside the table': ['tests/structure/budgets.test.mjs', 'negative: a test source defining const DETAIL_CHAR_CAP = 9000 is flagged (REQ-014 S3)'],
+  '1.2 REQ-014 row over its cap': ['tests/structure/budgets.test.mjs', 'negative: a padded copy one unit over its cap is reported with size and cap (REQ-014 S4)'],
+  '1.2 REQ-015 negative headroom': ['tests/structure/budgets.test.mjs', 'negative: a fake entry over its cap has negative headroom (REQ-015 S2)'],
+  '0.1 REQ-016 always-loaded caps pinned': ['tests/structure/budgets.test.mjs', 'negative: a budgets copy with core 10001, tdd-card 241, core relabelled on-demand or core removed is flagged (REQ-016 S2-S4)'],
+  '2.11 REQ-017 core trims stay out': ['tests/structure/coordinator.test.mjs', 'negative: a core copy re-adding ## Peer Dependencies or ### Auto-invoke Rules is flagged (REQ-017 S2)'],
+  '2.12 REQ-018 needs_input qualifier': ['tests/structure/coordinator.test.mjs', 'negative: a core copy without the qa-verifier needs_input qualifier is flagged (REQ-018 S2)'],
+  '2.7 REQ-019 INCONCLUSIVE rationale once': ['tests/structure/practices.test.mjs', 'negative: a coordinating-qa copy repeating the environment rationale in Blocked returns is flagged (REQ-019 S2)'],
+  '2.6 REQ-020 map key parity': ['tests/structure/single-source.test.mjs', 'negative: a map with an undocumented deploy.zqSyntheticKey is reported (REQ-020 S3)'],
+  '1.2 REQ-021 qa-doc ceiling': ['tests/structure/budgets.test.mjs', 'negative: a budgets copy with qa-doc-words 2601 is flagged (REQ-021 S2)'],
+  '2.13 REQ-022 keys-read parity': ['tests/structure/docs.test.mjs', 'negative: an undocumented zqSyntheticKey read from .ai-flow.json is reported by the parity check (REQ-022 S3)'],
+  '2.14 REQ-023 task pack Constraints': ['tests/structure/coordinator.test.mjs', 'negative: a task pack without the Constraints bullet is flagged (REQ-023 S2)'],
+  '2.14 REQ-023 task pack evidence fields': ['tests/structure/coordinator.test.mjs', 'negative: a task pack whose evidence line lacks watch.command, watch.tier, watch.result, dispositions or out_of_watch is flagged for each (REQ-023 S3)'],
+  '2.14 REQ-023 Reason: for added tasks': ['tests/structure/coordinator.test.mjs', 'negative: an apply section without the Reason: rule for coordinator-added tasks is flagged (REQ-023 S4)'],
+  '2.8 REQ-024 archivist destination tag rule': ['tests/structure/practices.test.mjs', 'negative: an archivist copy without the destination tag rule is flagged (REQ-024 S5)'],
+  '2.9 REQ-024 untagged Retro item': ['tests/structure/practices.test.mjs', 'negative: a Retro with an untagged item flags only that item (REQ-024 S2)'],
+  '2.9 REQ-024 check item without a shape': ['tests/structure/practices.test.mjs', 'negative: a [check] item without a check shape is flagged; a [prose] item is not (REQ-024 S3)'],
+  '2.9 REQ-024 unknown Retro tag': ['tests/structure/practices.test.mjs', 'negative: a Retro item tagged [doc] is flagged (REQ-024 S4)'],
+  '2.10 REQ-025 archivist skill-creator hint': ['tests/structure/single-source.test.mjs', 'negative: an archivist copy without the skill-creator hint is flagged (REQ-025 S2)'],
+  '2.15 REQ-026 split rule present': ['tests/structure/single-source.test.mjs', 'negative: a persistence-contract copy without the split rule is flagged (REQ-026 S2)'],
+  '2.15 REQ-026 no 50k threshold': ['tests/structure/single-source.test.mjs', 'negative: a copy stating a 50k split threshold is flagged (REQ-026 S3)'],
+  '4.1 REQ-027 shared negatives across registries': ['tests/structure/discrimination.test.mjs', 'negative: two registries sharing a title with no supersedes mark are both reported; a marked pair is not (REQ-027 S2, S3)'],
+  '4.2 REQ-028 audit flags a missing negative': ['tests/structure/discrimination.test.mjs', 'negative: the audit flags a check whose negative test does not exist'],
+};
+
+// structural-lessons requirements whose spec scenarios include a negative (REQ-007 is deferred to 4.10.0).
+const STRUCTURAL_49_NEGATIVE_REQS = ['REQ-001', 'REQ-002', 'REQ-003', 'REQ-004', 'REQ-005', 'REQ-006', 'REQ-008', 'REQ-009', 'REQ-010', 'REQ-011', 'REQ-012', 'REQ-014', 'REQ-015', 'REQ-016', 'REQ-017', 'REQ-018', 'REQ-019', 'REQ-020', 'REQ-021', 'REQ-022', 'REQ-023', 'REQ-024', 'REQ-025', 'REQ-026', 'REQ-027'];
+
+test('every 4.9 structural-lessons check has a declared negative test (REQ-028 S1)', () => {
+  const reqs = new Set(Object.keys(STRUCTURAL_49_CHECKS).flatMap((id) => id.match(/REQ-\d{3}/g) ?? []));
+  assert.deepEqual(STRUCTURAL_49_NEGATIVE_REQS.filter((r) => !reqs.has(r)), [], 'requirements with no entry in STRUCTURAL_49_CHECKS');
+  assert.deepEqual(missingNegatives(STRUCTURAL_49_CHECKS, readPluginFile), []);
+});
+
 // ---- shared negatives across registries (REQ-027) ----
 // Registries in release order, each with the directory its paths are relative to (from the plugin root).
 const REGISTRIES = [
@@ -265,6 +327,7 @@ const REGISTRIES = [
   [WATCH_CHECKS, ''],
   [CARD_47_CHECKS, ''],
   [QA_48_CHECKS, ''],
+  [STRUCTURAL_49_CHECKS, ''],
 ];
 
 /** Groups of ids naming the same [file, title] where a later id does not supersede an earlier one of its group. */
