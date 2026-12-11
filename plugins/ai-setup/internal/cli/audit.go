@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"time"
 
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/config"
@@ -29,9 +30,14 @@ type auditOptions struct {
 	config   string
 }
 
-func runAudit(args []string, stdout, stderr io.Writer) int {
+func runAudit(args []string, stdout, stderr io.Writer, env []string) int {
 	opts, ok := parseAudit(args, stderr)
 	if !ok {
+		return exitUsage
+	}
+	at, err := generatedAt(env)
+	if err != nil {
+		fmt.Fprintf(stderr, "ai-setup: %v\n", err)
 		return exitUsage
 	}
 	cfg, err := config.Load(opts.repo, opts.config)
@@ -44,7 +50,7 @@ func runAudit(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "ai-setup: loading packs: %v\n", err)
 		return exitUsage
 	}
-	r := audit(opts, all, cfg)
+	r := audit(opts, all, cfg, at)
 	if err := writeOutput(opts.jsonOut, jsonx.Marshal(r), stdout); err != nil {
 		fmt.Fprintf(stderr, "ai-setup: writing report: %v\n", err)
 		return exitUsage
@@ -83,7 +89,7 @@ func parseAudit(args []string, stderr io.Writer) (auditOptions, bool) {
 	return opts, true
 }
 
-func audit(opts auditOptions, all []packs.Pack, cfg config.Config) report.Report {
+func audit(opts auditOptions, all []packs.Pack, cfg config.Config, at time.Time) report.Report {
 	// Abs fails only when the working directory has been removed, which
 	// leaves nothing to audit.
 	abs, _ := filepath.Abs(opts.repo)
@@ -91,7 +97,7 @@ func audit(opts auditOptions, all []packs.Pack, cfg config.Config) report.Report
 	// start and are reported as errors.
 	self, _ := os.Executable()
 	repoFS := repofs.Open(abs)
-	r := report.New(auditMode(opts.offline), time.Now())
+	r := report.New(auditMode(opts.offline), at)
 	var entries []report.Entry
 	var specs []runner.Spec
 	for _, p := range all {
@@ -134,6 +140,28 @@ func audit(opts auditOptions, all []packs.Pack, cfg config.Config) report.Report
 	r.Warnings = append(r.Warnings, cfg.Warnings(loadedIDs(all))...)
 	r.Finish(cfg.Weights.Layers)
 	return r
+}
+
+// sourceDateEpochEnv fixes the report time for reproducible runs, as in
+// https://reproducible-builds.org/specs/source-date-epoch/.
+const sourceDateEpochEnv = "SOURCE_DATE_EPOCH"
+
+// latestEpoch is 9999-12-31T23:59:59Z, the last time report.v1's
+// four-digit year can hold.
+const latestEpoch = 253402300799
+
+// generatedAt is the time SOURCE_DATE_EPOCH names, or now when it is unset
+// or empty.
+func generatedAt(env []string) (time.Time, error) {
+	value := getenv(env, sourceDateEpochEnv)
+	if value == "" {
+		return time.Now(), nil
+	}
+	seconds, err := strconv.ParseInt(value, 10, 64)
+	if err != nil || seconds < 0 || seconds > latestEpoch {
+		return time.Time{}, fmt.Errorf("%s %q: want whole seconds since 1970-01-01T00:00:00Z, from 0 to %d", sourceDateEpochEnv, value, latestEpoch)
+	}
+	return time.Unix(seconds, 0), nil
 }
 
 func auditMode(offline bool) report.Mode {

@@ -1,0 +1,356 @@
+{
+  "schemaVersion": 1,
+  "generator": {
+    "name": "ai-setup",
+    "version": "0.1.0"
+  },
+  "generatedAt": "1970-01-01T00:00:00Z",
+  "repo": {},
+  "mode": "offline",
+  "packs": [
+    {
+      "name": "core",
+      "version": "0.1.0",
+      "detected": true,
+      "source": "embedded"
+    },
+    {
+      "name": "github-actions",
+      "version": "0.1.0",
+      "detected": true,
+      "source": "embedded"
+    },
+    {
+      "name": "nx-monorepo",
+      "version": "0.1.0",
+      "detected": true,
+      "source": "embedded"
+    },
+    {
+      "name": "typescript-node",
+      "version": "0.1.0",
+      "detected": true,
+      "source": "embedded"
+    }
+  ],
+  "layers": [
+    {
+      "id": "ci",
+      "weight": 1,
+      "offline": {
+        "score": 0.50,
+        "covered": true
+      },
+      "extended": null,
+      "checks": [
+        "github-actions/ci-on-pull-request",
+        "nx-monorepo/module-boundaries-effective"
+      ]
+    },
+    {
+      "id": "coverage",
+      "weight": 1,
+      "offline": {
+        "score": 1.00,
+        "covered": true
+      },
+      "extended": null,
+      "checks": [
+        "typescript-node/coverage-threshold-configured"
+      ]
+    },
+    {
+      "id": "escapes",
+      "weight": 1,
+      "offline": {
+        "score": 0.98,
+        "covered": true
+      },
+      "extended": null,
+      "checks": [
+        "typescript-node/escape-hatch-count"
+      ]
+    },
+    {
+      "id": "secrets",
+      "weight": 1,
+      "offline": {
+        "score": 0.00,
+        "covered": true
+      },
+      "extended": null,
+      "checks": [
+        "github-actions/secret-scanning-in-ci"
+      ]
+    },
+    {
+      "id": "qa-deploy",
+      "weight": 1,
+      "offline": {
+        "score": 1.00,
+        "covered": true
+      },
+      "extended": null,
+      "checks": [
+        "github-actions/qa-deploy-gated-on-ci"
+      ]
+    },
+    {
+      "id": "prod-protection",
+      "weight": 1,
+      "offline": {
+        "score": 0.50,
+        "covered": true
+      },
+      "extended": null,
+      "checks": [
+        "github-actions/codeowners-present",
+        "github-actions/prod-deploy-uses-environment",
+        "github-actions/prod-environment-reviewers"
+      ]
+    },
+    {
+      "id": "post-deploy-verify",
+      "weight": 1,
+      "offline": {
+        "score": 0.75,
+        "covered": true
+      },
+      "extended": null,
+      "checks": [
+        "core/qa-verify-map-present",
+        "github-actions/post-deploy-smoke"
+      ]
+    },
+    {
+      "id": "agent-context",
+      "weight": 1,
+      "offline": {
+        "score": 1.00,
+        "covered": true
+      },
+      "extended": null,
+      "checks": [
+        "core/agent-instructions-present"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "core/agent-instructions-present",
+      "pack": "core",
+      "layer": "agent-context",
+      "weight": 1,
+      "offline": true,
+      "status": "pass",
+      "score": 1,
+      "summary": "",
+      "evidence": []
+    },
+    {
+      "id": "core/qa-verify-map-present",
+      "pack": "core",
+      "layer": "post-deploy-verify",
+      "weight": 1,
+      "offline": true,
+      "status": "pass",
+      "score": 1,
+      "summary": "",
+      "evidence": []
+    },
+    {
+      "id": "github-actions/ci-on-pull-request",
+      "pack": "github-actions",
+      "layer": "ci",
+      "weight": 1,
+      "offline": true,
+      "status": "pass",
+      "score": 1,
+      "summary": "",
+      "evidence": []
+    },
+    {
+      "id": "github-actions/codeowners-present",
+      "pack": "github-actions",
+      "layer": "prod-protection",
+      "weight": 1,
+      "offline": true,
+      "status": "pass",
+      "score": 1,
+      "summary": "",
+      "evidence": []
+    },
+    {
+      "id": "github-actions/post-deploy-smoke",
+      "pack": "github-actions",
+      "layer": "post-deploy-verify",
+      "weight": 1,
+      "offline": true,
+      "status": "warn",
+      "score": 0.5,
+      "summary": "deploy workflows are not followed by a smoke test or health check",
+      "evidence": [
+        {
+          "path": ".github/workflows/deploy-prod.yml",
+          "line": 2,
+          "message": "no smoke test or health check runs after deploy job(s) [\"deploy\"]"
+        }
+      ]
+    },
+    {
+      "id": "github-actions/prod-deploy-uses-environment",
+      "pack": "github-actions",
+      "layer": "prod-protection",
+      "weight": 1,
+      "offline": true,
+      "status": "fail",
+      "score": 0,
+      "summary": "production deploy jobs do not declare an environment",
+      "evidence": [
+        {
+          "path": ".github/workflows/deploy-prod.yml",
+          "line": 6,
+          "message": "production deploy job \"deploy\" declares no environment"
+        }
+      ],
+      "recipe": "github-actions/prod-environment-reviewers"
+    },
+    {
+      "id": "github-actions/prod-environment-reviewers",
+      "pack": "github-actions",
+      "layer": "prod-protection",
+      "weight": 1,
+      "offline": false,
+      "status": "unavailable",
+      "score": null,
+      "summary": "missing requirement: gh",
+      "evidence": []
+    },
+    {
+      "id": "github-actions/qa-deploy-gated-on-ci",
+      "pack": "github-actions",
+      "layer": "qa-deploy",
+      "weight": 1,
+      "offline": true,
+      "status": "pass",
+      "score": 1,
+      "summary": "",
+      "evidence": []
+    },
+    {
+      "id": "github-actions/secret-scanning-in-ci",
+      "pack": "github-actions",
+      "layer": "secrets",
+      "weight": 1,
+      "offline": true,
+      "status": "fail",
+      "score": 0,
+      "summary": "no workflow runs a secret scanner on pull_request or push",
+      "evidence": [],
+      "recipe": "github-actions/secret-scanning"
+    },
+    {
+      "id": "nx-monorepo/module-boundaries-effective",
+      "pack": "nx-monorepo",
+      "layer": "ci",
+      "weight": 1,
+      "offline": true,
+      "status": "fail",
+      "score": 0,
+      "summary": "module boundaries are not enforced: 1 project(s) without tags",
+      "evidence": [
+        {
+          "path": "libs/util/project.json",
+          "message": "project has no tags, so no depConstraint applies to it"
+        }
+      ],
+      "metrics": {
+        "catchAll": {
+          "value": 0,
+          "better": "lower"
+        },
+        "untaggedProjects": {
+          "value": 1,
+          "better": "lower"
+        }
+      }
+    },
+    {
+      "id": "typescript-node/coverage-threshold-configured",
+      "pack": "typescript-node",
+      "layer": "coverage",
+      "weight": 1,
+      "offline": true,
+      "status": "pass",
+      "score": 1,
+      "summary": "",
+      "evidence": []
+    },
+    {
+      "id": "typescript-node/escape-hatch-count",
+      "pack": "typescript-node",
+      "layer": "escapes",
+      "weight": 1,
+      "offline": true,
+      "status": "warn",
+      "score": 0.9803921568627451,
+      "summary": "1 escape hatch in source files",
+      "evidence": [
+        {
+          "path": ".",
+          "message": "1 @ts-expect-error"
+        },
+        {
+          "path": "src/sum.ts",
+          "line": 2,
+          "message": "1 escape hatch"
+        }
+      ],
+      "metrics": {
+        "c8Ignore": {
+          "value": 0,
+          "better": "lower"
+        },
+        "count": {
+          "value": 1,
+          "better": "lower"
+        },
+        "eslintDisable": {
+          "value": 0,
+          "better": "lower"
+        },
+        "istanbulIgnore": {
+          "value": 0,
+          "better": "lower"
+        },
+        "tsExpectError": {
+          "value": 1,
+          "better": "lower"
+        },
+        "tsIgnore": {
+          "value": 0,
+          "better": "lower"
+        },
+        "tsNocheck": {
+          "value": 0,
+          "better": "lower"
+        },
+        "v8Ignore": {
+          "value": 0,
+          "better": "lower"
+        }
+      }
+    }
+  ],
+  "score": {
+    "offline": {
+      "total": 7.16,
+      "coverage": {
+        "covered": 8,
+        "of": 8
+      }
+    },
+    "extended": null
+  },
+  "warnings": []
+}
