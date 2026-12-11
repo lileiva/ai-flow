@@ -764,3 +764,23 @@ test('negative: an archivist copy without the one-time bootstrap is flagged (REQ
   assert.notEqual(copy, archivist);
   assert.deepEqual(rulesLedgerProblems(copy), ['no one-time bootstrap']);
 });
+
+const engramFallback = read('skills/_shared/engram-fallback.md');
+const LEDGER_KEY = /flow-lessons\/\{project(-name)?\}/;
+
+function ledgerKeyProblems(conventionText, fallbackText) {
+  return [
+    ['engram-convention', conventionText],
+    ['engram-fallback', fallbackText],
+  ].filter(([, text]) => !LEDGER_KEY.test(text)).map(([doc]) => `${doc} lacks flow-lessons`);
+}
+
+test('engram-convention and engram-fallback name flow-lessons/{project-name} (REQ-067 S2)', () => {
+  assert.deepEqual(ledgerKeyProblems(engramConvention, engramFallback), []);
+});
+
+test('negative: an engram-fallback copy without flow-lessons is flagged (REQ-067 S2)', () => {
+  const copy = engramFallback.replace(/^- [^\n]*flow-lessons[^\n]*\n/m, '');
+  assert.notEqual(copy, engramFallback);
+  assert.deepEqual(ledgerKeyProblems(engramConvention, copy), ['engram-fallback lacks flow-lessons']);
+});

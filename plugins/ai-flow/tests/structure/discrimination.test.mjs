@@ -351,6 +351,7 @@ const TRUST_410_CHECKS = {
   '3.2 REQ-068 threshold and recommended option': ['tests/structure/verification-trust.test.mjs', 'negative: an archivist copy without the threshold or recommending approval is flagged (REQ-068 S4)'],
   '3.2 REQ-069 unseen prune': ['tests/structure/verification-trust.test.mjs', 'negative: an archivist copy without the unseen-changes prune rule is flagged (REQ-069 S2)'],
   '3.2 REQ-070 bootstrap': ['tests/structure/verification-trust.test.mjs', 'negative: an archivist copy without the one-time bootstrap is flagged (REQ-070 S1)'],
+  '3.3 REQ-067 fallback names the ledger': ['tests/structure/verification-trust.test.mjs', 'negative: an engram-fallback copy without flow-lessons is flagged (REQ-067 S2)'],
 };
 
 const TRUST_410_NEGATIVE_REQS = ['REQ-055', 'REQ-056', 'REQ-057', 'REQ-058', 'REQ-059', 'REQ-060', 'REQ-061', 'REQ-062', 'REQ-063', 'REQ-064', 'REQ-065', 'REQ-066', 'REQ-067', 'REQ-068', 'REQ-069', 'REQ-070', 'REQ-077'];

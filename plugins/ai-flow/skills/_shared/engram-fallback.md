@@ -28,3 +28,4 @@ Any one of these signals means engram is unavailable:
 - Nothing survives the session: when the conversation ends or is compacted, artifacts and state are lost.
 - `/ai-flow:flow-continue` cannot resume a change started in degraded mode.
 - Long changes become expensive, because artifacts travel in prompts instead of being read on demand.
+- The lessons ledger `flow-lessons/{project-name}` is not read or written; the archivist lists the Retro keys in its report only.
