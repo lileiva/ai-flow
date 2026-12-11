@@ -58,6 +58,8 @@ When saving an artifact:
 - **Status**: draft | approved | superseded
 ```
 
+Engram cuts long observations short, so split an artifact above about 45,000 chars into numbered part keys before saving. The base key (`flow/{change-name}/{type}`) holds part 1 and starts with an index of every part key; the other parts go to `flow/{change-name}/{type}-part-2` ... `{type}-part-N`. End the last part with a marker line (for example `END OF PLAN`), and after saving read each part back with `mem_get_observation` and check its tail. For records that grow during a phase, prefer one key per task (as `flow/{change-name}/apply-evidence-{task_id}`) over an append-only record that outgrows the limit.
+
 ## Upsert Behavior
 
 Saving to an existing topic key overwrites the previous content. This is intentional — each artifact has exactly one current version. The engram history preserves previous versions.

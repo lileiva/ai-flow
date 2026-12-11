@@ -436,6 +436,40 @@ test('negative: a doc restating the numbered mem_search / mem_get_observation st
   assert.ok(NUMBERED_RECOVERY('1. `mem_search(query: k)` -> id\n2. `mem_get_observation(id)` -> content\n'));
 });
 
+// ---- engram size rule: split large artifacts into indexed part keys below the ~50k search truncation ----
+
+const ENGRAM_DOCS = ['skills/_shared/engram-convention.md', 'skills/_shared/persistence-contract.md'];
+const SPLIT_RULE_ELEMENTS = [
+  [/45,000|45k/, 'no 45k split threshold'],
+  [/part-2|part-N|numbered part/i, 'no numbered part keys'],
+  [/\bindex\b/i, 'no index of the parts'],
+  [/\btail\b/i, 'no tail check after saving'],
+  [/per-task|one key per task/i, 'no per-task keys preference'],
+];
+
+/** Problems of the engram size rule, read from the paragraphs of `text` that talk about splitting. */
+function engramSizeRuleProblems(text, name) {
+  const rule = text.split(/\n\s*\n/).filter((p) => /\bsplit/i.test(p)).join('\n\n');
+  const problems = SPLIT_RULE_ELEMENTS.filter(([re]) => !re.test(rule)).map(([, problem]) => `${name}: ${problem}`);
+  if (/\b50(,000|k)\b/i.test(rule)) problems.push(`${name}: 50k split threshold`);
+  return problems;
+}
+
+test('engram-convention.md and persistence-contract.md state the 45k split rule (REQ-026 S1)', () => {
+  assert.deepEqual(ENGRAM_DOCS.flatMap((rel) => engramSizeRuleProblems(read(rel), path.basename(rel))), []);
+});
+
+test('negative: a persistence-contract copy without the split rule is flagged (REQ-026 S2)', () => {
+  const pc = read('skills/_shared/persistence-contract.md');
+  const withoutRule = pc.split(/\n\s*\n/).filter((p) => !/\bsplit/i.test(p)).join('\n\n');
+  assert.deepEqual(engramSizeRuleProblems(withoutRule, 'persistence-contract.md'), SPLIT_RULE_ELEMENTS.map(([, problem]) => `persistence-contract.md: ${problem}`));
+});
+
+test('negative: a copy stating a 50k split threshold is flagged (REQ-026 S3)', () => {
+  const pc = read('skills/_shared/persistence-contract.md').replaceAll(/45,000|45k/g, '50,000');
+  assert.deepEqual(engramSizeRuleProblems(pc, 'persistence-contract.md'), ['persistence-contract.md: no 45k split threshold', 'persistence-contract.md: 50k split threshold']);
+});
+
 // ---- topic-key consistency (replaces the per-file brainstorm greps) ----
 
 /** Rows `| Artifact | `flow/{change-name}/<type>` | ... |` of a markdown table, as {artifact, type, rest}. */
