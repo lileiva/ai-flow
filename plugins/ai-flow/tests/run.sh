@@ -12,7 +12,7 @@
 # Self-test overrides (used by tests/structure/run-sh.test.mjs only; do not lower the floor elsewhere):
 #   AIFLOW_TESTS_STRUCTURE_GLOB  space-separated globs, relative to the repo root or absolute
 #   AIFLOW_TESTS_EVALS_CMD       command for the evals tooling step
-#   AIFLOW_TESTS_MIN_STRUCTURE   structure-suite floor (default 800: 90% of the 889 structure tests at 4.9.0,
+#   AIFLOW_TESTS_MIN_STRUCTURE   structure-suite floor (default 860: 90% of the 963 structure tests at 4.10.0,
 #                                rounded down to a multiple of 10, never below 750; catches a suite that ran no tests)
 #   AIFLOW_TESTS_MIN_EVALS       evals-suite floor (default 530: 90% of the 597 evals tests at 4.9.0,
 #                                rounded down to a multiple of 10)
@@ -37,7 +37,7 @@ cd "$REPO_ROOT" || exit 1
 
 STRUCTURE_GLOB="${AIFLOW_TESTS_STRUCTURE_GLOB:-plugins/ai-flow/tests/structure/*.test.mjs}"
 EVALS_CMD="${AIFLOW_TESTS_EVALS_CMD:-bash plugins/ai-flow/tests/test_evals_tooling.sh}"
-MIN_STRUCTURE="${AIFLOW_TESTS_MIN_STRUCTURE:-800}"
+MIN_STRUCTURE="${AIFLOW_TESTS_MIN_STRUCTURE:-860}"
 MIN_EVALS="${AIFLOW_TESTS_MIN_EVALS:-530}"
 MIN_EXECUTED="${AIFLOW_TESTS_MIN_EXECUTED:-$((MIN_STRUCTURE + MIN_EVALS))}"
 EVAL_CACHE_DIR="${AIFLOW_TESTS_EVAL_CACHE_DIR:-$REPO_ROOT/.eval-cache}"

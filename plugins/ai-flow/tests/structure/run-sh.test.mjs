@@ -190,10 +190,54 @@ test('a suite below its own floor fails naming the count and the floor (REQ-003 
   assert.match(r.last, /^executed: 5 /);
 });
 
+const STRUCTURE_FLOOR_DEFAULT_RE = /\$\{AIFLOW_TESTS_MIN_STRUCTURE:-(\d+)\}/;
+
+export function defaultStructureFloor(runShText) {
+  const match = STRUCTURE_FLOOR_DEFAULT_RE.exec(runShText);
+  if (!match) throw new Error('run.sh has no ${AIFLOW_TESTS_MIN_STRUCTURE:-<n>} default');
+  return Number(match[1]);
+}
+
 test('the default structure floor catches a missing structure suite (REQ-003 S2)', () => {
+  const floor = defaultStructureFloor(fs.readFileSync(RUN_SH, 'utf8'));
   const r = runSh({ AIFLOW_TESTS_MIN_STRUCTURE: undefined, AIFLOW_TESTS_MIN_EXECUTED: undefined });
   assert.notEqual(r.status, 0);
-  assert.match(r.stdout, /FAIL: structure executed 2 is below its floor 800/);
+  assert.match(r.stdout, new RegExp(`FAIL: structure executed 2 is below its floor ${floor}\\n`));
+});
+
+const FLOOR_49 = 800;
+
+/** Lines that may state the floor's basis: the default line, the line above it, and the header entry documenting it. */
+function floorBasisLines(runShText) {
+  const lines = runShText.split('\n');
+  const at = lines.findIndex((l) => STRUCTURE_FLOOR_DEFAULT_RE.test(l));
+  const doc = lines.findIndex((l) => /^#\s+AIFLOW_TESTS_MIN_STRUCTURE\b/.test(l));
+  return [lines[at], lines[at - 1], ...(doc < 0 ? [] : [lines[doc], lines[doc + 1]])].filter(Boolean);
+}
+
+/** The 4.10.0 ratchet: the default structure floor is above the 4.9.0 value and its comment names 4.10.0. */
+export function floorRatchetProblems(runShText) {
+  const problems = [];
+  const floor = defaultStructureFloor(runShText);
+  if (floor <= FLOOR_49) problems.push(`structure floor ${floor} is not above the 4.9.0 value ${FLOOR_49}`);
+  if (!floorBasisLines(runShText).some((l) => l.includes('4.10.0'))) problems.push('floor comment does not name 4.10.0');
+  return problems;
+}
+
+test('the default structure floor is above the 4.9.0 value and names 4.10.0 as its basis (REQ-081 S3)', () => {
+  const real = fs.readFileSync(RUN_SH, 'utf8');
+  assert.deepEqual(floorRatchetProblems(real), []);
+  assert.deepEqual(floorPinProblems(real), []);
+});
+
+test('negative: a run.sh copy whose default floor stays at the 4.9.0 value is flagged (REQ-081 S4)', () => {
+  const real = fs.readFileSync(RUN_SH, 'utf8');
+  const reverted = real.replace(STRUCTURE_FLOOR_DEFAULT_RE, `\${AIFLOW_TESTS_MIN_STRUCTURE:-${FLOOR_49}}`).replaceAll('4.10.0', '4.9.0');
+  assert.notEqual(reverted, real);
+  assert.deepEqual(floorRatchetProblems(reverted), [
+    `structure floor ${FLOOR_49} is not above the 4.9.0 value ${FLOOR_49}`,
+    'floor comment does not name 4.10.0',
+  ]);
 });
 
 /** Default floors in run.sh: a structure floor of at least 750 and a total derived from the suite floors. */
