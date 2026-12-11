@@ -19,6 +19,7 @@ For the historical v3 design document (archived, not maintained), see [docs/arch
 
 - [Claude Code](https://claude.ai/claude-code) (tested on 2.1.304)
 - Optional: [engram](https://github.com/gentleman-programming/engram) for artifact persistence across sessions. It is a separate plugin (`engram@engram`), not part of AI-Flow. Without it, AI-Flow passes artifacts inline within one session (see `plugins/ai-flow/skills/_shared/engram-fallback.md`).
+- Optional: superpowers for systematic-debugging and other discipline skills. Install: `claude plugin add superpowers`
 
 ### Step 1: Add the marketplace
 

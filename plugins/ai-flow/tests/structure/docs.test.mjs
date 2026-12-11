@@ -52,6 +52,29 @@ test('negative: a README pointing at another engram repo is flagged', () => {
   assert.deepEqual(engramClaimProblems(bad, url), ['other engram URL https://github.com/anthropics/engram']);
 });
 
+// ---- peer dependency guidance lives outside the core (REQ-017 S4) ----
+
+/** The first "### Prerequisites" subsection of a README (the install prerequisites). */
+const prerequisitesOf = (readme) => readme.match(/^### Prerequisites\n([\s\S]*?)(?=^#{1,3} )/m)?.[1] ?? '';
+
+/** Companions a README Prerequisites section or the SessionStart hook does not name with an install hint. */
+export function peerGuidanceProblems(readme, hook) {
+  const p = [];
+  const prereq = prerequisitesOf(readme);
+  for (const name of ['engram', 'superpowers']) {
+    const line = prereq.split('\n').find((l) => l.toLowerCase().includes(name));
+    if (!line) p.push(`README Prerequisites lacks ${name}`);
+    else if (!/optional/i.test(line)) p.push(`README Prerequisites does not mark ${name} optional`);
+  }
+  if (!/claude plugin add superpowers/.test(hook)) p.push('hook lacks the superpowers install hint');
+  if (!/Install from: https:\/\/\S+engram/.test(hook)) p.push('hook lacks the engram install hint');
+  return p;
+}
+
+test('README Prerequisites and the SessionStart hook name engram and superpowers as optional companions (REQ-017 S4)', () => {
+  assert.deepEqual(peerGuidanceProblems(readRepo('README.md'), readPlugin('hooks/session-start')), []);
+});
+
 // ---- the initializer writes .ai-flow.json, so it is not labelled read-only (REQ-011 S4, REQ-020 S1) ----
 
 /** Problems with the initializer row of a markdown agents table. */

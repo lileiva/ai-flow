@@ -11,9 +11,9 @@
 // | b1 REQ-010-S1 using-ai-flow: Flow Commands                         | kept     | same |
 // | b1 REQ-010-S1 using-ai-flow: Command -> Agent Mapping              | kept     | same |
 // | b1 REQ-010-S1 using-ai-flow: Dependency Graph                      | kept     | same |
-// | b1 REQ-010-S1 using-ai-flow: Auto-invoke                           | kept     | same |
-// | b1 REQ-010-S1 using-ai-flow: Orchestrator Rules                    | kept     | same |
-// | b1 REQ-010-S1 using-ai-flow: Peer Dependencies                     | kept     | same |
+// | b1 REQ-010-S1 using-ai-flow: Auto-invoke                           | dropped  | 4.9.0 D3 trim; homes: coordinator protocol / session-start hook + README (REQ-017) |
+// | b1 REQ-010-S1 using-ai-flow: Orchestrator Rules                    | kept     | 'required sections: skills/using-ai-flow/SKILL.md' (Coordinator protocol) |
+// | b1 REQ-010-S1 using-ai-flow: Peer Dependencies                     | dropped  | 4.9.0 D3 trim; homes: coordinator protocol / session-start hook + README (REQ-017) |
 // | b1 REQ-010-S2 using-ai-flow: SUBAGENT-STOP guard                   | kept     | 'using-ai-flow keeps the SUBAGENT-STOP guard' |
 // | b1 REQ-010-S3 using-ai-flow mentions "agents/orchestrator.md"      | replaced | Task 2.5: names `ai-flow:orchestrator` (path refs are now forbidden, REQ-005) |
 // | b1 REQ-010 metadata scope:                                         | dropped  | skill-sync retired (REQ-027); keys stay, B3 decides (decision 5) |
@@ -58,7 +58,7 @@
 // | b2 REQ-012 S1 proposer: flow/{change-name}/brainstorm              | replaced | 'topic keys: ...' (consumer table row) + 'proposer treats the brainstorm as optional' |
 // | b2 REQ-012 S1 proposer: OPTIONAL                                   | kept     | 'proposer treats the brainstorm as optional' |
 // | b2 REQ-012 S2 proposer: "not found"                                | kept     | same |
-// | b2 REQ-008 S1 orchestrator: Skill Creation Detection               | kept     | 'required sections: agents/orchestrator.md' |
+// | b2 REQ-008 S1 orchestrator: Skill Creation Detection               | replaced | 'orchestrator suggests (never forces) skill creation' (archivist Retro since 4.9.0, REQ-025; heading dropped from the core, REQ-017) |
 // | b2 REQ-008 S1 orchestrator: "reusable pattern"                     | kept     | 'orchestrator suggests (never forces) skill creation' (archivist Retro since 4.9.0, REQ-025) |
 // | b2 REQ-008 S3 orchestrator: skill-creator                          | kept     | same (archivist Retro) |
 // | b2 REQ-008 S4 orchestrator: "suggest"                              | kept     | same (archivist Retro) |
@@ -129,7 +129,7 @@ function section(text, re) {
 // ---- required sections (REQ-003 S2) ----
 
 const REQUIRED_SECTIONS = {
-  'skills/using-ai-flow/SKILL.md': [/Skill Creation Detection/, /Identity Inheritance/, /^Instruction Priority$/, /^Flow Commands$/, /Agent Mapping/, /^Dependency Graph$/, /^Auto-invoke/, /^Coordinator protocol$/, /^Peer Dependencies$/],
+  'skills/using-ai-flow/SKILL.md': [/Identity Inheritance/, /^Instruction Priority$/, /^Flow Commands$/, /Agent Mapping/, /^Dependency Graph$/, /^Coordinator protocol$/],
   'skills/coordinating-commands/SKILL.md': [/Command procedures/, /Artifact Tracking/],
   'skills/coordinating-apply/SKILL.md': [/Coordinating apply/, /Rework Protocol/, /Ecosystem Enhancement/],
   'skills/coordinating-qa/SKILL.md': [/Coordinating qa-verify/, /Routing/, /^QA gate$/, /^QA rework$/],

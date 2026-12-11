@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  PLUGIN_ROOT, listRuntimeMd, extractReadRefs, checkReadRefs,
+  PLUGIN_ROOT, REPO_ROOT, listRuntimeMd, extractReadRefs, checkReadRefs,
   findRelativePaths, findBarePrefixes, extractQualifiedRefs, resolveQualifiedRef, applyAllowlist, scan,
 } from '../lib/plugin-files.mjs';
 
@@ -168,9 +168,10 @@ test('negative: a mapping row with a file path and no agent name is flagged', ()
   assert.deepEqual(rows.filter((r) => !r.refs.some((n) => resolveQualifiedRef(n) === 'agent')).length, 1);
 });
 
-test('using-ai-flow does not claim TDD comes from superpowers', () => {
-  const line = usingText().split('\n').find((l) => l.startsWith('- **superpowers**')) ?? '';
-  assert.ok(line, 'has a superpowers peer-dependency line');
+test('README Prerequisites does not claim TDD comes from superpowers', () => {
+  const readme = fs.readFileSync(path.join(REPO_ROOT, 'README.md'), 'utf8');
+  const line = readme.split('\n').find((l) => /^- Optional: superpowers/.test(l)) ?? '';
+  assert.ok(line, 'has a superpowers prerequisite line');
   assert.doesNotMatch(line, /TDD|test-driven/i);
   assert.match(line, /systematic-debugging/);
 });

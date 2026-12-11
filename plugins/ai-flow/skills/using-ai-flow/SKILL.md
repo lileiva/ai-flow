@@ -2,7 +2,7 @@
 name: using-ai-flow
 description: >
   Entry point for AI-Flow sessions. Establishes workflow awareness,
-  commands, auto-invoke rules, and agent mapping.
+  commands, coordinator protocol and agent mapping.
 metadata:
   author: ai-workflow
   version: "1.0"
@@ -26,7 +26,7 @@ AI-Flow is an 8-phase workflow (explore, propose, spec, design, plan, apply, ver
 
 ### Flow Commands
 
-Commands are `/ai-flow:<command>`. Implementer and debugger have full tool access, verifier and qa-verifier also run commands, the rest are read-only.
+Commands are `/ai-flow:<command>`.
 
 ### Command -> Agent Mapping
 
@@ -50,10 +50,6 @@ Commands are `/ai-flow:<command>`. Implementer and debugger have full tool acces
 ### Dependency Graph
 
 `proposal -> spec || design -> plan -> apply -> verify -> [qa-verify] -> archive`. Spec and design run in parallel; the rest is sequential. qa-verify runs only when `.ai-flow.json` has `qaVerify`; without it, verify -> archive.
-
-### Auto-invoke Rules
-
-For ai-flow work, start from the coordinator protocol below. The phase `flow-*` skills are user entry points.
 
 ## Coordinator protocol
 
@@ -139,10 +135,6 @@ After compaction, search engram for `flow/{change-name}/state` (two-step recover
 3. **Bug fix**: suggest `/ai-flow:flow-debug`.
 4. **Medium feature** (3-10 files) or **large** (10+): suggest `/ai-flow:flow-new <change-name>`, with tracer bullet emphasis for large.
 
-### Skill Creation Detection
-
-After a phase, check the agent's return for a reusable pattern ("could be extracted as a skill"). If found, suggest `/skill-creator` once; if declined, carry on. Advisory only.
-
 ### Phase detail
 
 Before the first `ai-flow:implementer` or `ai-flow:debugger` launch in this conversation (apply, rework after the verify gate, blocked routing), load skill `ai-flow:coordinating-apply`.
@@ -152,10 +144,3 @@ When running `/ai-flow:flow-new`, `/ai-flow:flow-ff` or `/ai-flow:flow-continue`
 When `qaVerify` is configured (the verifier reports `qa_map`) and verify passes, or when the user asks for post-deploy QA, load skill `ai-flow:coordinating-qa`.
 
 Load each once per conversation.
-
-## Peer Dependencies
-
-- **superpowers** -- systematic-debugging and other discipline skills. Install: `claude plugin add superpowers`
-- **engram** -- artifact storage. Install: https://github.com/gentleman-programming/engram
-
-Both are optional.

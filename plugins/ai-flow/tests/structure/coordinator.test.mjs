@@ -43,6 +43,26 @@ test('using-ai-flow holds the coordinator sections', () => {
   assert.deepEqual(CORE_SECTIONS.filter((re) => !hs.some((h) => re.test(h))).map(String), []);
 });
 
+const CORE_REMOVED_HEADINGS = [/Auto-invoke/, /Peer Dependencies/, /Skill Creation Detection/];
+
+/** Sections and the tool-access sentence trimmed from the always-loaded core in 4.9.0; each has a home elsewhere. */
+export function coreRemovedSectionProblems(text) {
+  const hs = [...text.matchAll(/^#{1,6}\s+(.+?)\s*$/gm)].map((m) => m[1]);
+  const p = CORE_REMOVED_HEADINGS.filter((re) => hs.some((h) => re.test(h))).map((re) => `heading ${re}`);
+  if (/full tool access/i.test(text)) p.push('tool-access sentence');
+  return p;
+}
+
+test('the core carries no Auto-invoke Rules, Peer Dependencies or Skill Creation Detection section and no tool-access sentence (REQ-017 S1, REQ-025 S3)', () => {
+  assert.deepEqual(coreRemovedSectionProblems(read(USING)), []);
+});
+
+test('negative: a core copy re-adding ## Peer Dependencies or ### Auto-invoke Rules is flagged (REQ-017 S2)', () => {
+  const core = read(USING);
+  assert.deepEqual(coreRemovedSectionProblems(`${core}\n## Peer Dependencies\n`), ['heading /Peer Dependencies/']);
+  assert.deepEqual(coreRemovedSectionProblems(`${core}\n### Auto-invoke Rules\n`), ['heading /Auto-invoke/']);
+});
+
 test('Rework Protocol lives in coordinating-apply (REQ-012 A1)', () => {
   const hs = [...read(APPLY_DETAIL).matchAll(/^#{1,6}\s+(.+?)\s*$/gm)].map((m) => m[1]);
   assert.ok(hs.some((h) => /Rework/.test(h)));
