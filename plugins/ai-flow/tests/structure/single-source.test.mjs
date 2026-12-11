@@ -94,6 +94,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { PLUGIN_ROOT, loadPhaseMap, listRuntimeMd, extractReadRefs } from '../lib/plugin-files.mjs';
 import { overclaimProblems, preconditionProblems } from '../lib/qa-claims.mjs';
+import { cap } from '../lib/budgets.mjs';
 
 const read = (rel) => fs.readFileSync(path.join(PLUGIN_ROOT, rel), 'utf8');
 const agentFiles = fs.readdirSync(path.join(PLUGIN_ROOT, 'agents')).filter((n) => n.endsWith('.md'));
@@ -537,7 +538,7 @@ test('negative: a test that greps for a coercion phrase is flagged', () => {
 // ---- TDD guide: one de-coerced, budgeted guide (REQ-014, D4) ----
 
 const TDD_GUIDE = 'skills/_shared/tdd-protocol.md';
-const TDD_BUDGET = { words: 2600, chars: 18000 };
+const TDD_LIMITS = { words: cap('tdd-guide-words'), chars: cap('tdd-guide-chars') };
 
 // Numbered sections "## N. Title" so that agents can point at "§N" (D4 outline §0-§13).
 const TDD_SECTIONS = [
@@ -565,12 +566,12 @@ function coercionHits(text) {
   return COERCION_PHRASES.filter((p) => text.toLowerCase().includes(p.toLowerCase()));
 }
 
-/** Budget overruns of `text` against TDD_BUDGET. */
+/** Budget overruns of `text` against TDD_LIMITS. */
 function budgetProblems(text) {
   const words = text.split(/\s+/).filter(Boolean).length;
   const p = [];
-  if (words > TDD_BUDGET.words) p.push(`words ${words} > ${TDD_BUDGET.words}`);
-  if (text.length > TDD_BUDGET.chars) p.push(`chars ${text.length} > ${TDD_BUDGET.chars}`);
+  if (words > TDD_LIMITS.words) p.push(`words ${words} > ${TDD_LIMITS.words}`);
+  if (text.length > TDD_LIMITS.chars) p.push(`chars ${text.length} > ${TDD_LIMITS.chars}`);
   return p;
 }
 
@@ -588,7 +589,7 @@ test('TDD guide carries no coercion phrases (REQ-014 S2)', () => {
   assert.deepEqual(coercionHits(guide()), []);
 });
 
-test(`TDD guide stays within ${TDD_BUDGET.words} words / ${TDD_BUDGET.chars} chars (REQ-014 S7, D4)`, () => {
+test(`TDD guide stays within ${TDD_LIMITS.words} words / ${TDD_LIMITS.chars} chars (REQ-014 S7, D4)`, () => {
   assert.deepEqual(budgetProblems(guide()), []);
 });
 
@@ -830,7 +831,7 @@ test('negative: the pre-swap guide wording is flagged by the sentence-swap check
 // ---- regression watch: one shared doc for dispositions (REQ-001..003) ----
 
 const WATCH_DOC = 'skills/_shared/regression-watch.md';
-const WATCH_DOC_MAX_WORDS = 600;
+const WATCH_DOC_WORD_LIMIT = cap('watch-doc-words');
 const DISPOSITION_FORMS = [['keep', /\bkeep\b/], ['update(REQ-x)', /update\(REQ-x\)/], ['remove(REQ-x)', /remove\(REQ-x\)/], ['create(REQ-x)', /create\(REQ-x\)/]];
 const WATCH_HEADINGS = ['0. Who reads what', '1. Dispositions', '2. Test inventory', '3. Tiered selection', '4. Running the watch', '5. Checking the test diff'];
 const WATCH_TIERS = [['tier 1 (related tests)', /tier 1\b/i, /related[- ]tests/i], ['tier 2 (import graph)', /tier 2\b/i, /import graph/i], ['tier 3 (package or module)', /tier 3\b/i, /package|module/i], ['tier 4 (full suite)', /tier 4\b/i, /full suite/i]];
@@ -869,7 +870,7 @@ function regressionWatchProblems(text) {
     if (!re.test(text)) p.push(`per-stack note missing: ${name}`);
   }
   const words = text.split(/\s+/).filter(Boolean).length;
-  if (words > WATCH_DOC_MAX_WORDS) p.push(`words ${words} > ${WATCH_DOC_MAX_WORDS}`);
+  if (words > WATCH_DOC_WORD_LIMIT) p.push(`words ${words} > ${WATCH_DOC_WORD_LIMIT}`);
   return p;
 }
 
@@ -898,7 +899,7 @@ test('negative: a regression-watch doc missing an element or over the word ceili
   assert.deepEqual(regressionWatchProblems(complete.replace(' conftest,', '')), ['escalation trigger missing: conftest']);
   const padded = `${complete}${'word '.repeat(700)}`;
   const words = padded.split(/\s+/).filter(Boolean).length;
-  assert.deepEqual(regressionWatchProblems(padded), [`words ${words} > ${WATCH_DOC_MAX_WORDS}`]);
+  assert.deepEqual(regressionWatchProblems(padded), [`words ${words} > ${WATCH_DOC_WORD_LIMIT}`]);
 });
 
 const WATCH_REF = '${CLAUDE_PLUGIN_ROOT}/skills/_shared/regression-watch.md';
@@ -1165,7 +1166,7 @@ test('§3: runtime criteria come from the plan marker; selection is table featur
 });
 
 const QA_DOC_HEADINGS = ['0. Who reads what', '1. Enabling', '2. Verification map schema v1', '3. Runtime criteria and selection', '4. Deploy confirmation', '5. Preflight', '6. Running checks', '7. Redaction', '8. Verdicts', '9. Report', '10. Environment preconditions'];
-const QA_DOC_BUDGET = { words: 2400, chars: 18000 };
+const QA_DOC_LIMITS = { words: cap('qa-doc-words'), chars: cap('qa-doc-chars') };
 
 /** Missing or out-of-order §0-§10 headings and budget overruns of qa-verification.md. */
 function qaOutlineProblems(text) {
@@ -1177,8 +1178,8 @@ function qaOutlineProblems(text) {
   const present = headings.filter((h) => QA_DOC_HEADINGS.includes(h));
   if (JSON.stringify(present) !== JSON.stringify(QA_DOC_HEADINGS.filter((h) => present.includes(h)))) p.push('headings out of order');
   const words = text.split(/\s+/).filter(Boolean).length;
-  if (words > QA_DOC_BUDGET.words) p.push(`qa-verification.md has ${words} words (max ${QA_DOC_BUDGET.words})`);
-  if (text.length > QA_DOC_BUDGET.chars) p.push(`qa-verification.md has ${text.length} chars (max ${QA_DOC_BUDGET.chars})`);
+  if (words > QA_DOC_LIMITS.words) p.push(`qa-verification.md has ${words} words (max ${QA_DOC_LIMITS.words})`);
+  if (text.length > QA_DOC_LIMITS.chars) p.push(`qa-verification.md has ${text.length} chars (max ${QA_DOC_LIMITS.chars})`);
   return p;
 }
 
@@ -1206,9 +1207,9 @@ test('negative: a qa-verification copy claiming the plugin guarantees prod is ne
 test('negative: a qa-verification copy over the word budget is flagged', () => {
   const doc = qaDoc();
   const docWords = doc.split(/\s+/).filter(Boolean).length;
-  const padded = `${doc}${' a'.repeat(Math.max(1, QA_DOC_BUDGET.words + 1 - docWords))}`;
+  const padded = `${doc}${' a'.repeat(Math.max(1, QA_DOC_LIMITS.words + 1 - docWords))}`;
   const words = padded.split(/\s+/).filter(Boolean).length;
-  assert.deepEqual(qaOutlineProblems(padded), [`qa-verification.md has ${words} words (max ${QA_DOC_BUDGET.words})`]);
+  assert.deepEqual(qaOutlineProblems(padded), [`qa-verification.md has ${words} words (max ${QA_DOC_LIMITS.words})`]);
 });
 
 // ---- qa-verify single source: the map schema, statusCommand exit contract and deploy recipe live only in qa-verification.md ----

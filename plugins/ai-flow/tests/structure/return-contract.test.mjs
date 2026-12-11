@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PLUGIN_ROOT } from '../lib/plugin-files.mjs';
+import { cap } from '../lib/budgets.mjs';
 
 const IMPLEMENTER = fs.readFileSync(path.join(PLUGIN_ROOT, 'agents/implementer.md'), 'utf8');
 
@@ -21,7 +22,7 @@ const section = (text, heading) => {
 const TEMP_COPY_WITHOUT_GIT = /temp(orary)? copy[^.\n]*git|git[^.\n]*temp(orary)? copy/i;
 
 const CARD = 'TDD core card';
-const CARD_MAX_WORDS = 240;
+const CARD_WORD_LIMIT = cap('tdd-card');
 
 export function checkImplementer(text) {
   const p = [];
@@ -31,7 +32,7 @@ export function checkImplementer(text) {
   const card = section(text, CARD);
   const words = card.trim().split(/\s+/).filter(Boolean).length;
   if (!card.trim()) p.push(`no ${CARD}`);
-  if (words > CARD_MAX_WORDS) p.push(`${CARD} has ${words} words (max ${CARD_MAX_WORDS})`);
+  if (words > CARD_WORD_LIMIT) p.push(`${CARD} has ${words} words (max ${CARD_WORD_LIMIT})`);
   if (!/before creating any production file, stub or export/i.test(card)) p.push('card lacks the failing-test-first rule');
   if (!/own Bash call/i.test(card)) p.push('card lacks the separate Bash call rule');
   if (!/invert the expectation or stash the implementation/i.test(card)) p.push('card lacks the passing-test proof rule');

@@ -22,7 +22,7 @@ export function stubProblems(text) {
   if (!/^Deprecated \(will be removed in a future release\)/.test(String(data.description ?? ''))) p.push('description does not start "Deprecated (will be removed in a future release)"');
   const tools = String(data.tools ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   if (tools.join(',') !== 'Read') p.push(`stub tools are not exactly Read: ${tools.join(',')}`);
-  if (body.trim().length > 600) p.push(`stub body is ${body.trim().length} chars, over 600`);
+  if (body.trim().length > cap('command-stub-body')) p.push(`stub body is ${body.trim().length} chars, over ${cap('command-stub-body')}`);
   if (!body.includes('ai-flow:using-ai-flow')) p.push('stub body does not name ai-flow:using-ai-flow');
   return p;
 }
@@ -578,7 +578,7 @@ test('negative: a coordinating-apply copy with disable-model-invocation: true is
 
 // Task 2.16, sub-step B: core budget, no phase detail in the core, pointers, detail homes (REQ-012 A1).
 const CORE_CHAR_CAP = cap('core');
-const DETAIL_CHAR_CAP = 8000;
+const DETAIL_CHAR_CAPS = new Map([[APPLY_DETAIL, cap('detail-apply')], [COMMANDS_DETAIL, cap('detail-commands')], [QA_DETAIL, cap('detail-qa')]]);
 
 /** Problems with the size of a skill: whole file, text.length (REQ-012 A1). */
 export function coreBudgetProblems(text, cap = CORE_CHAR_CAP) {
@@ -621,7 +621,7 @@ describe('core budget and phase detail (REQ-012 A1)', () => {
   });
 
   test('each detail skill is at most 8,000 chars', () => {
-    for (const f of [APPLY_DETAIL, COMMANDS_DETAIL, QA_DETAIL]) assert.deepEqual(coreBudgetProblems(read(f), DETAIL_CHAR_CAP), [], f);
+    for (const f of [APPLY_DETAIL, COMMANDS_DETAIL, QA_DETAIL]) assert.deepEqual(coreBudgetProblems(read(f), DETAIL_CHAR_CAPS.get(f)), [], f);
   });
 
   test('no phase detail in the core', () => {
