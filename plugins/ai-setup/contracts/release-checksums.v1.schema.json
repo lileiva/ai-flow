@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/lileiva/ai-flow/plugins/ai-setup/contracts/release-checksums.v1.schema.json",
   "title": "ai-setup release checksums v1",
-  "description": "release/checksums.json: the sha256 of each release binary, the launcher's trust anchor. The launcher reads it with sed, so release-build.sh writes it in a fixed one-entry-per-line layout.",
+  "description": "release/checksums.json: the sha256 of each release binary, the launcher's trust anchor. Its readers accept any JSON layout; the one-entry-per-line layout release-build.sh writes is a convention only.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "version", "tag", "assets"],

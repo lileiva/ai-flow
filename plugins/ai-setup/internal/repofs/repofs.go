@@ -138,6 +138,6 @@ func excluded(p string, excludes []string) bool {
 }
 
 var skippedDirs = map[string]bool{
-	"node_modules": true, "dist": true, "build": true, "out": true, "coverage": true,
+	"node_modules": true, "dist": true, "build": true, "out": true, "out-tsc": true, "coverage": true,
 	".nx": true, ".next": true, "vendor": true, ".git": true, "tmp": true,
 }

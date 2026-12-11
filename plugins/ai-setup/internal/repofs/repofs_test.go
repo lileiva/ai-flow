@@ -176,6 +176,21 @@ func TestWalkLexicographicSkipsHeavyDirs(t *testing.T) {
 	}
 }
 
+// tsc and Nx write declarations to out-tsc, generated and gitignored like
+// dist, at the root or inside a project.
+func TestWalkSkipsTypeScriptOutput(t *testing.T) {
+	root := repoWith(t,
+		"src/a.ts", "out-tsc/src/a.d.ts",
+		"libs/core/src/index.ts", "libs/core/out-tsc/libs/core/src/index.d.ts",
+		"out-tsc.md",
+	)
+	got := walkPaths(t, repofs.Open(root))
+	want := []string{"libs/core/src/index.ts", "out-tsc.md", "src/a.ts"}
+	if !slices.Equal(got, want) {
+		t.Errorf("Walk = %q, want %q", got, want)
+	}
+}
+
 func TestWalkSkipsNestedRepositories(t *testing.T) {
 	root := repoWith(t,
 		".git/HEAD", "src/a.ts",
