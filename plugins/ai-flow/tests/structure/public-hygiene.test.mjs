@@ -417,6 +417,46 @@ test('negative: an explicit --base that names no commit exits 2', () => {
   assert.deepEqual(findingLines(r.stdout), []);
 });
 
+// The real environment on purpose: the user's private denylist and local identity apply when present.
+test('the repo at HEAD passes its own hygiene scan (REQ-013 S2)', () => {
+  const res = spawnSync(process.execPath, [CLI], { cwd: REPO_ROOT, env: process.env, encoding: 'utf8' });
+  assert.equal(res.status, 0, `findings (rule ids only):\n${res.stdout}${res.stderr}`);
+});
+
+test('seeded negatives ignore a private pattern in the caller environment (REQ-013 S3)', () => {
+  const token = `zq-synthetic-caller-${randomToken()}`;
+  const callerVars = {
+    AIFLOW_HYGIENE_PATTERNS: token,
+    AIFLOW_HYGIENE_DENYLIST_FILE: denylistFile(`${token}\n`),
+  };
+  const saved = Object.fromEntries(Object.keys(callerVars).map((key) => [key, process.env[key]]));
+  Object.assign(process.env, callerVars);
+  try {
+    const repo = tempRepo({ 'a.md': `${token}\n` });
+    const r = runCli(repo);
+    assert.equal(r.status, 0, r.out);
+    assert.deepEqual(findingLines(r.stdout), []);
+    assert.ok(r.stderr.includes(NOT_CONFIGURED), r.stderr);
+  } finally {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+const globToRegExp = (glob) =>
+  new RegExp(`^${glob.split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*')}$`);
+
+test('public-hygiene.test.mjs is in the default run.sh structure glob (REQ-013 S1)', () => {
+  const runSh = fs.readFileSync(path.join(REPO_ROOT, 'plugins', 'ai-flow', 'tests', 'run.sh'), 'utf8');
+  const glob = /^STRUCTURE_GLOB="\$\{AIFLOW_TESTS_STRUCTURE_GLOB:-([^}]+)\}"/m.exec(runSh)?.[1];
+  assert.ok(glob, 'default structure glob not found in run.sh');
+  const thisFile = 'plugins/ai-flow/tests/structure/public-hygiene.test.mjs';
+  assert.match(thisFile, globToRegExp(glob));
+  assert.doesNotMatch('plugins/ai-flow/tests/lib/public-hygiene.test.mjs', globToRegExp(glob));
+});
+
 const importSpecifiers = (source) =>
   [...source.matchAll(/^\s*import\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]|\bimport\(\s*['"]([^'"]+)['"]\s*\)/gm)].map(
     (m) => m[1] ?? m[2],

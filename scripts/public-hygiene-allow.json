@@ -1,0 +1,22 @@
+{
+  "entries": [
+    {
+      "rule": "email",
+      "path": "plugins/ai-flow/evals/tooling/test/scrub.test.mjs",
+      "match": "corp.example.cl",
+      "reason": "synthetic test input for scrubEmails in a keep test (the email must stay to prove it is replaced)"
+    },
+    {
+      "rule": "email",
+      "path": "plugins/ai-flow/evals/tooling/test/run-error.test.mjs",
+      "match": "for a@b",
+      "reason": "synthetic test input for the run_error message email scrub in a keep test"
+    },
+    {
+      "rule": "home-path",
+      "path": "plugins/ai-flow/evals/tooling/test/trim-trace.test.mjs",
+      "match": "someone",
+      "reason": "synthetic test input for trimTrace home-dir scrubbing in keep tests (the placeholder user someone)"
+    }
+  ]
+}
