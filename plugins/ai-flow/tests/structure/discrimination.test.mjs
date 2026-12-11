@@ -360,9 +360,10 @@ const TRUST_410_CHECKS = {
   '4.2 REQ-076 headroom': ['tests/structure/verification-trust.test.mjs', 'negative: a core copy padded to cap minus 99 is flagged by the headroom check (REQ-076 S4)'],
   '4.2 REQ-068 core rule-proposal bullet': ['tests/structure/verification-trust.test.mjs', 'negative: a core rule-proposal bullet that allows unattended approval is flagged (REQ-068 S4)'],
   '5.1 REQ-079 marketplace version': ['tests/structure/docs.test.mjs', 'negative: a marketplace still on 4.0.0-alpha.1 is flagged naming both values', { supersedes: 'REQ-048 marketplace version' }],
+  '5.2 REQ-080 4.10.0 entry': ['tests/structure/changelog.test.mjs', 'negative: a 4.10.0 entry without the unattended stop or with a cost figure is flagged (REQ-080 S1)'],
 };
 
-const TRUST_410_NEGATIVE_REQS = ['REQ-055', 'REQ-056', 'REQ-057', 'REQ-058', 'REQ-059', 'REQ-060', 'REQ-061', 'REQ-062', 'REQ-063', 'REQ-064', 'REQ-065', 'REQ-066', 'REQ-067', 'REQ-068', 'REQ-069', 'REQ-070', 'REQ-071', 'REQ-072', 'REQ-073', 'REQ-074', 'REQ-075', 'REQ-076', 'REQ-077', 'REQ-079'];
+const TRUST_410_NEGATIVE_REQS = ['REQ-055', 'REQ-056', 'REQ-057', 'REQ-058', 'REQ-059', 'REQ-060', 'REQ-061', 'REQ-062', 'REQ-063', 'REQ-064', 'REQ-065', 'REQ-066', 'REQ-067', 'REQ-068', 'REQ-069', 'REQ-070', 'REQ-071', 'REQ-072', 'REQ-073', 'REQ-074', 'REQ-075', 'REQ-076', 'REQ-077', 'REQ-079', 'REQ-080'];
 
 test('every 4.10 trustworthy-verification check has a declared negative test (REQ-078 S1)', () => {
   const reqs = new Set(Object.keys(TRUST_410_CHECKS).flatMap((id) => id.match(/REQ-\d{3}/g) ?? []));
