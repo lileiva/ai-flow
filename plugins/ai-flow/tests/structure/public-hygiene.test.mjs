@@ -140,6 +140,73 @@ test('negative: home-slug, temp-path, claude-tmp and credential samples are each
   assert.ok(!r.out.includes('ZqSynthetic'), 'credential text printed');
 });
 
+const ALLOWLIST_PATH = 'scripts/public-hygiene-allow.json';
+const allowlistJson = (entries) => JSON.stringify({ entries }, null, 2);
+const SYNTHETIC_EMAIL = 'someone' + '@' + 'zq-synthetic.io';
+const SYNTHETIC_HOME = `${USERS}${SYNTHETIC_USER}/src`;
+
+test('an allowlist entry with a reason suppresses only its path and rule (REQ-009 S6)', () => {
+  const repo = tempRepo({
+    'docs/a.md': `mail ${SYNTHETIC_EMAIL}\nsee ${SYNTHETIC_HOME}\n`,
+    'docs/b.md': `mail ${SYNTHETIC_EMAIL}\n`,
+    [ALLOWLIST_PATH]: allowlistJson([{ rule: 'email', path: 'docs/a.md', reason: 'reserved test fixture' }]),
+  });
+  const r = runCli(repo);
+  assert.equal(r.status, 1, r.out);
+  assert.deepEqual(findingLines(r.stdout), ['docs/a.md:2: home-path', 'docs/b.md:1: email']);
+});
+
+test('an allowlist entry with line or match suppresses only the lines it names (REQ-009 S6)', () => {
+  const repo = tempRepo({
+    'docs/a.md': `one ${SYNTHETIC_EMAIL}\ntwo ${SYNTHETIC_EMAIL}\nthree zq-keep ${SYNTHETIC_EMAIL}\n`,
+    'docs/allow.json': allowlistJson([
+      { rule: 'email', path: 'docs/a.md', line: 1, reason: 'synthetic input' },
+      { rule: 'email', path: 'docs/a.md', match: 'zq-keep', reason: 'synthetic input' },
+    ]),
+  });
+  const r = runCli(repo, {}, ['--allowlist', 'docs/allow.json']);
+  assert.equal(r.status, 1, r.out);
+  assert.deepEqual(findingLines(r.stdout), ['docs/a.md:2: email']);
+});
+
+test('negative: an allowlist entry without a reason exits 2 naming the entry (REQ-009 S7)', () => {
+  const repo = tempRepo({
+    'docs/a.md': `mail ${SYNTHETIC_EMAIL}\n`,
+    [ALLOWLIST_PATH]: allowlistJson([{ rule: 'email', path: 'docs/a.md', reason: '' }]),
+  });
+  const r = runCli(repo);
+  assert.equal(r.status, 2, r.out);
+  assert.match(r.stderr, /allowlist entry 1/);
+  assert.deepEqual(findingLines(r.stdout), []);
+  assert.ok(!r.out.includes(SYNTHETIC_EMAIL), 'matched text printed');
+});
+
+test('negative: an allowlist entry for a private or local rule exits 2', () => {
+  for (const rule of ['private-env:1', 'private-file:3', 'local-user']) {
+    const repo = tempRepo({
+      'docs/a.md': 'plain\n',
+      [ALLOWLIST_PATH]: allowlistJson([
+        { rule: 'email', path: 'docs/a.md', reason: 'synthetic input' },
+        { rule, path: 'docs/a.md', reason: 'synthetic input' },
+      ]),
+    });
+    const r = runCli(repo);
+    assert.equal(r.status, 2, `${rule}: ${r.out}`);
+    assert.match(r.stderr, /allowlist entry 2/);
+  }
+});
+
+test('negative: an unparsable allowlist or a missing --allowlist file exits 2', () => {
+  const repo = tempRepo({ 'docs/a.md': 'plain\n', [ALLOWLIST_PATH]: '{ not json' });
+  const r = runCli(repo);
+  assert.equal(r.status, 2, r.out);
+  assert.match(r.stderr, /allowlist/);
+  const clean = tempRepo({ 'docs/a.md': 'plain\n' });
+  const missing = runCli(clean, {}, ['--allowlist', 'zq-missing.json']);
+  assert.equal(missing.status, 2, missing.out);
+  assert.match(missing.stderr, /allowlist/);
+});
+
 const importSpecifiers = (source) =>
   [...source.matchAll(/^\s*import\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]|\bimport\(\s*['"]([^'"]+)['"]\s*\)/gm)].map(
     (m) => m[1] ?? m[2],
