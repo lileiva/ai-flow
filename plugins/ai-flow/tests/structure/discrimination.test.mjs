@@ -9,7 +9,7 @@ import { PLUGIN_ROOT, REPO_ROOT } from '../lib/plugin-files.mjs';
 
 const STRUCTURE = path.join(PLUGIN_ROOT, 'tests', 'structure');
 
-// check id -> [test file, exact title of its negative test]
+// check id -> [test file, exact title of its negative test, optional { supersedes: '<earlier id declaring the same test>' }]
 const CHECKS = {
   'REQ-002 validate catches a malformed manifest': ['run-sh.test.mjs', 'negative: claude plugin validate fails on a temp copy with a malformed plugin.json'],
   'REQ-003 runtime shape': ['frontmatter.test.mjs', 'negative: shape rule flags stray runtime files and directories'],
@@ -132,7 +132,7 @@ const WATCH_CHECKS = {
   '4.4b REQ-025 case g update chain': ['evals/tooling/test/watch.test.mjs', 'negative: 0.8-shaped calls (no Old-behaviour line, a rename instruction, prose apply-evidence, preview-only reads) give false on each link'],
   '4.8 REQ-023 evals README case table': ['evals/tooling/test/suite.test.mjs', 'negative: a case table without g is flagged (REQ-023 S4)'],
   '4.8 REQ-023 evals README documents watch_chain': ['evals/tooling/test/suite.test.mjs', 'negative: an evals README without watch_chain is flagged'],
-  '5.1 REQ-030 marketplace version': ['tests/structure/docs.test.mjs', 'negative: a marketplace still on 4.0.0-alpha.1 is flagged naming both values'],
+  '5.1 REQ-030 marketplace version': ['tests/structure/docs.test.mjs', 'negative: a marketplace still on 4.0.0-alpha.1 is flagged naming both values', { supersedes: 'REQ-007 version consistency' }],
   '5.1 REQ-030 README tree lists regression-watch.md': ['tests/structure/docs.test.mjs', 'negative: a README tree without regression-watch.md is flagged (REQ-030 S3)'],
   'rework no bare git stash in runtime md': ['tests/structure/practices.test.mjs', 'negative: a bare git stash or git stash pop in runtime md is flagged, a tagged push and apply by sha are not'],
   '5.3 REQ-028 4.6.0 entry': ['tests/structure/changelog.test.mjs', 'negative: a 4.6.0 entry with a placeholder measurement and a cost figure is flagged (REQ-028 S5)'],
@@ -151,11 +151,11 @@ test('every 4.6 regression-watch check has a declared negative test (REQ-021 S3)
 const CARD_47_CHECKS = {
   '0.1 REQ-001 card heading': ['tests/structure/return-contract.test.mjs', 'negative: an implementer copy without the TDD core card heading is flagged (REQ-001 S6)'],
   '0.1 REQ-001 card wrong-reason rule': ['tests/structure/return-contract.test.mjs', 'negative: a card copy without the wrong-reason rule is flagged (REQ-001 S5)'],
-  '0.1 REQ-001 card word limit 240': ['tests/structure/return-contract.test.mjs', 'negative: a card copy above 240 words is flagged (REQ-010 S3)'],
+  '0.1 REQ-001 card word limit 240': ['tests/structure/return-contract.test.mjs', 'negative: a card copy above 240 words is flagged (REQ-010 S3)', { supersedes: '0.4 REQ-010 card word limit' }],
   '0.1 REQ-001 card failing-test rule': ['tests/structure/return-contract.test.mjs', 'negative: a copy without the failing-test rule fails the card check'],
   '0.1 REQ-002 card evidence format': ['tests/structure/return-contract.test.mjs', 'negative: a card copy without the evidence format line is flagged (REQ-002 S2)'],
   '0.1 REQ-002 card guide trigger §11': ['tests/structure/return-contract.test.mjs', 'negative: a card copy whose guide pointer drops §11 is flagged (REQ-002 S4)'],
-  '0.1 REQ-003 restored up-front guide read': ['tests/structure/practices.test.mjs', 'negative: an implementer copy that restores the up-front TDD guide read is flagged (REQ-003 S2)'],
+  '0.1 REQ-003 restored up-front guide read': ['tests/structure/practices.test.mjs', 'negative: an implementer copy that restores the up-front TDD guide read is flagged (REQ-003 S2)', { supersedes: '3.5 REQ-022 up-front TDD guide read' }],
   '0.1 REQ-004 guide §0 up-front line': ['tests/structure/practices.test.mjs', 'negative: a guide copy whose §0 restores the up-front read is flagged (REQ-004 S2)'],
   '1.1 REQ-006 subsection below the card': ['tests/structure/practices.test.mjs', 'negative: a Confirm the plan step moved below the TDD core card is flagged (REQ-006 S2)'],
   '1.1 REQ-006 missing card heading throws': ['tests/structure/practices.test.mjs', 'negative: implementerSubsection throws when the TDD core card heading is missing (REQ-006 S3)'],
@@ -243,7 +243,7 @@ const QA_48_CHECKS = {
   'REQ-045 reading a check script is not running it': ['evals/tooling/test/qa.test.mjs', 'reading a check script is not running it: bad-host and no-map stay stopped (REQ-045, REQ-008 S2, REQ-007 S3)'],
   'REQ-047 unexpected qa-verifier launch reported': ['evals/tooling/test/qa.test.mjs', 'a case b run that launches qa-verifier reports one unexpected launch (REQ-047 S2)'],
   'REQ-047 REQ-049 4.8.0 entry': ['tests/structure/changelog.test.mjs', 'negative: a 4.8.0 entry with a cost figure, a placeholder, or no Approach C follow-up is flagged'],
-  'REQ-048 marketplace version': ['tests/structure/docs.test.mjs', 'negative: a marketplace still on 4.0.0-alpha.1 is flagged naming both values'],
+  'REQ-048 marketplace version': ['tests/structure/docs.test.mjs', 'negative: a marketplace still on 4.0.0-alpha.1 is flagged naming both values', { supersedes: '5.1 REQ-030 marketplace version' }],
   'REQ-049 hooks.json without PreToolUse': ['tests/structure/hook.test.mjs', 'negative: a hooks.json copy with a PreToolUse entry is flagged (REQ-049 S2)'],
   'REQ-054 README QA preconditions and no isolation guarantee': ['tests/structure/docs.test.mjs', 'negative: a README without the QA preconditions or with an isolation guarantee is flagged (REQ-054)'],
 };
@@ -255,6 +255,44 @@ test('every 4.8 qa-verify check has a declared negative test (REQ-039 S3)', () =
   const reqs = new Set(Object.keys(QA_48_CHECKS).flatMap((id) => id.match(/REQ-\d{3}/g) ?? []));
   assert.deepEqual(QA_48_NEGATIVE_REQS.filter((r) => !reqs.has(r)), [], 'requirements with no entry in QA_48_CHECKS');
   assert.deepEqual(missingNegatives(QA_48_CHECKS, readPluginFile), []);
+});
+
+// ---- shared negatives across registries (REQ-027) ----
+// Registries in release order, each with the directory its paths are relative to (from the plugin root).
+const REGISTRIES = [
+  [CHECKS, 'tests/structure'],
+  [B2B_CHECKS, ''],
+  [WATCH_CHECKS, ''],
+  [CARD_47_CHECKS, ''],
+  [QA_48_CHECKS, ''],
+];
+
+/** Groups of ids naming the same [file, title] where a later id does not supersede an earlier one of its group. */
+function sharedNegativeProblems(registries) {
+  const groups = new Map();
+  for (const [checks, dir] of registries) {
+    for (const [id, [file, title, mark]] of Object.entries(checks)) {
+      const key = `${path.posix.join(dir, file)} > '${title}'`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push({ id, supersedes: mark?.supersedes });
+    }
+  }
+  const supersedesEarlier = (entries, i) => entries.slice(0, i).some((earlier) => earlier.id === entries[i].supersedes);
+  return [...groups]
+    .filter(([, entries]) => entries.some((_, i) => i > 0 && !supersedesEarlier(entries, i)))
+    .map(([key, entries]) => `${key}: ${entries.map((e) => e.id).join(', ')}`);
+}
+
+test('no two registry ids share a negative test unless one supersedes the other (REQ-027 S1)', () => {
+  assert.deepEqual(sharedNegativeProblems(REGISTRIES), []);
+});
+
+test('negative: two registries sharing a title with no supersedes mark are both reported; a marked pair is not (REQ-027 S2, S3)', () => {
+  const older = { 'zq old': ['tests/structure/zq.test.mjs', 'negative: zq'] };
+  const newer = { 'zq new': ['zq.test.mjs', 'negative: zq'] };
+  const marked = { 'zq new': ['zq.test.mjs', 'negative: zq', { supersedes: 'zq old' }] };
+  assert.deepEqual(sharedNegativeProblems([[older, ''], [newer, 'tests/structure']]), ["tests/structure/zq.test.mjs > 'negative: zq': zq old, zq new"]);
+  assert.deepEqual(sharedNegativeProblems([[older, ''], [marked, 'tests/structure']]), []);
 });
 
 // ---- main untouched (REQ-022 S2) ----
