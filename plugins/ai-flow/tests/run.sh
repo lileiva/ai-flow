@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Single test entrypoint for the ai-flow plugin (REQ-001, REQ-002).
 # Runs: claude plugin validate (plugin + marketplace), the node:test structure suite, the evals tooling suite.
-# Every step runs even if an earlier one fails. Exit 0 only if every step passed and the executed
-# count is >= MIN_EXECUTED. The last line is always `executed: N passed: P failed: F (...)`.
+# Every step runs even if an earlier one fails. Exit 0 only if every step passed, each suite executed at
+# least its floor and the total executed count is >= MIN_EXECUTED. The last line is always
+# `executed: N passed: P failed: F (...)`.
 #
 # Requirements: node >= 20 (the evals tooling suite needs Node 26: `nvm use 26`), claude CLI >= 2.1.301.
 #
@@ -11,7 +12,11 @@
 # Self-test overrides (used by tests/structure/run-sh.test.mjs only; do not lower the floor elsewhere):
 #   AIFLOW_TESTS_STRUCTURE_GLOB  space-separated globs, relative to the repo root or absolute
 #   AIFLOW_TESTS_EVALS_CMD       command for the evals tooling step
-#   AIFLOW_TESTS_MIN_EXECUTED    executed-test floor (default 790)
+#   AIFLOW_TESTS_MIN_STRUCTURE   structure-suite floor (default 750; catches a structure suite that ran no tests)
+#   AIFLOW_TESTS_MIN_EVALS       evals-suite floor (default 520: 90% of the 586 evals tests at the 4.9.0 baseline,
+#                                rounded down to a multiple of 10)
+#   AIFLOW_TESTS_MIN_EXECUTED    total executed-test floor (default: the sum of the suite floors)
+# A suite more than 15% above its floor prints a stale-floor NOTE (raise the default here); 0 disables a floor.
 #   AIFLOW_TESTS_EVAL_CACHE_DIR  the .eval-cache dir checked for the prepare.mjs hint (default <repo>/.eval-cache)
 #   AIFLOW_TESTS_KEEP_REPORTS=1  keep the per-run report dir (structure.tap, evals.out) and print `reports kept in <dir>`
 #
@@ -31,7 +36,9 @@ cd "$REPO_ROOT" || exit 1
 
 STRUCTURE_GLOB="${AIFLOW_TESTS_STRUCTURE_GLOB:-plugins/ai-flow/tests/structure/*.test.mjs}"
 EVALS_CMD="${AIFLOW_TESTS_EVALS_CMD:-bash plugins/ai-flow/tests/test_evals_tooling.sh}"
-MIN_EXECUTED="${AIFLOW_TESTS_MIN_EXECUTED:-790}"
+MIN_STRUCTURE="${AIFLOW_TESTS_MIN_STRUCTURE:-750}"
+MIN_EVALS="${AIFLOW_TESTS_MIN_EVALS:-520}"
+MIN_EXECUTED="${AIFLOW_TESTS_MIN_EXECUTED:-$((MIN_STRUCTURE + MIN_EVALS))}"
 EVAL_CACHE_DIR="${AIFLOW_TESTS_EVAL_CACHE_DIR:-$REPO_ROOT/.eval-cache}"
 
 STATUS=0
@@ -115,6 +122,17 @@ record_suite() {
   printf -v "$(tr '[:lower:]' '[:upper:]' <<<"$name")_N" '%s' "$n"
 }
 
+# Fail a suite that executed fewer tests than its floor; note a floor that has fallen more than 15% behind.
+floor_check() {
+  local name="$1" executed="$2" floor="$3"
+  if [ "$executed" -lt "$floor" ]; then
+    echo "FAIL: ${name} executed ${executed} is below its floor ${floor}"
+    STATUS=1
+  elif [ "$floor" -gt 0 ] && [ $((executed * 100)) -gt $((floor * 115)) ]; then
+    echo "NOTE: ${name} floor ${floor} is stale (executed ${executed}): raise it in tests/run.sh"
+  fi
+}
+
 # --- validate ---
 VALIDATE_N=0
 if [ "${AIFLOW_TESTS_SKIP_VALIDATE:-}" = "1" ]; then
@@ -169,6 +187,8 @@ if [ ! -d "$EVAL_CACHE_DIR" ] || [ "${CACHE_SKIPS:-0}" -gt 0 ]; then
   [ -d "$EVAL_CACHE_DIR" ] && CACHE_STATE="is incomplete" || CACHE_STATE="is missing"
   echo "NOTE: .eval-cache ${CACHE_STATE} (${CACHE_SKIPS:-0} evals tests skipped for it): run \`node plugins/ai-flow/evals/tooling/prepare.mjs\` first (once, needs network). Without it cache-dependent evals tests skip or fail and the run can miss MIN_EXECUTED."
 fi
+floor_check structure "$STRUCTURE_N" "$MIN_STRUCTURE"
+floor_check evals "$EVALS_N" "$MIN_EVALS"
 if [ "$EXECUTED" -lt "$MIN_EXECUTED" ]; then
   echo "FAIL: executed ${EXECUTED} is below MIN_EXECUTED ${MIN_EXECUTED}"
   STATUS=1
