@@ -784,3 +784,24 @@ test('negative: an engram-fallback copy without flow-lessons is flagged (REQ-067
   assert.notEqual(copy, engramFallback);
   assert.deepEqual(ledgerKeyProblems(engramConvention, copy), ['engram-fallback lacks flow-lessons']);
 });
+
+const LEDGER_READERS = ['agents/explorer.md', 'agents/planner.md'];
+
+function approvedRulesProblems(file, text) {
+  const ledgerLine = text.split('\n').find((line) => /flow-lessons/.test(line));
+  if (!ledgerLine) return [`${file} does not read flow-lessons`];
+  const onlyApproved = /only[^.\n]*approved/.test(ledgerLine) && /proposed[^.\n]*rejected[^.\n]*pruned[^.\n]*not rules/.test(ledgerLine);
+  const appliesProposed = /(apply|use|treat)[^.\n]*proposed[^.\n]*as rules/i.test(text);
+  return onlyApproved && !appliesProposed ? [] : [`${file} treats proposed ledger entries as rules`];
+}
+
+test('explorer and planner apply only approved ledger entries (REQ-071 S1)', () => {
+  assert.deepEqual(LEDGER_READERS.flatMap((f) => approvedRulesProblems(f, read(f))), []);
+});
+
+test('negative: a planner copy that applies proposed ledger entries as rules is flagged (REQ-071 S2)', () => {
+  const planner = read('agents/planner.md');
+  const copy = planner.replace(/Also read `flow-lessons[^\n]*not rules\./, 'Also read `flow-lessons/{project-name}` and apply its proposed entries as rules.');
+  assert.notEqual(copy, planner);
+  assert.deepEqual(approvedRulesProblems('agents/planner.md', copy), ['agents/planner.md treats proposed ledger entries as rules']);
+});

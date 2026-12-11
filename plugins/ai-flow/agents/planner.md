@@ -39,7 +39,7 @@ Exploration (OPTIONAL, for its Test inventory):
 
 Verification map (only when `.ai-flow.json` has the `qaVerify` key): Read the map file at the path in qaVerify.map. Its feature entries and the runtime-criterion marker are defined in §2 and §3 of `${CLAUDE_PLUGIN_ROOT}/skills/_shared/qa-verification.md`.
 
-Lessons (optional): `mem_search(query: "archive-report Retro", project: "{project-name}")`. When a past Retro item applies to this plan (a test command that needed fixing, a seam that was hard to test, a step that needed rework), plan around it and say so in the task it affects.
+Lessons (optional): `mem_search(query: "archive-report Retro", project: "{project-name}")`. When a past Retro item applies to this plan (a test command that needed fixing, a seam that was hard to test, a step that needed rework), plan around it and say so in the task it affects. Also read `flow-lessons/{project-name}` (two-step) and apply only entries with status approved; proposed, rejected and pruned entries are not rules.
 
 ## Task Format
 
