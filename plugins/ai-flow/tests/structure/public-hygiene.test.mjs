@@ -327,6 +327,35 @@ test('denylist comments and blank lines are ignored (REQ-011 S6)', () => {
   assert.match(r.stderr, /private denylist: 1 file patterns, 0 env patterns/);
 });
 
+test('negative: an unreadable AIFLOW_HYGIENE_DENYLIST_FILE exits 2, not the not-configured note (REQ-011 S5)', () => {
+  const missing = path.join(tempDir('zq-denylist-'), 'zq-missing');
+  const repo = tempRepo({ 'a.md': 'plain\n' });
+  const r = runCli(repo, { AIFLOW_HYGIENE_DENYLIST_FILE: missing });
+  assert.equal(r.status, 2, r.out);
+  assert.match(r.stderr, /AIFLOW_HYGIENE_DENYLIST_FILE/);
+  assert.ok(!r.out.includes(NOT_CONFIGURED), r.stderr);
+  assert.ok(!r.out.includes(missing) && !r.out.includes('zq-missing'), 'denylist path printed');
+});
+
+test('negative: an invalid regex in AIFLOW_HYGIENE_PATTERNS exits 2 naming the source, not the pattern (REQ-008 S5)', () => {
+  const repo = tempRepo({ 'a.md': 'plain\n' });
+  const r = runCli(repo, { AIFLOW_HYGIENE_PATTERNS: '/(/' });
+  assert.equal(r.status, 2, r.out);
+  assert.match(r.stderr, /AIFLOW_HYGIENE_PATTERNS entry 1/);
+  assert.ok(!r.out.includes('/(/'), 'pattern printed');
+  assert.deepEqual(findingLines(r.stdout), []);
+});
+
+test('negative: an invalid regex line in the denylist file exits 2 naming its line', () => {
+  const file = denylistFile('zq-synthetic-tracker\n/zq-synthetic-(/\n');
+  const repo = tempRepo({ 'a.md': 'plain\n' });
+  const r = runCli(repo, { AIFLOW_HYGIENE_DENYLIST_FILE: file });
+  assert.equal(r.status, 2, r.out);
+  assert.match(r.stderr, /private denylist line 2/);
+  assert.doesNotMatch(r.out, /zq-synthetic-/);
+  assert.ok(!r.out.includes(file) && !r.out.includes(path.dirname(file)), 'denylist path printed');
+});
+
 const importSpecifiers = (source) =>
   [...source.matchAll(/^\s*import\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]|\bimport\(\s*['"]([^'"]+)['"]\s*\)/gm)].map(
     (m) => m[1] ?? m[2],

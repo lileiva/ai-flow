@@ -128,22 +128,28 @@ export function envPatterns(value = '') {
 
 const DEFAULT_DENYLIST = path.join('.config', 'ai-flow', 'public-hygiene-denylist');
 
-// HOME comes from env (not os.homedir()) so an in-process caller decides which denylist is read.
-function loadPrivateRules(env) {
-  const file = env.AIFLOW_HYGIENE_DENYLIST_FILE || (env.HOME ? path.join(env.HOME, DEFAULT_DENYLIST) : null);
-  let fileText = null;
+function readDenylist(file, explicitSource) {
   try {
-    if (file) fileText = fs.readFileSync(file, 'utf8');
-  } catch {
-    fileText = null;
+    return { text: fs.readFileSync(file, 'utf8'), errors: [] };
+  } catch (err) {
+    const absentDefault = explicitSource === null && err.code === 'ENOENT';
+    return { text: null, errors: absentDefault ? [] : [`${explicitSource ?? 'private denylist file'} is not readable`] };
   }
-  const fromFile = fileText === null ? { patterns: [], errors: [] } : parseDenylist(fileText);
+}
+
+// HOME comes from env (not os.homedir()) so an in-process caller decides which denylist is read.
+// An explicitly named file must be readable; only a missing default file means "not configured".
+function loadPrivateRules(env) {
+  const explicit = env.AIFLOW_HYGIENE_DENYLIST_FILE;
+  const file = explicit || (env.HOME ? path.join(env.HOME, DEFAULT_DENYLIST) : null);
+  const read = file ? readDenylist(file, explicit ? 'AIFLOW_HYGIENE_DENYLIST_FILE' : null) : { text: null, errors: [] };
+  const fromFile = read.text === null ? { patterns: [], errors: [] } : parseDenylist(read.text);
   const fromEnv = envPatterns(env.AIFLOW_HYGIENE_PATTERNS);
   return {
-    configured: fileText !== null || env.AIFLOW_HYGIENE_PATTERNS !== undefined,
+    configured: read.text !== null || env.AIFLOW_HYGIENE_PATTERNS !== undefined,
     filePatterns: fromFile.patterns,
     envPatterns: fromEnv.patterns,
-    errors: [...fromFile.errors, ...fromEnv.errors],
+    errors: [...read.errors, ...fromFile.errors, ...fromEnv.errors],
   };
 }
 
@@ -256,6 +262,12 @@ export function parseArgs(argv) {
   return { options };
 }
 
+/** Config errors name their source (env var, denylist line, allowlist entry), never a pattern or a path. */
+function configError(stderr, messages) {
+  stderr.write(messages.map((message) => `public-hygiene: ${message}\n`).join(''));
+  return 2;
+}
+
 export function main(
   argv,
   env,
@@ -278,13 +290,11 @@ export function main(
   }
   const root = top.stdout.trim();
   const allowlist = loadAllowlist(root, options.allowlist, cwd);
-  if (allowlist.errors.length > 0) {
-    stderr.write(allowlist.errors.map((message) => `public-hygiene: ${message}\n`).join(''));
-    return 2;
-  }
+  if (allowlist.errors.length > 0) return configError(stderr, allowlist.errors);
+  const privateRules = loadPrivateRules(env);
+  if (privateRules.errors.length > 0) return configError(stderr, privateRules.errors);
   const local = identity(root);
   if (local.username && isTooGenericUserName(local.username)) stderr.write('public-hygiene: local user name skipped: too generic\n');
-  const privateRules = loadPrivateRules(env);
   stderr.write(
     privateRules.configured
       ? `public-hygiene: private denylist: ${privateRules.filePatterns.length} file patterns, ${privateRules.envPatterns.length} env patterns\n`
