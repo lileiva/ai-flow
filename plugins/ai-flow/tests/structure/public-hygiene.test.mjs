@@ -356,6 +356,14 @@ test('negative: an invalid regex line in the denylist file exits 2 naming its li
   assert.ok(!r.out.includes(file) && !r.out.includes(path.dirname(file)), 'denylist path printed');
 });
 
+test('without origin/main the run notes commit messages not scanned and exits 0 (REQ-012 S3)', () => {
+  const repo = tempRepo({ 'a.md': 'plain\n' });
+  const r = runCli(repo);
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.stderr, /commit messages not scanned/);
+  assert.deepEqual(findingLines(r.stdout), []);
+});
+
 const importSpecifiers = (source) =>
   [...source.matchAll(/^\s*import\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]|\bimport\(\s*['"]([^'"]+)['"]\s*\)/gm)].map(
     (m) => m[1] ?? m[2],

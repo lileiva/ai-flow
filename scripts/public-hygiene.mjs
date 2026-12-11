@@ -262,6 +262,25 @@ export function parseArgs(argv) {
   return { options };
 }
 
+const DEFAULT_BASE = 'origin/main';
+
+/**
+ * The commit range start: merge-base(HEAD, base). A missing default base is a note (files are
+ * still scanned); an explicit --base that does not resolve is a configuration error.
+ */
+export function resolveCommitBase(root, explicitBase) {
+  const ref = explicitBase ?? DEFAULT_BASE;
+  const resolved = git(root, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
+  if (!resolved.ok) {
+    return explicitBase
+      ? { error: '--base does not name a commit' }
+      : { note: `commit messages not scanned: ${DEFAULT_BASE} not found (pass --base <ref>)` };
+  }
+  const mergeBase = git(root, ['merge-base', 'HEAD', resolved.stdout.trim()]);
+  if (!mergeBase.ok) return { note: 'commit messages not scanned: HEAD has no merge base with the base ref' };
+  return { base: mergeBase.stdout.trim() };
+}
+
 /** Config errors name their source (env var, denylist line, allowlist entry), never a pattern or a path. */
 function configError(stderr, messages) {
   stderr.write(messages.map((message) => `public-hygiene: ${message}\n`).join(''));
@@ -293,6 +312,9 @@ export function main(
   if (allowlist.errors.length > 0) return configError(stderr, allowlist.errors);
   const privateRules = loadPrivateRules(env);
   if (privateRules.errors.length > 0) return configError(stderr, privateRules.errors);
+  const commitBase = options.commits ? resolveCommitBase(root, options.base) : {};
+  if (commitBase.error) return configError(stderr, [commitBase.error]);
+  if (commitBase.note) stderr.write(`public-hygiene: ${commitBase.note}\n`);
   const local = identity(root);
   if (local.username && isTooGenericUserName(local.username)) stderr.write('public-hygiene: local user name skipped: too generic\n');
   stderr.write(
