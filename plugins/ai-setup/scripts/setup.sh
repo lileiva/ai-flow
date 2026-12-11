@@ -263,7 +263,7 @@ run_start() {
 	open=$(open_pull_request)
 	[ -z "$open" ] || die 1 "a pull request for $branch is already open: $open"
 	if git show-ref --verify --quiet "refs/heads/$branch"; then
-		die 1 "branch $branch already exists; finish it or delete it first"
+		die 1 "branch $branch already exists. If its pull request was merged on GitHub, $default here is out of date, because start never fetches: run git pull (or git switch $default && git pull) and run the skill again. Otherwise finish $branch or delete it first"
 	fi
 
 	git switch -c "$branch"

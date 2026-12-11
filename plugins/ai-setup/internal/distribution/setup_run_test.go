@@ -278,6 +278,46 @@ func TestSetupPreflightRefuses(t *testing.T) {
 	}
 }
 
+// start never fetches, so after the advisory pull request is merged on
+// GitHub a local default branch that was not pulled still picks advisory and
+// finds the old advisory branch. The refusal says to pull, and pulling is
+// enough to go on to enforce.
+func TestSetupStartTellsToPullWhenStale(t *testing.T) {
+	t.Parallel()
+	s := newSetupSession(t, noScanner)
+	if got := s.runBlock(t, "sh", "start", secretRecipe); got.exit != 0 {
+		t.Fatalf("first start: exit %d, stderr:\n%s", got.exit, got.stderr)
+	}
+	s.git(t)("switch", "--quiet", "main")
+	merged := s
+	merged.repo = filepath.Join(t.TempDir(), "merged")
+	gitIn(t, s.home, s.home)("clone", "--quiet", s.origin, merged.repo)
+	merged.applyRecipe(t, "secret-scanning", "advisory")
+	mergedGit := gitIn(t, merged.repo, s.home)
+	mergedGit("add", "--all")
+	mergedGit("commit", "--quiet", "-m", "advisory secret scanning")
+	mergedGit("push", "--quiet", "origin", "main")
+
+	stale := s.runBlock(t, "sh", "start", secretRecipe)
+
+	if stale.exit == 0 {
+		t.Fatalf("start on a stale main: exit 0, want a stop; stdout:\n%s", stale.stdout)
+	}
+	for _, want := range []string{"already exists", "git pull", "git switch main && git pull"} {
+		if !strings.Contains(stale.stderr, want) {
+			t.Errorf("stderr = %q, want it to say %q", stale.stderr, want)
+		}
+	}
+	assertSkillSays(t, setupSkill, "git pull", "never fetches")
+
+	s.git(t)("pull", "--quiet")
+	pulled := s.runBlock(t, "sh", "start", secretRecipe)
+
+	if pulled.exit != 0 || !strings.Contains(pulled.stdout, "mode: enforce") {
+		t.Errorf("start after git pull: exit %d, stdout:\n%s\nstderr:\n%s\nwant enforce mode", pulled.exit, pulled.stdout, pulled.stderr)
+	}
+}
+
 // REQ-033: secret scanning goes in advisory first and becomes blocking only
 // in a later pull request, on its own branch; enforce right away only when
 // the user asks for it.
