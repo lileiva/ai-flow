@@ -281,6 +281,17 @@ export function resolveCommitBase(root, explicitBase) {
   return { base: mergeBase.stdout.trim() };
 }
 
+const SHORT_SHA = 12;
+
+/** Commits in base..HEAD as [{ sha, message }], newest first. */
+export function listCommitMessages(root, base) {
+  const log = git(root, ['log', '--format=%H%x00%B%x1e', `${base}..HEAD`]).stdout;
+  return log.split('\x1e').flatMap((record) => {
+    const [sha, message] = record.replace(/^\n/, '').split('\0');
+    return sha ? [{ sha, message: message ?? '' }] : [];
+  });
+}
+
 /** Config errors name their source (env var, denylist line, allowlist entry), never a pattern or a path. */
 function configError(stderr, messages) {
   stderr.write(messages.map((message) => `public-hygiene: ${message}\n`).join(''));
@@ -338,7 +349,15 @@ export function main(
       findings += 1;
     }
   }
-  stderr.write(`public-hygiene: ${findings} findings, ${scanned} files scanned\n`);
+  const commits = commitBase.base ? listCommitMessages(root, commitBase.base) : [];
+  for (const { sha, message } of commits) {
+    for (const { line, rule } of scanText(message, rules)) {
+      stdout.write(`commit:${sha.slice(0, SHORT_SHA)}:${line}: ${rule}\n`);
+      findings += 1;
+    }
+  }
+  const baseLabel = commitBase.base ? commitBase.base.slice(0, SHORT_SHA) : 'none';
+  stderr.write(`public-hygiene: ${findings} findings in ${scanned} files, ${commits.length} commits scanned (base ${baseLabel})\n`);
   return findings > 0 ? 1 : 0;
 }
 
