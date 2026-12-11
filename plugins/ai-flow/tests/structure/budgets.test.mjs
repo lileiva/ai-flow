@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BUDGETS } from '../lib/budgets.mjs';
+import { BUDGETS, headroom, readPluginFile } from '../lib/budgets.mjs';
 
 const ALWAYS_LOADED_CEILINGS = Object.freeze({
   core: 10000,
@@ -12,6 +12,8 @@ const ALWAYS_LOADED_CEILINGS = Object.freeze({
   'hook-context-deps-present': 900,
   'hook-context-deps-missing': 2400,
 });
+
+const QA_DOC_WORDS_CEILING = 2600;
 
 /** Always-loaded rows must match the pinned set and stay at or below their ceilings. */
 export function alwaysLoadedProblems(rows, ceilings) {
@@ -58,4 +60,54 @@ test('cap constants live only in tests/lib/budgets.mjs (REQ-014 S2)', () => {
 test('negative: a test source defining const DETAIL_CHAR_CAP = 9000 is flagged (REQ-014 S3)', () => {
   const source = "import { test } from 'node:test';\nconst DETAIL_CHAR_CAP = 9000;\n";
   assert.deepEqual(capLiteralProblems(source, 'zq.test.mjs'), ['zq.test.mjs: DETAIL_CHAR_CAP']);
+});
+
+// Hook-context rows are measured by hook.test.mjs, which runs the hook with and without its dependencies.
+const STATICALLY_MEASURED = new Set(['file', 'section', 'body']);
+const staticRows = (rows) => rows.filter((r) => STATICALLY_MEASURED.has(r.measure));
+
+/** Rows whose measured size is above their cap, with the size and the cap. */
+export function withinCapProblems(rows, readText) {
+  return rows
+    .map((r) => headroom(r, readText(r.file)))
+    .filter((h) => h.left < 0)
+    .map((h) => `${h.id}: ${h.used} ${h.unit} over cap ${h.cap}`);
+}
+
+/** The qa-verification word cap may rise to the ceiling only. */
+export function qaDocCeilingProblems(rows) {
+  const row = rows.find((r) => r.id === 'qa-doc-words');
+  if (!row) return ['qa-doc-words: missing row'];
+  return row.cap > QA_DOC_WORDS_CEILING ? [`qa-doc-words: cap ${row.cap} above ceiling ${QA_DOC_WORDS_CEILING}`] : [];
+}
+
+test('every budgets row is within its cap (REQ-014 S1)', () => {
+  assert.deepEqual(withinCapProblems(staticRows(BUDGETS), readPluginFile), []);
+});
+
+test('negative: a padded copy one unit over its cap is reported with size and cap (REQ-014 S4)', () => {
+  const row = BUDGETS.find((r) => r.id === 'detail-commands');
+  const real = readPluginFile(row.file);
+  const padded = real + 'x'.repeat(row.cap - real.length + 1);
+  const readPadded = (file) => (file === row.file ? padded : readPluginFile(file));
+  assert.deepEqual(withinCapProblems([row], readPadded), ['detail-commands: 8001 chars over cap 8000']);
+});
+
+test('headroom diagnostic: one row per budget entry with cap minus size (REQ-015 S1)', (t) => {
+  const rows = staticRows(BUDGETS).map((r) => headroom(r, readPluginFile(r.file)));
+  for (const h of rows) t.diagnostic(`${h.id}: ${h.used}/${h.cap} ${h.unit} (${h.left} left)`);
+  assert.equal(rows.length, staticRows(BUDGETS).length);
+  for (const h of rows) assert.equal(h.left, h.cap - h.used, `headroom of ${h.id}`);
+});
+
+test('negative: a fake entry over its cap has negative headroom (REQ-015 S2)', () => {
+  const fake = { id: 'zq', file: 'zq.md', measure: 'file', unit: 'chars', cap: 10, load: 'on-demand' };
+  assert.deepEqual(headroom(fake, 'x'.repeat(12)), { id: 'zq', used: 12, cap: 10, unit: 'chars', left: -2 });
+  assert.deepEqual(withinCapProblems([fake], () => 'x'.repeat(12)), ['zq: 12 chars over cap 10']);
+});
+
+test('negative: a budgets copy with qa-doc-words 2601 is flagged (REQ-021 S2)', () => {
+  assert.deepEqual(qaDocCeilingProblems(BUDGETS), []);
+  const raised = BUDGETS.map((r) => (r.id === 'qa-doc-words' ? { ...r, cap: QA_DOC_WORDS_CEILING + 1 } : r));
+  assert.deepEqual(qaDocCeilingProblems(raised), ['qa-doc-words: cap 2601 above ceiling 2600']);
 });

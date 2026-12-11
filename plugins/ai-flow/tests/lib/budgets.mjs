@@ -1,4 +1,7 @@
 // The single table of size caps for the plugin structure suite. Paths are relative to plugins/ai-flow.
+import fs from 'node:fs';
+import path from 'node:path';
+import { PLUGIN_ROOT, parseFrontmatter } from './plugin-files.mjs';
 
 /**
  * @typedef {object} Budget
@@ -45,4 +48,32 @@ export function measure(text, unit) {
   if (unit === 'chars') return text.length;
   if (unit === 'words') return text.split(/\s+/).filter(Boolean).length;
   throw new Error(`unknown unit ${unit}`);
+}
+
+export function readPluginFile(rel) {
+  return fs.readFileSync(path.join(PLUGIN_ROOT, rel), 'utf8');
+}
+
+/** The `## <heading>` section of markdown text, up to the next `## ` heading. */
+export function sectionText(text, heading) {
+  const m = text.match(new RegExp(`^## ${heading}\\s*$([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, 'm'));
+  return m ? m[1] : '';
+}
+
+const MEASURED_PART = {
+  file: (text) => text,
+  section: (text, row) => sectionText(text, row.section),
+  body: (text) => parseFrontmatter(text).body.trim(),
+};
+
+/** Size of the part of a row's file that its cap applies to; hook-context rows need the hook run, not its file. */
+export function sizeOf(row, fileText) {
+  const part = MEASURED_PART[row.measure];
+  if (!part) throw new Error(`${row.id}: measure ${row.measure} is not read from the file text`);
+  return measure(part(fileText, row), row.unit);
+}
+
+export function headroom(row, fileText) {
+  const used = sizeOf(row, fileText);
+  return { id: row.id, used, cap: row.cap, unit: row.unit, left: row.cap - used };
 }
