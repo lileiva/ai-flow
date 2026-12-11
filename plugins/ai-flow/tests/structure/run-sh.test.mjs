@@ -121,6 +121,32 @@ test('negative: a passing suite prints no CRASHED and no tail section (REQ-002 S
   assert.doesNotMatch(r.stdout, /^  \| /m);
 });
 
+test('a suite killed by a signal is reported CRASHED with the signal name (REQ-002 S2)', () => {
+  const r = runSh({ AIFLOW_TESTS_EVALS_CMD: `bash ${fx('fake-signal.sh')}` });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stdout, /evals: CRASHED \(no summary\) exit 137 signal (KILL|SIGKILL)$/m, r.stdout);
+});
+
+test('a suite with empty output is reported CRASHED with 0 bytes and an empty tail (REQ-002 S3)', () => {
+  const r = runSh({ AIFLOW_TESTS_EVALS_CMD: `bash ${fx('fake-empty.sh')}` });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stdout, /evals: CRASHED \(no summary\) exit 1$/m, r.stdout);
+  assert.match(r.stdout, /^evals: report 0 bytes$/m, r.stdout);
+  assert.doesNotMatch(r.stdout, /^  \| /m);
+});
+
+test('a crashed suite is run once, never retried (REQ-002 S4)', () => {
+  const counter = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'aiflow-counter-')), 'runs');
+  try {
+    const r = runSh({ AIFLOW_TESTS_EVALS_CMD: `bash ${fx('fake-crash-count.sh')}`, AIFLOW_TEST_COUNTER_FILE: counter });
+    assert.notEqual(r.status, 0);
+    assert.match(r.stdout, /evals: CRASHED \(no summary\) exit 3/);
+    assert.equal(fs.readFileSync(counter, 'utf8').split('\n').filter(Boolean).length, 1);
+  } finally {
+    fs.rmSync(path.dirname(counter), { recursive: true, force: true });
+  }
+});
+
 test('a structure file with a syntax error fails the run (REQ-001 S3)', () => {
   const r = runSh({ AIFLOW_TESTS_STRUCTURE_GLOB: `${fx('pass.test.mjs')} ${fx('crash.test.mjs')}` });
   assert.notEqual(r.status, 0);
