@@ -14,6 +14,7 @@ import (
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/repofs"
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/report"
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/runner"
+	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/scoring"
 )
 
 const auditUsage = "usage: ai-setup audit <repo> [--offline] [--json <file|->] [--check <id>]... [--packs-dir <dir>]... [--config <file>]"
@@ -90,6 +91,7 @@ func audit(opts auditOptions, all []packs.Pack, cfg config.Config) report.Report
 	self, _ := os.Executable()
 	repoFS := repofs.Open(abs)
 	r := report.New()
+	var scored []scoring.Scored
 	for _, p := range all {
 		if !p.Detected(repoFS) {
 			continue
@@ -100,6 +102,7 @@ func audit(opts auditOptions, all []packs.Pack, cfg config.Config) report.Report
 			}
 			if justification, disabled := cfg.Justification(c.ID); disabled {
 				r.Checks = append(r.Checks, report.DisabledCheck(c.ID, justification))
+				scored = append(scored, scoring.Scored{ID: c.ID, Layer: c.Layer, Weight: c.Weight, Disabled: true})
 				continue
 			}
 			res := runner.RunOne(context.Background(), runner.Spec{
@@ -113,8 +116,10 @@ func audit(opts auditOptions, all []packs.Pack, cfg config.Config) report.Report
 				Options:  cfg.OptionsFor(c.ID),
 			})
 			r.Checks = append(r.Checks, report.NewCheck(c.ID, res))
+			scored = append(scored, scoring.Scored{ID: c.ID, Layer: c.Layer, Weight: c.Weight, Status: res.Status, Score: res.Score})
 		}
 	}
+	r.Score.Offline = report.NewTotal(scoring.Compute(scored, cfg.Weights))
 	r.Warnings = append(r.Warnings, cfg.Warnings(loadedIDs(all))...)
 	return r
 }

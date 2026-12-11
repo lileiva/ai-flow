@@ -2,15 +2,55 @@
 package report
 
 import (
+	"encoding/json"
+
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/checkresult"
+	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/jsonx"
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/model"
+	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/scoring"
 )
 
 // Report is the audit report document.
 type Report struct {
 	SchemaVersion int      `json:"schemaVersion"`
 	Checks        []Check  `json:"checks"`
+	Score         Score    `json:"score"`
 	Warnings      []string `json:"warnings"`
+}
+
+// Score is the total and layer coverage of the offline checks and, in
+// extended mode, of every available check.
+type Score struct {
+	Offline  Total  `json:"offline"`
+	Extended *Total `json:"extended"`
+}
+
+// Total is a total out of 10 with two decimals; nil means no layer is
+// covered, which encodes as null rather than 0.
+type Total struct {
+	Total    *json.Number `json:"total"`
+	Coverage Coverage     `json:"coverage"`
+}
+
+type Coverage struct {
+	Covered int `json:"covered"`
+	Of      int `json:"of"`
+}
+
+// NewTotal is the report form of scores.
+func NewTotal(s scoring.Scores) Total {
+	return Total{
+		Total:    fixed2(s.Total),
+		Coverage: Coverage{Covered: s.Coverage.Covered, Of: s.Coverage.Of},
+	}
+}
+
+func fixed2(v *float64) *json.Number {
+	if v == nil {
+		return nil
+	}
+	n := jsonx.Fixed2(*v)
+	return &n
 }
 
 // StatusDisabled marks a check the config turned off. Only the report uses
