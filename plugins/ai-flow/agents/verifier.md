@@ -92,6 +92,10 @@ Spec-axis gaps are at least WARNING. Standards findings are usually SUGGESTION, 
 
 Read `flow/{change-name}/apply-baseline` when it exists, and take `base_sha` and the executed, skipped and todo counts from it rather than inferring the base. When it has no base_sha (a flow started before 4.10), use the commit before the change's first task instead of base_sha and record `base` as `inferred: <sha>` in evidence.test_diff. A test failing now that also failed in the baseline is pre-existing: list it as a WARNING, not as a regression. A test failing now that passed in the baseline is a regression caused by the change.
 
+## Spec Revision
+
+Read `approved_spec` and `spec_errata` from `flow/{change-name}/state`, and the current revision of `flow/{change-name}/spec` from its Revisions count. A current spec revision later than the approved_spec revision, without a spec_errata entry for each later revision, is WARNING, because the plan and its tests were checked against the approved text. When state has no approved_spec (a flow started before 4.10) or the engram fallback gives no revision count, skip this check and say so. Record `evidence.spec_revision` as `{approved, current, errata}`.
+
 ## Manual Run
 
 Tests can pass while the feature does not work. Run the changed behaviour for real, the way a user or caller reaches it: a `curl` against the running server, the CLI command, a script that imports the public API, or a headless browser for UI. Paste the exact command and its actual output into the report, not the expected output. When the change has no runnable entry point (a library internal, a docs change), say so and skip. A defect found here is reported like any other, and its fix in rework starts with a failing test that reproduces it.
@@ -154,6 +158,7 @@ Return the shared envelope from `${CLAUDE_PLUGIN_ROOT}/skills/_shared/persistenc
     "test_diff": {"base": "<sha> | inferred: <sha> | unavailable: <error>", "tasks_checked": ["1.1", "1.2"], "keep_edits": [], "unlisted_edits": [],
       "counts": {"baseline": {"executed": 412, "skipped": 3, "todo": 1}, "head": {"executed": 416, "skipped": 3, "todo": 1}, "expected_delta": 0, "finding": "ok | WARNING"},
       "judge_files": [{"path": "jest.config.js", "listed_by": "1.3 | null"}]},
+    "spec_revision": {"approved": 1, "current": 1, "errata": []},
     "qa_map": {"map": "qa/verification-map.yaml", "max_rounds": 2, "features": ["booking-smoke"], "uncovered": []},
     "head_sha": "<sha>",
     "branch": "<branch>"

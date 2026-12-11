@@ -417,3 +417,34 @@ test('negative: a verifier copy without coverage thresholds is flagged naming th
   assert.notEqual(copy, verifier);
   assert.deepEqual(judgeFileProblems(copy), ['judge files lack coverage thresholds']);
 });
+
+const engramConvention = read('skills/_shared/engram-convention.md');
+const SPEC_DRIFT_RULE = /later than[^.\n]*approved_spec[^.\n]*spec_errata[^.\n]*WARNING/i;
+
+/** The approved spec revision: recorded by the coordinator at Plan approval, kept in state, and checked by the verifier. */
+function specDriftProblems(verifierText, conventionText, applyText) {
+  const problems = [];
+  const specRevision = sectionText(verifierText, 'Spec Revision');
+  if (!SPEC_DRIFT_RULE.test(specRevision)) problems.push('verifier has no spec drift rule');
+  if (!/fallback[^.\n]*skip|skip[^.\n]*fallback/i.test(specRevision)) problems.push('verifier does not skip the spec drift check under the engram fallback');
+  if (!/"spec_revision"/.test(sectionText(verifierText, 'Return Contract'))) problems.push('verifier does not record evidence.spec_revision');
+  if (!/`approved_spec`[^\n]*observation_id[^\n]*revision/.test(conventionText)) problems.push('state lacks approved_spec');
+  if (!/`spec_errata`[^\n]*revision[^\n]*reason[^\n]*gate/.test(conventionText)) problems.push('state lacks spec_errata');
+  if (!/Plan approval gate passes[^.\n]*approved_spec/.test(applyText)) problems.push('coordinator does not record approved_spec at Plan approval');
+  if (!/spec_errata/.test(applyText)) problems.push('coordinator does not record approved spec edits in spec_errata');
+  return problems;
+}
+
+test('approved_spec is recorded at Plan approval and the verifier warns on an unrecorded later spec revision (REQ-060 S2, S3)', () => {
+  assert.deepEqual(specDriftProblems(verifier, engramConvention, coordinatingApply), []);
+});
+
+test('negative: a verifier copy without the spec drift rule or a convention copy without spec_errata is flagged (REQ-060 S4)', () => {
+  const withoutDriftRule = verifier.replace(/[^.\n]*later than[^.\n]*WARNING[^.\n]*\./, '');
+  assert.notEqual(withoutDriftRule, verifier);
+  assert.deepEqual(specDriftProblems(withoutDriftRule, engramConvention, coordinatingApply), ['verifier has no spec drift rule']);
+
+  const withoutErrata = engramConvention.replace(/,? and `spec_errata` \([^)]*\)/, '');
+  assert.notEqual(withoutErrata, engramConvention);
+  assert.deepEqual(specDriftProblems(verifier, withoutErrata, coordinatingApply), ['state lacks spec_errata']);
+});

@@ -183,7 +183,7 @@ test('negative: an implementer copy that saves a prose summary to apply-evidence
 const ENVELOPE_FIELDS = ['status', 'executive_summary', 'artifacts', 'next_recommended', 'risks', 'open_questions', 'blocked_reason', 'evidence'];
 const STATUS_ENUM = ['ok', 'partial', 'needs_input', 'blocked', 'error'];
 const OPEN_QUESTION_FIELDS = ['id', 'question', 'why', 'options', 'recommended', 'blocking'];
-const STATE_FIELDS = ['gates', 'pending_questions', 'routing_log'];
+const STATE_FIELDS = ['gates', 'pending_questions', 'routing_log', 'approved_spec', 'spec_errata'];
 const QA_VERIFY_STATE_FIELDS = ['deployed_sha', 'deploy_run', 'rounds', 'verdict'];
 
 const CONTRACT = fs.readFileSync(path.join(PLUGIN_ROOT, 'skills/_shared/persistence-contract.md'), 'utf8');
@@ -239,6 +239,12 @@ test('engram-convention state adds gates, pending_questions, routing_log and kee
 test('negative: an engram-convention copy without qa_verify.rounds is flagged naming the field (REQ-027 S2)', () => {
   const bad = CONVENTION.replace(/`qa_verify`[^\n]*/, (line) => line.replace(/\brounds\b/g, 'tries'));
   assert.deepEqual(checkConvention(bad), ['state lacks qa_verify.rounds']);
+});
+
+test('negative: an engram-convention copy without approved_spec is flagged (REQ-060 S1)', () => {
+  const bad = CONVENTION.replace(/approved_spec/g, 'spec_ok');
+  assert.notEqual(bad, CONVENTION);
+  assert.deepEqual(checkConvention(bad), ['state section lacks approved_spec']);
 });
 
 test('persistence-contract gives subagents no AskUserQuestion instruction (REQ-005 S1)', () => {
