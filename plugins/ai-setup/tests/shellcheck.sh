@@ -1,7 +1,8 @@
 #!/bin/sh
 # Lints the plugin's shell scripts with shellcheck: the sh scripts in scripts/
-# and tests/, and the bash run scripts embedded in action.yml and in the
-# ai-setup workflows, which shellcheck cannot read inside YAML.
+# and tests/, and the bash run scripts embedded in action.yml, in the ai-setup
+# workflows and in the recipes' workflow templates, which shellcheck cannot
+# read inside YAML.
 #
 # Each embedded script is linted from a file named <yaml file>:<line of its
 # run key>, so a finding points back at the YAML.
@@ -60,6 +61,11 @@ extract() {
 extract action.yml action.yml
 for workflow in ../../.github/workflows/ai-setup*.yml; do
 	extract "$workflow" ".github/workflows/${workflow##*/}"
+done
+for template in packs/*/recipes/*/templates/*.yml; do
+	# Without templates the pattern stays literal.
+	[ -f "$template" ] || continue
+	extract "$template" "$template"
 done
 
 status=0

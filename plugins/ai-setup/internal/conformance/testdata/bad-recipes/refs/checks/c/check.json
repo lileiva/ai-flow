@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "refs/c",
+  "title": "Fixture check",
+  "description": "Conformance recipe fixture.",
+  "layer": "ci",
+  "run": ["sh", "check.sh"],
+  "recipe": "refs/missing"
+}

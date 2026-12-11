@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "github-actions/prod-environment-reviewers",
+  "title": "Require reviewers before production deploys",
+  "scope": "out-of-repo",
+  "fixes": ["github-actions/prod-environment-reviewers", "github-actions/prod-deploy-uses-environment"],
+  "modes": ["enforce"],
+  "expect": {
+    "enforce": { "github-actions/prod-environment-reviewers": "pass" }
+  },
+  "instructions": "RECIPE.md"
+}

@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "github-actions/secret-scanning",
+  "title": "Scan pushes and pull requests for leaked secrets",
+  "scope": "in-repo",
+  "fixes": ["github-actions/secret-scanning-in-ci"],
+  "modes": ["advisory", "enforce"],
+  "expect": {
+    "advisory": { "github-actions/secret-scanning-in-ci": "warn" },
+    "enforce": { "github-actions/secret-scanning-in-ci": "pass" }
+  },
+  "branch": "ai-setup/secret-scanning",
+  "instructions": "RECIPE.md",
+  "templates": [
+    { "source": "templates/secret-scan.yml", "target": ".github/workflows/secret-scan.yml" }
+  ]
+}

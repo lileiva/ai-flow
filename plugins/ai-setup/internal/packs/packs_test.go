@@ -3,6 +3,7 @@ package packs_test
 import (
 	"errors"
 	"io/fs"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -43,6 +44,40 @@ func TestLoadEmbeddedValidatesManifests(t *testing.T) {
 	}
 	if c := gha.Checks[i]; c.Layer != want.Layer || !slices.Equal(c.Run, want.Run) {
 		t.Errorf("check %s = %+v, want %+v", want.ID, c, want)
+	}
+}
+
+func TestEmbeddedRecipesLoaded(t *testing.T) {
+	got, err := packs.LoadEmbedded()
+	if err != nil {
+		t.Fatalf("LoadEmbedded() error = %v, want nil", err)
+	}
+
+	want := []packs.Recipe{
+		{
+			ID:    "github-actions/gate-qa-deploy-on-ci",
+			Scope: packs.ScopeInRepo,
+			Fixes: []string{"github-actions/qa-deploy-gated-on-ci"},
+			Modes: []string{"enforce"},
+			Dir:   "github-actions/recipes/gate-qa-deploy-on-ci",
+		},
+		{
+			ID:    "github-actions/prod-environment-reviewers",
+			Scope: packs.ScopeOutOfRepo,
+			Fixes: []string{"github-actions/prod-environment-reviewers", "github-actions/prod-deploy-uses-environment"},
+			Modes: []string{"enforce"},
+			Dir:   "github-actions/recipes/prod-environment-reviewers",
+		},
+		{
+			ID:    "github-actions/secret-scanning",
+			Scope: packs.ScopeInRepo,
+			Fixes: []string{"github-actions/secret-scanning-in-ci"},
+			Modes: []string{"advisory", "enforce"},
+			Dir:   "github-actions/recipes/secret-scanning",
+		},
+	}
+	if recipes := findPack(t, got, "github-actions").Recipes; !reflect.DeepEqual(recipes, want) {
+		t.Errorf("github-actions Recipes = %+v, want %+v", recipes, want)
 	}
 }
 
@@ -98,6 +133,39 @@ func TestLoadRejectsMissingCheckManifest(t *testing.T) {
 func TestLoadRejectsCheckIDNotMatchingDir(t *testing.T) {
 	otherID := strings.Replace(validCheck, `"id":"demo/c"`, `"id":"demo/other"`, 1)
 	assertLoadError(t, manifests(validPack, otherID), `"demo/other"`)
+}
+
+const (
+	packWithRecipe = `{"schemaVersion":1,"name":"demo","version":"1.0.0","description":"d","detect":{"any":[{"exists":"x"}]},"checks":["c"],"recipes":["fix"]}`
+	validRecipe    = `{"schemaVersion":1,"id":"demo/fix","title":"t","scope":"in-repo","fixes":["demo/c"],"modes":["enforce"],"expect":{"enforce":{"demo/c":"pass"}},"branch":"ai-setup/fix","instructions":"RECIPE.md"}`
+)
+
+// recipeManifests is a valid demo pack listing the recipe fix, whose
+// recipe.json is recipe ("" leaves it out).
+func recipeManifests(recipe string) fstest.MapFS {
+	fsys := manifests(packWithRecipe, validCheck)
+	if recipe != "" {
+		fsys["demo/recipes/fix/recipe.json"] = &fstest.MapFile{Data: []byte(recipe)}
+	}
+	return fsys
+}
+
+func TestLoadRejectsInvalidRecipeManifest(t *testing.T) {
+	noScope := strings.Replace(validRecipe, `"scope":"in-repo",`, "", 1)
+	assertLoadError(t, recipeManifests(noScope), "demo/recipes/fix/recipe.json")
+	assertLoadError(t, recipeManifests(noScope), "recipe-manifest.v1")
+}
+
+func TestLoadRejectsMissingRecipeManifest(t *testing.T) {
+	assertLoadError(t, recipeManifests(""), "demo/recipes/fix/recipe.json")
+	if _, err := packs.Load(recipeManifests("")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("Load() error = %v, want fs.ErrNotExist", err)
+	}
+}
+
+func TestLoadRejectsRecipeIDNotMatchingDir(t *testing.T) {
+	otherID := strings.Replace(validRecipe, `"id":"demo/fix"`, `"id":"demo/other"`, 1)
+	assertLoadError(t, recipeManifests(otherID), `demo/recipes/fix/recipe.json: id "demo/other", want "demo/fix"`)
 }
 
 func TestLoadReadsCheckTimeout(t *testing.T) {

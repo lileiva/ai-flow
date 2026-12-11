@@ -27,7 +27,28 @@ type Pack struct {
 	Manifest string
 	Detect   Detect
 	Checks   []Check
+	Recipes  []Recipe
 }
+
+// Recipe is a validated recipe manifest.
+type Recipe struct {
+	ID    string
+	Scope Scope
+	Fixes []string
+	Modes []string
+	// Dir is the slash-separated recipe directory inside the packs root,
+	// which holds its RECIPE.md and templates.
+	Dir string
+}
+
+// Scope says where a recipe makes its changes.
+type Scope string
+
+// Recipe scopes.
+const (
+	ScopeInRepo    Scope = "in-repo"
+	ScopeOutOfRepo Scope = "out-of-repo"
+)
 
 // Where a pack was loaded from.
 const (
@@ -54,6 +75,7 @@ type packDoc struct {
 	Version string   `json:"version"`
 	Detect  Detect   `json:"detect"`
 	Checks  []string `json:"checks"`
+	Recipes []string `json:"recipes"`
 }
 
 type checkDoc struct {
@@ -63,6 +85,13 @@ type checkDoc struct {
 	TimeoutSeconds int      `json:"timeoutSeconds"`
 	Requires       []string `json:"requires"`
 	Weight         int      `json:"weight"`
+}
+
+type recipeDoc struct {
+	ID    string   `json:"id"`
+	Scope Scope    `json:"scope"`
+	Fixes []string `json:"fixes"`
+	Modes []string `json:"modes"`
 }
 
 // defaultWeight is the weight of a check whose manifest sets none.
@@ -137,7 +166,7 @@ func resolveRun(run []string, checkDir string) {
 }
 
 // Load reads every <pack>/pack.json in fsys and the check.json of each check
-// it lists, in lexicographic pack order.
+// and the recipe.json of each recipe it lists, in lexicographic pack order.
 func Load(fsys fs.FS) ([]Pack, error) {
 	return load(fsys, "", "")
 }
@@ -175,9 +204,29 @@ func load(fsys fs.FS, root, source string) ([]Pack, error) {
 				Weight:   cd.Weight,
 			})
 		}
+		for _, name := range doc.Recipes {
+			recipe, err := loadRecipe(fsys, root, path.Join(dir, "recipes", name), doc.Name+"/"+name)
+			if err != nil {
+				return nil, err
+			}
+			p.Recipes = append(p.Recipes, recipe)
+		}
 		packs = append(packs, p)
 	}
 	return packs, nil
+}
+
+// loadRecipe reads the recipe.json in recipeDir, whose id must be id.
+func loadRecipe(fsys fs.FS, root, recipeDir, id string) (Recipe, error) {
+	manifest := path.Join(recipeDir, "recipe.json")
+	var rd recipeDoc
+	if err := decode(fsys, manifest, root, contracts.RecipeManifestV1, &rd); err != nil {
+		return Recipe{}, err
+	}
+	if rd.ID != id {
+		return Recipe{}, fmt.Errorf("%s: id %q, want %q", display(root, manifest), rd.ID, id)
+	}
+	return Recipe{ID: rd.ID, Scope: rd.Scope, Fixes: rd.Fixes, Modes: rd.Modes, Dir: recipeDir}, nil
 }
 
 // display names the manifest at slash path name inside root.

@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "dirs/unlisted",
+  "title": "Fixture recipe",
+  "scope": "in-repo",
+  "fixes": ["dirs/c"],
+  "modes": ["enforce"],
+  "expect": { "enforce": { "dirs/c": "pass" } },
+  "branch": "ai-setup/fixture",
+  "instructions": "RECIPE.md"
+}

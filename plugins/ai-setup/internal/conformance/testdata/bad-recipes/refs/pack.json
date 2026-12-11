@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "name": "refs",
+  "version": "0.1.0",
+  "description": "Conformance recipe fixture.",
+  "detect": { "always": true },
+  "checks": ["c"],
+  "recipes": ["fix"]
+}

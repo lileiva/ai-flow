@@ -165,6 +165,37 @@ func TestValidateTreeReportsInvalidManifestAndDirMismatch(t *testing.T) {
 	}
 }
 
+func TestValidateTreeReportsRecipeProblems(t *testing.T) {
+	const root = "testdata/bad-recipes"
+
+	got := conformance.ValidateTree(root)
+
+	want := [][]string{
+		{"bad-manifest/recipes/x/recipe.json", "recipe-manifest.v1", "scope"},
+		{"dirs/pack.json", "recipes [listed]", "recipe dirs [unlisted]"},
+		{"files/recipes/fix/RECIPE.md", "no such file"},
+		{"files/recipes/fix/templates/absent.yml", "no such file"},
+		{"id/recipes/fix/recipe.json", `id "id/other", want "id/fix"`},
+		{"modes/recipes/fix/recipe.json", "expect covers modes [advisory enforce], want [advisory]"},
+		{"modes/recipes/fix/recipe.json", `expect advisory names "modes/d", which the recipe does not fix`},
+		{"modes/recipes/fix/recipe.json", "template templates/t.yml is for mode enforce, not one of [advisory]"},
+		{"recipes-file/recipes", "not a directory"},
+		{"refs/checks/c/check.json", `check refs/c references missing recipe "refs/missing"`},
+		{"refs/recipes/fix/recipe.json", `recipe refs/fix fixes missing check "refs/gone"`},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("ValidateTree(%s) = %q, want %d messages", root, got, len(want))
+	}
+	for i, w := range want {
+		assertContains(t, got[i], append([]string{root + "/"}, w...)...)
+	}
+	for _, msg := range got {
+		if strings.Contains(msg, "NOTES.md") {
+			t.Errorf("message %q names a file under recipes/, want files there ignored", msg)
+		}
+	}
+}
+
 func TestValidateTreeMissingRoot(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "nope")
 

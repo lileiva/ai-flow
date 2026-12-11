@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "modes/fix",
+  "title": "Fixture recipe",
+  "scope": "in-repo",
+  "fixes": ["modes/c"],
+  "modes": ["advisory"],
+  "expect": { "advisory": { "modes/c": "warn", "modes/d": "pass" }, "enforce": { "modes/c": "pass" } },
+  "branch": "ai-setup/fixture",
+  "instructions": "RECIPE.md",
+  "templates": [{ "source": "templates/t.yml", "target": ".github/workflows/t.yml", "mode": "enforce" }]
+}
