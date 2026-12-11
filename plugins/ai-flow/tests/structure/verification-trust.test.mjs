@@ -1,6 +1,7 @@
 // 4.10 trustworthy verification: the verifier's judge protection rules, checked on the runtime text and run where they are commands.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PLUGIN_ROOT } from '../lib/plugin-files.mjs';
@@ -32,4 +33,36 @@ const verifier = read('agents/verifier.md');
 
 test('verifier Test Diff Check holds one marker fence (REQ-056 S1)', () => {
   assert.deepEqual(markerFence(verifier).problems, []);
+});
+
+const POSITIVE_MARKER_LINES = [
+  "+  it.skip('parses dates', () => {",
+  '+    @pytest.mark.skipif(sys.platform == "win32", reason="posix only")',
+];
+const NEGATIVE_MARKER_LINES = [
+  '+  skipLinks(page);',
+  "-  it.skip('parses dates', () => {});",
+];
+
+/** Lines the real grep -E selects with this pattern; a grep error (exit 2) throws. */
+function runPattern(pattern, lines) {
+  const run = spawnSync('grep', ['-E', pattern], { input: lines.join('\n') + '\n', encoding: 'utf8' });
+  if (run.status === 2 || run.error) throw new Error(`grep -E failed: ${run.stderr || run.error}`);
+  return run.stdout.split('\n').filter(Boolean);
+}
+
+function markerProblems(pattern, positives, negatives) {
+  const matched = new Set(runPattern(pattern, [...positives, ...negatives]));
+  return [
+    ...positives.filter((line) => !matched.has(line)).map((line) => `missed positive: ${line}`),
+    ...negatives.filter((line) => matched.has(line)).map((line) => `matched negative: ${line}`),
+  ];
+}
+
+const grepMissing = spawnSync('grep', ['--version']).error ? 'grep is not installed' : false;
+
+test('the marker fence pattern matches seeded markers and no seeded negatives (REQ-056 S2, S3)', { skip: grepMissing }, () => {
+  const { pattern } = markerFence(verifier);
+  assert.ok(pattern, 'marker fence has a grep -E pattern');
+  assert.deepEqual(markerProblems(pattern, POSITIVE_MARKER_LINES, NEGATIVE_MARKER_LINES), []);
 });
