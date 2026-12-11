@@ -12,6 +12,6 @@ First release.
 - Baseline and ratchet: `baseline --update` writes `.ai-setup/baseline.json`; `ratchet` exits 1 when a check, a metric or the offline total goes down, or the total misses the threshold.
 - Skills: `/ai-setup:audit` presents the report and the recipes that close its gaps; `/ai-setup:setup <recipe-id> [--enforce]` applies one recipe on its own branch and opens one pull request once the check passes.
 - Recipes: `github-actions/gate-qa-deploy-on-ci`, `github-actions/secret-scanning` (advisory, then enforce) and `github-actions/prod-environment-reviewers` (instructions for a human; nothing is written outside the repository).
-- Launcher `scripts/ai-setup`: downloads the binary for darwin/amd64, darwin/arm64, linux/amd64, linux/arm64 or windows/amd64 from the `ai-setup--v<version>` release, checks its sha256 against the plugin's committed `release/checksums.json`, and caches it.
+- Launcher `scripts/ai-setup`: downloads the binary for darwin/amd64, darwin/arm64, linux/amd64, linux/arm64 or windows/amd64 from the `ai-setup--v<version>` release, checks its sha256 against the plugin's committed `release/checksums.json`, and caches it. A failed download names the version and the URL it tried.
 - Composite GitHub Action (`plugins/ai-setup/action.yml`): offline audit, report in the job summary, and the ratchet as a gate.
 - Release workflow for `ai-setup--v*` tags: reproducible builds checked against `release/checksums.json` before anything is published, a smoke run per target, build provenance attestation, and a release that is never marked latest.
