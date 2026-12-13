@@ -2,6 +2,7 @@ package distribution_test
 
 import (
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -230,21 +231,61 @@ func assertRunsTakeNoExpressions(t *testing.T, w workflow) {
 }
 
 // The tagged source is built and tested with the toolchain go.mod pins:
-// setup-go installs it and GOTOOLCHAIN=local stops go from fetching another.
+// setup-go installs exactly it and GOTOOLCHAIN=local stops go from fetching
+// another.
 func TestReleaseBuildTestsWithPinnedToolchain(t *testing.T) {
 	build := readWorkflow(t, releaseWorkflowFile).Jobs["build"]
 
 	if got := build.Env["GOTOOLCHAIN"]; got != "local" {
 		t.Errorf("build env GOTOOLCHAIN = %q, want local", got)
 	}
-	setup := firstStep(build.Steps, usesAction("actions/setup-go"))
-	if setup < 0 || build.Steps[setup].With["go-version-file"] != "plugins/ai-setup/go.mod" {
-		t.Errorf("setup-go at step %d, want it with go-version-file plugins/ai-setup/go.mod", setup)
-	}
+	assertSetupGoInstallsPinnedToolchain(t, "build", build)
 	tests, upload := runIndex(build, "go test ./..."), firstStep(build.Steps, usesAction("actions/upload-artifact"))
 	if v := runIndex(build, releaseVerify); tests < v || upload < tests {
 		t.Errorf("go test at step %d, want it after verify (%d) and before the upload (%d)", tests, v, upload)
 	}
+}
+
+// Every setup-go step, in either ai-setup workflow, installs go.mod's
+// toolchain version outright, so no job runs another patch release.
+func TestSetupGoInstallsPinnedToolchainEverywhere(t *testing.T) {
+	for _, file := range []string{ciWorkflowFile, releaseWorkflowFile} {
+		for id, job := range readWorkflow(t, file).Jobs {
+			assertSetupGoPinned(t, filepath.Base(file)+" job "+id, job)
+		}
+	}
+}
+
+// assertSetupGoInstallsPinnedToolchain fails unless the job has setup-go and
+// every setup-go step in it installs go.mod's toolchain.
+func assertSetupGoInstallsPinnedToolchain(t *testing.T, id string, job workflowJob) {
+	t.Helper()
+	if assertSetupGoPinned(t, id, job) == 0 {
+		t.Errorf("job %q has no actions/setup-go step", id)
+	}
+}
+
+// assertSetupGoPinned checks that every setup-go step of the job names go.mod's
+// toolchain version outright and returns how many it checked. go-version-file
+// is refused: setup-go resolves it from the go directive, which installed an
+// older patch release than the toolchain line pins.
+func assertSetupGoPinned(t *testing.T, id string, job workflowJob) int {
+	t.Helper()
+	want := strings.TrimPrefix(pinnedToolchain(t), "go")
+	checked := 0
+	for i, s := range job.Steps {
+		if !usesAction("actions/setup-go")(s) {
+			continue
+		}
+		checked++
+		if got := s.With["go-version"]; got != want {
+			t.Errorf("%s setup-go step %d go-version = %q, want %q (go.mod toolchain)", id, i, got, want)
+		}
+		if file, ok := s.With["go-version-file"]; ok {
+			t.Errorf("%s setup-go step %d go-version-file = %q, want none: it resolves the go directive, not the toolchain", id, i, file)
+		}
+	}
+	return checked
 }
 
 // Two runs for one tag (a re-run, a re-push) queue instead of racing to

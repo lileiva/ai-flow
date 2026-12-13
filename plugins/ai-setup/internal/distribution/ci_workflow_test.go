@@ -183,7 +183,7 @@ func TestCIAllUsesPinned(t *testing.T) {
 	}
 }
 
-// Go jobs use the toolchain go.mod pins: setup-go installs it and
+// Go jobs use the toolchain go.mod pins: setup-go installs exactly it and
 // GOTOOLCHAIN=local stops go from fetching another, so CI builds what the
 // release build checks (release-build.sh refuses any other version).
 func TestCIUsesPinnedToolchain(t *testing.T) {
@@ -194,10 +194,7 @@ func TestCIUsesPinnedToolchain(t *testing.T) {
 		if got := job.Env["GOTOOLCHAIN"]; got != "local" {
 			t.Errorf("job %q env GOTOOLCHAIN = %q, want local", id, got)
 		}
-		setup := firstStep(job.Steps, usesAction("actions/setup-go"))
-		if setup < 0 || job.Steps[setup].With["go-version-file"] != "plugins/ai-setup/go.mod" {
-			t.Errorf("job %q setup-go at step %d, want it with go-version-file plugins/ai-setup/go.mod", id, setup)
-		}
+		assertSetupGoInstallsPinnedToolchain(t, id, job)
 	}
 }
 
