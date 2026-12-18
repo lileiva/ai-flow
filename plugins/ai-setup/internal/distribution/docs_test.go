@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/version"
 )
 
 const (
@@ -49,11 +51,13 @@ func TestReadmeInstallsFromTheMarketplace(t *testing.T) {
 }
 
 // The release workflow publishes the plugin changelog's section for the tag
-// as the release notes, and stops when that section is empty.
+// as the release notes, so the changelog has a section for the current
+// version, and the notes are that section alone.
 func TestReleaseNotesFromThePluginChangelog(t *testing.T) {
 	notes := jobStep(t, readWorkflow(t, releaseWorkflowFile).Jobs["publish"], "notes")
+	changelog := readText(t, "../../CHANGELOG.md")
 	r := newJobRun(t)
-	r.write(t, "CHANGELOG.md", readText(t, "../../CHANGELOG.md"))
+	r.write(t, "CHANGELOG.md", changelog)
 
 	got := r.step(t, notes)
 
@@ -61,10 +65,12 @@ func TestReleaseNotesFromThePluginChangelog(t *testing.T) {
 		t.Fatalf("notes step exit = %d, want 0 (output %q)", got.exit, r.output(got))
 	}
 	written := readText(t, filepath.Join(r.temp, releaseNotes))
-	for _, want := range []string{"/ai-setup:audit", "/ai-setup:setup", "ratchet", "action"} {
-		if !strings.Contains(written, want) {
-			t.Errorf("release notes = %q, want them to mention %q", written, want)
-		}
+	heading := regexp.MustCompile(`(?m)^## \[` + regexp.QuoteMeta(version.Version) + `\] - \d{4}-\d{2}-\d{2}\n`).FindStringIndex(changelog)
+	if heading == nil {
+		t.Fatalf("CHANGELOG.md has no dated heading ## [%s] - YYYY-MM-DD", version.Version)
+	}
+	if !strings.HasPrefix(changelog[heading[1]:], written) || strings.Contains(written, "## [") {
+		t.Errorf("release notes = %q, want the whole CHANGELOG.md section under ## [%s] and nothing else", written, version.Version)
 	}
 }
 

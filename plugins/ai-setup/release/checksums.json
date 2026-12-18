@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
-  "version": "0.1.0",
-  "tag": "ai-setup--v0.1.0",
+  "version": "0.1.1",
+  "tag": "ai-setup--v0.1.1",
   "assets": {
-    "ai-setup_0.1.0_darwin_amd64": "d053db7d3376059534ed6b84a56b86021ffae8a4a08c9a9fd42eab7a4202ea71",
-    "ai-setup_0.1.0_darwin_arm64": "f62a31471aaae3979900b5d3c65e034bd0106e264c4b25a0c3ac54d0eae56369",
-    "ai-setup_0.1.0_linux_amd64": "7f36eae5027d67b548f4cb7771cb04f895df61136a44d52a9f0014df8af5a8ed",
-    "ai-setup_0.1.0_linux_arm64": "78ef75bd8d67a78d18e2425a2445bda59c17fc64e1761aefaaa82ab415bf3a9a",
-    "ai-setup_0.1.0_windows_amd64.exe": "81cf8bd7207984f5d79981e9399d9904b87a77dd336ba1cd8e2938926e2eae0e"
+    "ai-setup_0.1.1_darwin_amd64": "5d7a7fcc5e18bb753d845204275429dd035356017c22e51564e947914b318a5c",
+    "ai-setup_0.1.1_darwin_arm64": "40e677453f8ab164becbdb5a94c11fe21cdf2ee0a68d0a9a46b9f7b69d108e9f",
+    "ai-setup_0.1.1_linux_amd64": "4d9d457d3326db381aa0ac83233eced643a3922c4437082c744121683ed6d7dc",
+    "ai-setup_0.1.1_linux_arm64": "f7780f1313b272ac86b20b05ef8902eea3e395c679654f2ada0f471c8d4f2d05",
+    "ai-setup_0.1.1_windows_amd64.exe": "6c1d04748a9bffef538e16babf305a1da4782670ef38307c68cf39d00e17974a"
   }
 }

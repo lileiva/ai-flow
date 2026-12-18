@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1] - 2026-12-18
+
+### Fixed
+
+- `typescript-node/escape-hatch-count` counts only real directives: comments that start with `istanbul ignore`, `c8 ignore`, `v8 ignore`, `eslint-disable`, `@ts-expect-error`, `@ts-ignore` or `@ts-nocheck`. The same text in a string literal, a template string or a comment that only mentions it no longer counts as an escape hatch.
+- `github-actions/prod-deploy-uses-environment` no longer skips a workflow that deploys QA and production from different branches through a reusable workflow. A push to main or master whose job calls a reusable workflow with an `environment`, `env` or `stage` input set by an expression or to a production name is a production deploy. When the reusable workflow belongs to another repository, the check warns with 1 of 2 points, because GitHub does not allow `environment` on the calling job and ai-setup cannot verify that the called workflow uses a protected environment. A reusable workflow of the same repository is judged by its own jobs.
+
 ## [0.1.0] - 2026-12-11
 
 First release.
