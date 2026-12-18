@@ -220,3 +220,24 @@ jobs:
 		t.Errorf("again.Steps = %+v, want %+v", wf.Jobs[1].Steps, want)
 	}
 }
+
+func TestParseJobWithInputs(t *testing.T) {
+	wf := parse(t, `on: push
+jobs:
+  deploy:
+    uses: example-org/pipelines/.github/workflows/ship.yml@v2
+    with:
+      environment: ${{ needs.target.outputs.env }}
+      replicas: 2
+      tags: [a, b]
+  build:
+    runs-on: ubuntu-latest
+`)
+	want := map[string]string{"environment": "${{ needs.target.outputs.env }}", "replicas": "2"}
+	if got := wf.Jobs[0].With; !reflect.DeepEqual(got, want) {
+		t.Errorf("Jobs[0].With = %q, want %q", got, want)
+	}
+	if got := wf.Jobs[1].With; got != nil {
+		t.Errorf("Jobs[1].With = %q, want nil", got)
+	}
+}

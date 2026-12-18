@@ -3,6 +3,7 @@ package githubactions
 import (
 	"fmt"
 	"io/fs"
+	"slices"
 	"strings"
 
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/gha"
@@ -24,8 +25,10 @@ const (
 // branch rules. A job that calls a workflow of the repository is judged by
 // that workflow's deploy jobs; a job that calls a workflow of another
 // repository counts as partial, because its environment cannot be seen
-// offline. Deploys it cannot classify are reported as evidence and left out
-// of the score.
+// offline. A reusable workflow call that passes a run-time or production
+// environment input on a push to main is a production deploy too, even when
+// the same workflow deploys QA from other branches. Deploys it cannot
+// classify are reported as evidence and left out of the score.
 func ProdDeployUsesEnvironment(fsys fs.FS, options model.Options) model.Result {
 	overrides, err := gha.ParseOverrides(options)
 	if err != nil {
@@ -43,10 +46,8 @@ func ProdDeployUsesEnvironment(fsys fs.FS, options model.Options) model.Result {
 	missingAny := false
 	var evidence []model.Evidence
 	for _, wf := range workflows {
-		if !gha.IsDeploy(wf) && !overrides.ListsDeploy(wf.Path) {
-			continue
-		}
-		switch gha.Classify(wf, overrides) {
+		jobs, class := productionDeploy(wf, overrides)
+		switch class {
 		case gha.ClassUnclassified:
 			evidence = append(evidence, model.Evidence{Path: wf.Path, Line: wf.OnLine, Message: unclassifiedEvidence})
 			continue
@@ -54,7 +55,6 @@ func ProdDeployUsesEnvironment(fsys fs.FS, options model.Options) model.Result {
 			continue
 		}
 		deploys++
-		jobs := deployJobsToVerify(wf)
 		missing, unverifiable := 0, 0
 		for _, job := range jobs {
 			state := jobEnvironment(job, byPath, map[string]bool{})
@@ -91,6 +91,30 @@ func ProdDeployUsesEnvironment(fsys fs.FS, options model.Options) model.Result {
 		result.Recipe = "github-actions/prod-environment-reviewers"
 	}
 	return result
+}
+
+// productionDeploy classifies wf and returns, for a production deploy, the
+// jobs whose environment to judge. A workflow that deploys QA and production
+// from different branches through a reusable workflow is QA by its branch
+// filter, yet its run on main deploys production, so its calls that pass an
+// environment input count as production deploys unless an override decides.
+// Workflows that deploy nothing come back as QA, which is not scored.
+func productionDeploy(wf gha.Workflow, overrides gha.Overrides) ([]gha.Job, gha.Class) {
+	if gha.IsDeploy(wf) || overrides.ListsDeploy(wf.Path) {
+		switch gha.Classify(wf, overrides) {
+		case gha.ClassProd:
+			return deployJobsToVerify(wf), gha.ClassProd
+		case gha.ClassUnclassified:
+			return nil, gha.ClassUnclassified
+		}
+	}
+	if overrides.ProdDeployWorkflows != nil || slices.Contains(overrides.QADeployWorkflows, wf.Path) {
+		return nil, gha.ClassQA
+	}
+	if calls := gha.ReusableProdDeployCalls(wf); calls != nil {
+		return calls, gha.ClassProd
+	}
+	return nil, gha.ClassQA
 }
 
 // jobEnvironment reports whether job declares an environment. GitHub rejects
