@@ -1,6 +1,7 @@
 package gha_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/lileiva/ai-flow/plugins/ai-setup/internal/gha"
@@ -156,6 +157,45 @@ func TestIsCIWorkflow(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := gha.IsCIWorkflow(tt.wf, testWorkflows, tt.overrides); got != tt.want {
 				t.Errorf("IsCIWorkflow(%s) = %v, want %v", tt.name, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestReusableProdDeployCalls(t *testing.T) {
+	call := func(uses string, with map[string]string) gha.Job {
+		return gha.Job{ID: "deploy", Uses: uses, With: with}
+	}
+	const shared = "example-org/pipelines/.github/workflows/ship.yml@v2"
+	pushed := func(branches []string, jobs ...gha.Job) gha.Workflow {
+		wf := triggered(workflowAt("app.yml"), "push")
+		wf.On.PushBranches = branches
+		wf.Jobs = append([]gha.Job{{ID: "build"}}, jobs...)
+		return wf
+	}
+	tests := []struct {
+		name string
+		wf   gha.Workflow
+		want []string
+	}{
+		{"expression environment on main", pushed([]string{"development", "main"}, call(shared, map[string]string{"environment": "${{ needs.target.outputs.env }}"})), []string{"deploy"}},
+		{"expression env on master", pushed([]string{"master"}, call(shared, map[string]string{"env": "${{ vars.TARGET }}"})), []string{"deploy"}},
+		{"production stage literal", pushed([]string{"main"}, call("./.github/workflows/_ship.yml", map[string]string{"STAGE": "production"})), []string{"deploy"}},
+		{"qa literal", pushed([]string{"main"}, call(shared, map[string]string{"environment": "qa"})), nil},
+		{"other input", pushed([]string{"main"}, call(shared, map[string]string{"region": "${{ vars.REGION }}"})), nil},
+		{"no reusable call", pushed([]string{"main"}, gha.Job{ID: "deploy", With: map[string]string{"environment": "production"}}), nil},
+		{"push without main", pushed([]string{"development"}, call(shared, map[string]string{"environment": "production"})), nil},
+		{"push on any branch", pushed(nil, call(shared, map[string]string{"environment": "production"})), nil},
+		{"not a push", triggered(pushed([]string{"main"}, call(shared, map[string]string{"environment": "production"})), "workflow_dispatch"), nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var ids []string
+			for _, job := range gha.ReusableProdDeployCalls(tt.wf) {
+				ids = append(ids, job.ID)
+			}
+			if !slices.Equal(ids, tt.want) {
+				t.Errorf("ReusableProdDeployCalls = %q, want %q", ids, tt.want)
 			}
 		})
 	}

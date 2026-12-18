@@ -39,8 +39,10 @@ var escapeKinds = []escapeKind{
 	{"@ts-nocheck", "tsNocheck"},
 }
 
-// escapeRE has one group per escapeKinds entry, in the same order.
-var escapeRE = regexp.MustCompile(`\b(istanbul\s+ignore)\b|\b(c8\s+ignore)\b|\b(v8\s+ignore)\b|\b(eslint-disable)|(@ts-expect-error)\b|(@ts-ignore)\b|(@ts-nocheck)\b`)
+// escapeRE matches a directive at the start of a comment's text, which is
+// where coverage tools, ESLint and TypeScript look for one. It has one group
+// per escapeKinds entry, in the same order.
+var escapeRE = regexp.MustCompile(`^[\s/*]*(?:(istanbul\s+ignore)\b|(c8\s+ignore)\b|(v8\s+ignore)\b|(eslint-disable)|(@ts-expect-error)\b|(@ts-ignore)\b|(@ts-nocheck)\b)`)
 
 var sourceExtensions = map[string]bool{
 	".ts": true, ".tsx": true, ".mts": true, ".cts": true,
@@ -48,7 +50,9 @@ var sourceExtensions = map[string]bool{
 }
 
 // EscapeHatchCount counts the comments that silence coverage, lint or type
-// checking in TypeScript and JavaScript sources. Its score K/(K+count), with
+// checking in TypeScript and JavaScript sources. Only a comment that starts
+// with a directive counts; the same text in a string, a template or prose is
+// not an escape hatch. Its score K/(K+count), with
 // K the `halfScoreAt` option, drops with every added escape hatch.
 func EscapeHatchCount(fsys fs.FS, options model.Options) model.Result {
 	halfScoreAt, err := halfScoreAtOption(options)
@@ -73,15 +77,24 @@ func EscapeHatchCount(fsys fs.FS, options model.Options) model.Result {
 		if err != nil {
 			return err
 		}
-		matches := escapeRE.FindAllSubmatchIndex(src, -1)
-		if len(matches) == 0 {
+		found, first := 0, 0
+		for _, c := range jsComments(src) {
+			m := escapeRE.FindSubmatchIndex(c.text)
+			if m == nil {
+				continue
+			}
+			g := matchedGroup(m)
+			perKind[g]++
+			if found == 0 {
+				first = c.offset + m[2*(g+1)]
+			}
+			found++
+		}
+		if found == 0 {
 			return nil
 		}
-		for _, m := range matches {
-			perKind[matchedGroup(m)]++
-		}
-		count += int64(len(matches))
-		files = append(files, escapeFile{path: p, count: len(matches), firstLine: 1 + bytes.Count(src[:matches[0][0]], []byte("\n"))})
+		count += int64(found)
+		files = append(files, escapeFile{path: p, count: found, firstLine: 1 + bytes.Count(src[:first], []byte("\n"))})
 		return nil
 	})
 	if err != nil {

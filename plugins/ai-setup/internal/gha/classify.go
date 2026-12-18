@@ -4,6 +4,7 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strings"
 )
 
 var (
@@ -129,8 +130,43 @@ func pushTarget(wf Workflow) Class {
 	if !slices.Contains(wf.On.Events, "push") || len(wf.On.PushBranches) == 0 {
 		return ClassUnclassified
 	}
-	if slices.ContainsFunc(wf.On.PushBranches, func(b string) bool { return b != "main" && b != "master" }) {
+	if slices.ContainsFunc(wf.On.PushBranches, func(b string) bool { return !isProdBranch(b) }) {
 		return ClassQA
 	}
 	return ClassProd
+}
+
+// ReusableProdDeployCalls returns the jobs of wf that call a reusable
+// workflow and pass it an environment input (`environment`, `env` or
+// `stage`) that may name production: an expression, decided at run time, or a
+// production name. It returns none unless a push to main or master triggers
+// wf, because only such a run can deploy production, whatever other branches
+// the same workflow deploys to QA.
+func ReusableProdDeployCalls(wf Workflow) []Job {
+	if !slices.Contains(wf.On.Events, "push") || !slices.ContainsFunc(wf.On.PushBranches, isProdBranch) {
+		return nil
+	}
+	var out []Job
+	for _, job := range wf.Jobs {
+		if job.Uses != "" && passesProdEnvironment(job) {
+			out = append(out, job)
+		}
+	}
+	return out
+}
+
+func passesProdEnvironment(job Job) bool {
+	for name, value := range job.With {
+		switch strings.ToLower(name) {
+		case "environment", "env", "stage":
+			if strings.Contains(value, "${{") || prodRE.MatchString(value) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func isProdBranch(branch string) bool {
+	return branch == "main" || branch == "master"
 }

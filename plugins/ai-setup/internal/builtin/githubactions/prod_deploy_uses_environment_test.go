@@ -408,3 +408,115 @@ jobs:
 		t.Errorf("evidence message = %q, want it to contain %q", got.Evidence[0].Message, want)
 	}
 }
+
+// reusableDeployByBranch deploys QA from development and production from
+// main through one reusable workflow, picking the environment at run time.
+func reusableDeployByBranch(uses, input string) string {
+	return `on:
+  push:
+    branches: [development, main]
+jobs:
+  target:
+    runs-on: ubuntu-latest
+    outputs:
+      env: ${{ steps.pick.outputs.env }}
+    steps:
+      - id: pick
+        run: |
+          if [ "$GITHUB_REF_NAME" = "main" ]; then echo "env=production" >> "$GITHUB_OUTPUT"; else echo "env=qa" >> "$GITHUB_OUTPUT"; fi
+  deploy-app:
+    needs: target
+    uses: ` + uses + `
+    with:
+      ` + input + `
+`
+}
+
+const sharedDeployWorkflow = "example-org/shared-workflows/.github/workflows/deploy.yaml@main"
+
+func TestProdDeployUsesEnvironment_WarnReusableDeployPickingEnvironmentByBranch(t *testing.T) {
+	got := environmentCheck(t, map[string]string{
+		".github/workflows/app.yml": reusableDeployByBranch(sharedDeployWorkflow, "environment: ${{ needs.target.outputs.env }}"),
+	})
+
+	assertWarn(t, got, 0.5)
+	if !strings.Contains(got.Summary, "not verifiable offline") {
+		t.Errorf("summary = %q, want it to say the environment is not verifiable offline", got.Summary)
+	}
+	if got.Recipe != "github-actions/prod-environment-reviewers" {
+		t.Errorf("recipe = %q, want %q", got.Recipe, "github-actions/prod-environment-reviewers")
+	}
+	if len(got.Evidence) != 1 {
+		t.Fatalf("evidence = %v, want one entry", got.Evidence)
+	}
+	ev := got.Evidence[0]
+	if ev.Path != ".github/workflows/app.yml" || ev.Line != 13 || !strings.Contains(ev.Message, sharedDeployWorkflow) || !strings.Contains(ev.Message, "not verifiable offline") {
+		t.Errorf("evidence = %+v, want .github/workflows/app.yml:13 (job deploy-app) naming %s as not verifiable offline", ev, sharedDeployWorkflow)
+	}
+}
+
+func TestProdDeployUsesEnvironment_ReusableCallWithEnvironmentInputIsAProdDeploy(t *testing.T) {
+	const pipeline = "example-org/pipelines/.github/workflows/ship.yml@v2"
+	for _, input := range []string{
+		"env: ${{ vars.TARGET }}",
+		"stage: ${{ github.ref_name == 'main' && 'production' || 'qa' }}",
+		"environment: production",
+		"Environment: prod",
+	} {
+		got := environmentCheck(t, map[string]string{".github/workflows/app.yml": reusableDeployByBranch(pipeline, input)})
+
+		if got.Status != model.StatusWarn || got.Score == nil || *got.Score != 0.5 {
+			t.Errorf("input %q: got %+v, want warn 0.5", input, got)
+		}
+	}
+}
+
+func TestProdDeployUsesEnvironment_ReusableCallWithoutProdSignalStillSkips(t *testing.T) {
+	onlyDevelopment := strings.Replace(reusableDeployByBranch(sharedDeployWorkflow, "environment: ${{ needs.target.outputs.env }}"), "[development, main]", "[development]", 1)
+	for name, src := range map[string]string{
+		"qa literal":          reusableDeployByBranch(sharedDeployWorkflow, "environment: qa"),
+		"other input":         reusableDeployByBranch(sharedDeployWorkflow, "region: ${{ vars.REGION }}"),
+		"no main push":        onlyDevelopment,
+		"workflow_dispatch":   strings.Replace(reusableDeployByBranch(sharedDeployWorkflow, "environment: production"), "on:\n  push:\n    branches: [development, main]", "on: workflow_dispatch", 1),
+		"no deploy, no input": ciWorkflow,
+	} {
+		got := environmentCheck(t, map[string]string{".github/workflows/app.yml": src})
+
+		if got.Status != model.StatusSkip {
+			t.Errorf("%s: got %+v, want skip", name, got)
+		}
+	}
+}
+
+func TestProdDeployUsesEnvironment_ReusableCallFollowsOverrides(t *testing.T) {
+	fsys := repo(map[string]string{".github/workflows/app.yml": reusableDeployByBranch(sharedDeployWorkflow, "environment: ${{ needs.target.outputs.env }}")})
+	for _, options := range []model.Options{
+		{"qaDeployWorkflows": []any{".github/workflows/app.yml"}},
+		{"prodDeployWorkflows": []any{".github/workflows/other.yml"}},
+	} {
+		got := githubactions.ProdDeployUsesEnvironment(fsys, options)
+
+		if got.Status != model.StatusSkip {
+			t.Errorf("options %v: got %+v, want skip", options, got)
+		}
+	}
+}
+
+func TestProdDeployUsesEnvironment_ReusableCallToLocalWorkflowJudgesItsJobs(t *testing.T) {
+	for _, tc := range []struct {
+		environment string
+		want        model.Status
+	}{
+		{"    environment: ${{ inputs.environment }}\n", model.StatusPass},
+		{"", model.StatusFail},
+	} {
+		got := environmentCheck(t, map[string]string{
+			".github/workflows/app.yml":     reusableDeployByBranch("./.github/workflows/_deploy.yml", "environment: ${{ needs.target.outputs.env }}"),
+			".github/workflows/_deploy.yml": reusableDeploy(tc.environment),
+		})
+
+		if got.Status != tc.want {
+			t.Errorf("callee environment %q: got %+v, want %q", tc.environment, got, tc.want)
+		}
+	}
+}
