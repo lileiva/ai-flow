@@ -137,34 +137,42 @@ func pushTarget(wf Workflow) Class {
 }
 
 // ReusableProdDeployCalls returns the jobs of wf that call a reusable
-// workflow and pass it an environment input (`environment`, `env` or
-// `stage`) that may name production: an expression, decided at run time, or a
-// production name. It returns none unless a push to main or master triggers
-// wf, because only such a run can deploy production, whatever other branches
-// the same workflow deploys to QA.
-func ReusableProdDeployCalls(wf Workflow) []Job {
+// workflow and pass it one of rule's environment inputs that may name
+// production: an expression, decided at run time, or a production name. It
+// returns none unless a push to main or master triggers wf, because only such
+// a run can deploy production, whatever other branches the same workflow
+// deploys to QA.
+func ReusableProdDeployCalls(wf Workflow, rule ReusableCallRule) []Job {
 	if !slices.Contains(wf.On.Events, "push") || !slices.ContainsFunc(wf.On.PushBranches, isProdBranch) {
 		return nil
 	}
 	var out []Job
 	for _, job := range wf.Jobs {
-		if job.Uses != "" && passesProdEnvironment(job) {
+		if _, ok := rule.EnvironmentInput(job); ok && job.Uses != "" {
 			out = append(out, job)
 		}
 	}
 	return out
 }
 
-func passesProdEnvironment(job Job) bool {
-	for name, value := range job.With {
-		switch strings.ToLower(name) {
-		case "environment", "env", "stage":
-			if strings.Contains(value, "${{") || prodRE.MatchString(value) {
-				return true
+// EnvironmentInput returns the name, as job spells it, of the first of r's
+// environment inputs that job passes with a value that may name production.
+// Input names match in any case.
+func (r ReusableCallRule) EnvironmentInput(job Job) (string, bool) {
+	for _, input := range r.EnvironmentInputs {
+		for name, value := range job.With {
+			if strings.EqualFold(name, input) && r.mayNameProduction(value) {
+				return name, true
 			}
 		}
 	}
-	return false
+	return "", false
+}
+
+func (r ReusableCallRule) mayNameProduction(value string) bool {
+	return strings.Contains(value, "${{") || prodRE.MatchString(value) || slices.ContainsFunc(r.ProdEnvironments, func(name string) bool {
+		return strings.EqualFold(name, value)
+	})
 }
 
 func isProdBranch(branch string) bool {

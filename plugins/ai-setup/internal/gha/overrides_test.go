@@ -76,3 +76,44 @@ func TestParseOverridesRejectsNonStringItem(t *testing.T) {
 		t.Errorf("err = %v, want an error naming ciWorkflows", err)
 	}
 }
+
+func TestParseReusableCallRuleDefaultsToEnvironmentEnvStage(t *testing.T) {
+	got, err := gha.ParseReusableCallRule(decodedOptions(t, `{"qaDeployWorkflows": []}`))
+
+	if err != nil {
+		t.Fatalf("err = %v, want nil", err)
+	}
+	want := gha.ReusableCallRule{EnvironmentInputs: []string{"environment", "env", "stage"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("ParseReusableCallRule = %+v, want %+v", got, want)
+	}
+}
+
+func TestParseReusableCallRuleConfiguredInputsReplaceTheDefault(t *testing.T) {
+	got, err := gha.ParseReusableCallRule(decodedOptions(t, `{"environmentInputs": ["cluster"], "prodEnvironments": ["live"]}`))
+
+	if err != nil {
+		t.Fatalf("err = %v, want nil", err)
+	}
+	want := gha.ReusableCallRule{EnvironmentInputs: []string{"cluster"}, ProdEnvironments: []string{"live"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("ParseReusableCallRule = %+v, want %+v", got, want)
+	}
+}
+
+func TestParseReusableCallRuleRejectsInvalidOptions(t *testing.T) {
+	for _, tc := range []struct{ src, option string }{
+		{`{"environmentInputs": "cluster"}`, "environmentInputs"},
+		{`{"environmentInputs": ["cluster", 3]}`, "environmentInputs"},
+		{`{"environmentInputs": ["cluster", ""]}`, "environmentInputs"},
+		{`{"environmentInputs": ["  "]}`, "environmentInputs"},
+		{`{"prodEnvironments": "live"}`, "prodEnvironments"},
+		{`{"prodEnvironments": [true]}`, "prodEnvironments"},
+	} {
+		_, err := gha.ParseReusableCallRule(decodedOptions(t, tc.src))
+
+		if err == nil || !strings.Contains(err.Error(), "option "+tc.option) {
+			t.Errorf("%s: err = %v, want an error naming option %s", tc.src, err, tc.option)
+		}
+	}
+}

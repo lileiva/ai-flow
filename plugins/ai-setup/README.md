@@ -110,7 +110,8 @@ An optional `.ai-setup.json` at the root of the audited repository tunes the sco
   "options": {
     "github-actions": {
       "qaDeployWorkflows": [".github/workflows/ship.yml"],
-      "prodEnvironments": ["production"]
+      "prodEnvironments": ["production"],
+      "environmentInputs": ["environment", "cluster"]
     },
     "typescript-node/escape-hatch-count": {
       "halfScoreAt": 100,
@@ -125,7 +126,8 @@ An optional `.ai-setup.json` at the root of the audited repository tunes the sco
 - `threshold`: a total from 0 to 10. The ratchet fails when the offline total is below it.
 - `disable`: each entry needs a non-empty `justification`. A disabled check does not run, does not score, and shows in the report with its justification.
 - `options`: keyed by pack (`github-actions`) or by check (`typescript-node/escape-hatch-count`); a check gets both, and its own keys win. The official options are:
-  - `github-actions`: `ciWorkflows`, `qaDeployWorkflows` and `prodDeployWorkflows` list workflow files that replace the automatic classification of that kind; `prodEnvironments` names the environments the reviewers check asks GitHub about.
+  - `github-actions`: `ciWorkflows`, `qaDeployWorkflows` and `prodDeployWorkflows` list workflow files that replace the automatic classification of that kind; `prodEnvironments` names the environments the reviewers check asks GitHub about, and that count as production when a reusable workflow call passes one of them.
+  - `github-actions`: `environmentInputs` lists the `with:` inputs of a job-level reusable workflow call (`uses:`) that pick the environment it deploys to, matched in any case (default `["environment", "env", "stage"]`). On a push to main or master, a call that passes one of them with an expression (`${{ ... }}`) or a production name deploys production. A configured list replaces the default rather than adding to it, so keep `"environment"` in it when you still want that input matched; an empty list turns the rule off. A reusable workflow that takes the target as `cluster`, for example because an `environment` input would change the OIDC subject its cloud role trusts, needs `"environmentInputs": ["environment", "cluster"]`.
   - `typescript-node/coverage-threshold-configured`: `min`, the lowest coverage threshold that counts (default 80).
   - `typescript-node/escape-hatch-count`: `halfScoreAt`, the count at which the score is 0.5 (default 50; the score is `halfScoreAt / (halfScoreAt + count)`), and `exclude`, path globs to leave out.
 - `baseline`: where the baseline lives, relative to the repository root (default `.ai-setup/baseline.json`).

@@ -34,6 +34,10 @@ func ProdDeployUsesEnvironment(fsys fs.FS, options model.Options) model.Result {
 	if err != nil {
 		return model.Error(err.Error())
 	}
+	rule, err := gha.ParseReusableCallRule(options)
+	if err != nil {
+		return model.Error(err.Error())
+	}
 	workflows, err := gha.ReadAll(fsys)
 	if err != nil {
 		return model.Error(err.Error())
@@ -46,7 +50,7 @@ func ProdDeployUsesEnvironment(fsys fs.FS, options model.Options) model.Result {
 	missingAny := false
 	var evidence []model.Evidence
 	for _, wf := range workflows {
-		jobs, class := productionDeploy(wf, overrides)
+		jobs, class := productionDeploy(wf, overrides, rule)
 		switch class {
 		case gha.ClassUnclassified:
 			evidence = append(evidence, model.Evidence{Path: wf.Path, Line: wf.OnLine, Message: unclassifiedEvidence})
@@ -66,7 +70,7 @@ func ProdDeployUsesEnvironment(fsys fs.FS, options model.Options) model.Result {
 			case environmentMissing:
 				missing++
 			}
-			evidence = append(evidence, model.Evidence{Path: wf.Path, Line: job.Line, Message: environmentEvidence(job, state)})
+			evidence = append(evidence, model.Evidence{Path: wf.Path, Line: job.Line, Message: environmentEvidence(job, state, rule)})
 		}
 		missingAny = missingAny || missing > 0
 		switch {
@@ -99,7 +103,7 @@ func ProdDeployUsesEnvironment(fsys fs.FS, options model.Options) model.Result {
 // filter, yet its run on main deploys production, so its calls that pass an
 // environment input count as production deploys unless an override decides.
 // Workflows that deploy nothing come back as QA, which is not scored.
-func productionDeploy(wf gha.Workflow, overrides gha.Overrides) ([]gha.Job, gha.Class) {
+func productionDeploy(wf gha.Workflow, overrides gha.Overrides, rule gha.ReusableCallRule) ([]gha.Job, gha.Class) {
 	if gha.IsDeploy(wf) || overrides.ListsDeploy(wf.Path) {
 		switch gha.Classify(wf, overrides) {
 		case gha.ClassProd:
@@ -111,7 +115,7 @@ func productionDeploy(wf gha.Workflow, overrides gha.Overrides) ([]gha.Job, gha.
 	if overrides.ProdDeployWorkflows != nil || slices.Contains(overrides.QADeployWorkflows, wf.Path) {
 		return nil, gha.ClassQA
 	}
-	if calls := gha.ReusableProdDeployCalls(wf); calls != nil {
+	if calls := gha.ReusableProdDeployCalls(wf, rule); calls != nil {
 		return calls, gha.ClassProd
 	}
 	return nil, gha.ClassQA
@@ -150,13 +154,13 @@ func localCallee(job gha.Job) string {
 	return strings.TrimPrefix(job.Uses, "./")
 }
 
-func environmentEvidence(job gha.Job, state environmentState) string {
+func environmentEvidence(job gha.Job, state environmentState, rule gha.ReusableCallRule) string {
 	callee := localCallee(job)
 	switch {
 	case state == environmentUnverifiable && callee != "":
 		return fmt.Sprintf("production deploy job %q calls %s, which calls an external reusable workflow: %s", job.ID, callee, unverifiableReason)
 	case state == environmentUnverifiable:
-		return fmt.Sprintf("production deploy job %q calls the external reusable workflow %s: %s", job.ID, job.Uses, unverifiableReason)
+		return fmt.Sprintf("production deploy job %q calls the external reusable workflow %s: %s%s", job.ID, job.Uses, unverifiableReason, inputNote(job, rule))
 	case callee != "":
 		return fmt.Sprintf("production deploy job %q calls %s, whose deploy jobs declare no environment", job.ID, callee)
 	default:
@@ -165,3 +169,14 @@ func environmentEvidence(job gha.Job, state environmentState) string {
 }
 
 const unverifiableReason = "its environment is not verifiable offline (GitHub does not allow environment on caller jobs); see github-actions/prod-environment-reviewers"
+
+// inputNote names the input that picks the environment of a reusable workflow
+// call when it is not an `environment` input, so the reader knows the call
+// passes none.
+func inputNote(job gha.Job, rule gha.ReusableCallRule) string {
+	input, ok := rule.EnvironmentInput(job)
+	if !ok || strings.EqualFold(input, "environment") {
+		return ""
+	}
+	return fmt.Sprintf("; it passes the environment as input %q, not as an environment input", input)
+}

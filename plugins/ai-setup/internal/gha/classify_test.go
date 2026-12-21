@@ -173,29 +173,64 @@ func TestReusableProdDeployCalls(t *testing.T) {
 		wf.Jobs = append([]gha.Job{{ID: "build"}}, jobs...)
 		return wf
 	}
+	defaultRule := gha.ReusableCallRule{EnvironmentInputs: gha.DefaultEnvironmentInputs}
+	clusterRule := gha.ReusableCallRule{EnvironmentInputs: []string{"environment", "cluster"}}
+	onlyCluster := gha.ReusableCallRule{EnvironmentInputs: []string{"cluster"}}
+	blueIsProd := gha.ReusableCallRule{EnvironmentInputs: gha.DefaultEnvironmentInputs, ProdEnvironments: []string{"blue"}}
 	tests := []struct {
 		name string
 		wf   gha.Workflow
+		rule gha.ReusableCallRule
 		want []string
 	}{
-		{"expression environment on main", pushed([]string{"development", "main"}, call(shared, map[string]string{"environment": "${{ needs.target.outputs.env }}"})), []string{"deploy"}},
-		{"expression env on master", pushed([]string{"master"}, call(shared, map[string]string{"env": "${{ vars.TARGET }}"})), []string{"deploy"}},
-		{"production stage literal", pushed([]string{"main"}, call("./.github/workflows/_ship.yml", map[string]string{"STAGE": "production"})), []string{"deploy"}},
-		{"qa literal", pushed([]string{"main"}, call(shared, map[string]string{"environment": "qa"})), nil},
-		{"other input", pushed([]string{"main"}, call(shared, map[string]string{"region": "${{ vars.REGION }}"})), nil},
-		{"no reusable call", pushed([]string{"main"}, gha.Job{ID: "deploy", With: map[string]string{"environment": "production"}}), nil},
-		{"push without main", pushed([]string{"development"}, call(shared, map[string]string{"environment": "production"})), nil},
-		{"push on any branch", pushed(nil, call(shared, map[string]string{"environment": "production"})), nil},
-		{"not a push", triggered(pushed([]string{"main"}, call(shared, map[string]string{"environment": "production"})), "workflow_dispatch"), nil},
+		{"expression environment on main", pushed([]string{"development", "main"}, call(shared, map[string]string{"environment": "${{ needs.target.outputs.env }}"})), defaultRule, []string{"deploy"}},
+		{"expression env on master", pushed([]string{"master"}, call(shared, map[string]string{"env": "${{ vars.TARGET }}"})), defaultRule, []string{"deploy"}},
+		{"production stage literal", pushed([]string{"main"}, call("./.github/workflows/_ship.yml", map[string]string{"STAGE": "production"})), defaultRule, []string{"deploy"}},
+		{"qa literal", pushed([]string{"main"}, call(shared, map[string]string{"environment": "qa"})), defaultRule, nil},
+		{"other input", pushed([]string{"main"}, call(shared, map[string]string{"region": "${{ vars.REGION }}"})), defaultRule, nil},
+		{"no reusable call", pushed([]string{"main"}, gha.Job{ID: "deploy", With: map[string]string{"environment": "production"}}), defaultRule, nil},
+		{"push without main", pushed([]string{"development"}, call(shared, map[string]string{"environment": "production"})), defaultRule, nil},
+		{"push on any branch", pushed(nil, call(shared, map[string]string{"environment": "production"})), defaultRule, nil},
+		{"not a push", triggered(pushed([]string{"main"}, call(shared, map[string]string{"environment": "production"})), "workflow_dispatch"), defaultRule, nil},
+		{"cluster is not a default input", pushed([]string{"main"}, call(shared, map[string]string{"cluster": "${{ needs.target.outputs.env }}"})), defaultRule, nil},
+		{"configured cluster input", pushed([]string{"main"}, call(shared, map[string]string{"cluster": "${{ needs.target.outputs.env }}"})), clusterRule, []string{"deploy"}},
+		{"configured input matches any case", pushed([]string{"main"}, call(shared, map[string]string{"Cluster": "${{ needs.target.outputs.env }}"})), clusterRule, []string{"deploy"}},
+		{"configured inputs replace the default", pushed([]string{"main"}, call(shared, map[string]string{"environment": "${{ needs.target.outputs.env }}"})), onlyCluster, nil},
+		{"literal named in prodEnvironments", pushed([]string{"main"}, call(shared, map[string]string{"environment": "Blue"})), blueIsProd, []string{"deploy"}},
+		{"literal outside prodEnvironments", pushed([]string{"main"}, call(shared, map[string]string{"environment": "blue"})), defaultRule, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var ids []string
-			for _, job := range gha.ReusableProdDeployCalls(tt.wf) {
+			for _, job := range gha.ReusableProdDeployCalls(tt.wf, tt.rule) {
 				ids = append(ids, job.ID)
 			}
 			if !slices.Equal(ids, tt.want) {
 				t.Errorf("ReusableProdDeployCalls = %q, want %q", ids, tt.want)
+			}
+		})
+	}
+}
+
+func TestReusableCallRuleEnvironmentInput(t *testing.T) {
+	rule := gha.ReusableCallRule{EnvironmentInputs: []string{"environment", "cluster"}}
+	tests := []struct {
+		name   string
+		with   map[string]string
+		want   string
+		wantOK bool
+	}{
+		{"environment input", map[string]string{"Environment": "${{ inputs.target }}"}, "Environment", true},
+		{"cluster input", map[string]string{"cluster": "${{ needs.target.outputs.env }}", "region": "${{ vars.REGION }}"}, "cluster", true},
+		{"listed order decides", map[string]string{"cluster": "production", "environment": "${{ inputs.target }}"}, "environment", true},
+		{"qa value does not pick production", map[string]string{"cluster": "qa"}, "", false},
+		{"no listed input", map[string]string{"region": "${{ vars.REGION }}"}, "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := rule.EnvironmentInput(gha.Job{Uses: "example-org/shared-workflows/.github/workflows/deploy.yaml@main", With: tt.with})
+			if got != tt.want || ok != tt.wantOK {
+				t.Errorf("EnvironmentInput = %q, %v; want %q, %v", got, ok, tt.want, tt.wantOK)
 			}
 		})
 	}
