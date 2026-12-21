@@ -574,3 +574,25 @@ func TestProdDeployUsesEnvironment_ErrorOnInvalidEnvironmentInputs(t *testing.T)
 		}
 	}
 }
+
+func TestProdDeployUsesEnvironment_QANamedWorkflowStaysQA(t *testing.T) {
+	const pickedAtRunTime = "environment: ${{ needs.target.outputs.env }}"
+	for name, files := range map[string]map[string]string{
+		"QA file name": {".github/workflows/deploy-staging.yml": reusableDeployByBranch(sharedDeployWorkflow, pickedAtRunTime)},
+		"QA name":      {".github/workflows/app.yml": "name: Deploy QA\n" + reusableDeployByBranch(sharedDeployWorkflow, pickedAtRunTime)},
+	} {
+		got := environmentCheck(t, files)
+
+		if got.Status != model.StatusSkip {
+			t.Errorf("%s: got %+v, want skip", name, got)
+		}
+	}
+}
+
+func TestProdDeployUsesEnvironment_QANamedWorkflowListedAsProdIsAProdDeploy(t *testing.T) {
+	fsys := repo(map[string]string{".github/workflows/deploy-staging.yml": reusableDeployByBranch(sharedDeployWorkflow, "environment: ${{ needs.target.outputs.env }}")})
+
+	got := githubactions.ProdDeployUsesEnvironment(fsys, model.Options{"prodDeployWorkflows": []any{".github/workflows/deploy-staging.yml"}})
+
+	assertWarn(t, got, 0.5)
+}

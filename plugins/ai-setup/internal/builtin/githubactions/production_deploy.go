@@ -36,7 +36,7 @@ func parseDetection(options map[string]any) (detection, error) {
 // that deploys QA and production from different branches through a reusable
 // workflow is QA by its branch filter, yet its run on main deploys
 // production, so its calls that pass an environment input make it a
-// production deploy unless an override decides.
+// production deploy, unless an override or a QA label decides.
 func (d detection) target(wf gha.Workflow) (deployTarget, bool) {
 	isDeploy := gha.IsDeploy(wf) || d.overrides.ListsDeploy(wf.Path)
 	class := gha.Classify(wf, d.overrides)
@@ -55,9 +55,10 @@ func (d detection) target(wf gha.Workflow) (deployTarget, bool) {
 }
 
 // reusableProdDeployCalls returns the production deploy calls of wf, or none
-// when an override decides wf.
+// when an override decides wf or its file name, name or a job environment
+// says QA: only a QA verdict taken from the branch filter gives way to them.
 func (d detection) reusableProdDeployCalls(wf gha.Workflow) []gha.Job {
-	if d.overrides.ProdDeployWorkflows != nil || slices.Contains(d.overrides.QADeployWorkflows, wf.Path) {
+	if d.overrides.ProdDeployWorkflows != nil || slices.Contains(d.overrides.QADeployWorkflows, wf.Path) || gha.LabelClass(wf) == gha.ClassQA {
 		return nil
 	}
 	return gha.ReusableProdDeployCalls(wf, d.rule)

@@ -111,6 +111,16 @@ func Classify(wf Workflow, o Overrides) Class {
 }
 
 func automaticClass(wf Workflow) Class {
+	if class := LabelClass(wf); class != ClassUnclassified {
+		return class
+	}
+	return pushTarget(wf)
+}
+
+// LabelClass classifies wf by what it is called alone: its file name, its
+// `name` and its jobs' environments. Without such a label it is unclassified,
+// whatever branches it deploys.
+func LabelClass(wf Workflow) Class {
 	labels := []string{path.Base(wf.Path), wf.Name}
 	for _, job := range wf.Jobs {
 		labels = append(labels, job.Environment)
@@ -121,7 +131,7 @@ func automaticClass(wf Workflow) Class {
 	case slices.ContainsFunc(labels, qaRE.MatchString):
 		return ClassQA
 	}
-	return pushTarget(wf)
+	return ClassUnclassified
 }
 
 // pushTarget classifies by the push branch filter: only main or master is

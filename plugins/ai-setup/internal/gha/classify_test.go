@@ -235,3 +235,24 @@ func TestReusableCallRuleEnvironmentInput(t *testing.T) {
 		})
 	}
 }
+
+func TestLabelClass(t *testing.T) {
+	tests := []struct {
+		name string
+		wf   gha.Workflow
+		want gha.Class
+	}{
+		{"QA file name", pushTo("deploy-staging.yml", "development", "main"), gha.ClassQA},
+		{"QA workflow name", named("app.yml", "Deploy QA"), gha.ClassQA},
+		{"QA job environment", withEnvironment("app.yml", "qa"), gha.ClassQA},
+		{"prod file name", pushTo("deploy-prod.yml", "development"), gha.ClassProd},
+		{"branch filter alone says nothing", pushTo("app.yml", "development", "main"), gha.ClassUnclassified},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := gha.LabelClass(tt.wf); got != tt.want {
+				t.Errorf("LabelClass = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
