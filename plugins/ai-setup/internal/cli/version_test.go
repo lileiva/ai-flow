@@ -12,10 +12,10 @@ func assertPrintsVersion(t *testing.T, got result) {
 	if got.exit != 0 {
 		t.Errorf("exit = %d, want 0 (stderr: %s)", got.exit, got.stderr)
 	}
-	if !strings.Contains(got.stdout, "0.1.1") {
-		t.Errorf("stdout = %q, want contains %q", got.stdout, "0.1.1")
+	if !strings.Contains(got.stdout, "0.1.2") {
+		t.Errorf("stdout = %q, want contains %q", got.stdout, "0.1.2")
 	}
-	want := fmt.Sprintf("ai-setup 0.1.1 (%s %s/%s)\n", runtime.Version(), runtime.GOOS, runtime.GOARCH)
+	want := fmt.Sprintf("ai-setup 0.1.2 (%s %s/%s)\n", runtime.Version(), runtime.GOOS, runtime.GOARCH)
 	if got.stdout != want {
 		t.Errorf("stdout = %q, want %q", got.stdout, want)
 	}

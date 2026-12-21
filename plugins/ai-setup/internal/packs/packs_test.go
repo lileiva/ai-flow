@@ -30,8 +30,8 @@ func TestLoadEmbeddedValidatesManifests(t *testing.T) {
 		t.Fatalf("LoadEmbedded() error = %v, want nil", err)
 	}
 	gha := findPack(t, got, "github-actions")
-	if gha.Version != "0.1.0" {
-		t.Errorf("Version = %q, want %q", gha.Version, "0.1.0")
+	if gha.Version != "0.1.1" {
+		t.Errorf("Version = %q, want %q", gha.Version, "0.1.1")
 	}
 	want := packs.Check{
 		ID:    "github-actions/qa-deploy-gated-on-ci",

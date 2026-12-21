@@ -511,3 +511,25 @@ func TestReadmeDocumentsDevelopmentAndReleases(t *testing.T) {
 		"--latest=false",
 	)
 }
+
+// The README documents the environmentInputs option: its default, that a
+// configured list replaces it, and the .ai-setup.json example sets it for a
+// reusable workflow that takes the environment as a "cluster" input.
+func TestReadmeDocumentsEnvironmentInputs(t *testing.T) {
+	readmeSays(t,
+		"`environmentInputs`",
+		"default `[\"environment\", \"env\", \"stage\"]`",
+		"replaces the default rather than adding to it",
+		"whose file name or `name` says QA, such as `deploy-staging.yml`, stays QA; list it in `prodDeployWorkflows` to make it production",
+	)
+	var example struct {
+		Options map[string]map[string]any `json:"options"`
+	}
+	if err := json.Unmarshal([]byte(readmeBlocks(t)[".ai-setup.json"]), &example); err != nil {
+		t.Fatalf("decoding the example: %v", err)
+	}
+	inputs, _ := example.Options["github-actions"]["environmentInputs"].([]any)
+	if !slices.Contains(inputs, any("cluster")) {
+		t.Errorf("the .ai-setup.json example sets github-actions environmentInputs to %v, want it to list \"cluster\"", inputs)
+	}
+}

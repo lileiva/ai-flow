@@ -520,3 +520,79 @@ func TestProdDeployUsesEnvironment_ReusableCallToLocalWorkflowJudgesItsJobs(t *t
 		}
 	}
 }
+
+const clusterInput = "cluster: ${{ needs.target.outputs.env }}"
+
+func TestProdDeployUsesEnvironment_ClusterInputIsNotADefaultEnvironmentInput(t *testing.T) {
+	got := environmentCheck(t, map[string]string{".github/workflows/app.yml": reusableDeployByBranch(sharedDeployWorkflow, clusterInput)})
+
+	assertSkip(t, got)
+}
+
+func TestProdDeployUsesEnvironment_ConfiguredEnvironmentInputListsTheClusterJob(t *testing.T) {
+	fsys := repo(map[string]string{".github/workflows/app.yml": reusableDeployByBranch(sharedDeployWorkflow, clusterInput)})
+
+	got := githubactions.ProdDeployUsesEnvironment(fsys, model.Options{"environmentInputs": []any{"environment", "cluster"}})
+
+	assertWarn(t, got, 0.5)
+	if len(got.Evidence) != 1 {
+		t.Fatalf("evidence = %v, want one entry", got.Evidence)
+	}
+	ev := got.Evidence[0]
+	if ev.Path != ".github/workflows/app.yml" || ev.Line != 13 || !strings.Contains(ev.Message, sharedDeployWorkflow) || !strings.Contains(ev.Message, "not verifiable offline") {
+		t.Errorf("evidence = %+v, want .github/workflows/app.yml:13 naming %s as not verifiable offline", ev, sharedDeployWorkflow)
+	}
+	const note = `passes the environment as input "cluster", not as an environment input`
+	if !strings.Contains(ev.Message, note) {
+		t.Errorf("evidence message = %q, want it to note %q", ev.Message, note)
+	}
+}
+
+func TestProdDeployUsesEnvironment_EnvironmentInputNeedsNoNote(t *testing.T) {
+	got := environmentCheck(t, map[string]string{".github/workflows/app.yml": reusableDeployByBranch(sharedDeployWorkflow, "environment: ${{ needs.target.outputs.env }}")})
+
+	if len(got.Evidence) != 1 || strings.Contains(got.Evidence[0].Message, "not as an environment input") {
+		t.Errorf("evidence = %+v, want one entry without the input note", got.Evidence)
+	}
+}
+
+func TestProdDeployUsesEnvironment_ConfiguredEnvironmentInputsReplaceTheDefault(t *testing.T) {
+	fsys := repo(map[string]string{".github/workflows/app.yml": reusableDeployByBranch(sharedDeployWorkflow, "environment: ${{ needs.target.outputs.env }}")})
+
+	got := githubactions.ProdDeployUsesEnvironment(fsys, model.Options{"environmentInputs": []any{"cluster"}})
+
+	assertSkip(t, got)
+}
+
+func TestProdDeployUsesEnvironment_ErrorOnInvalidEnvironmentInputs(t *testing.T) {
+	fsys := repo(map[string]string{".github/workflows/app.yml": reusableDeployByBranch(sharedDeployWorkflow, clusterInput)})
+	for _, value := range []any{"cluster", []any{"cluster", 3}, []any{""}} {
+		got := githubactions.ProdDeployUsesEnvironment(fsys, model.Options{"environmentInputs": value})
+
+		if got.Status != model.StatusError || !strings.Contains(got.Summary, "environmentInputs") {
+			t.Errorf("environmentInputs %#v: got %+v, want an error naming the option", value, got)
+		}
+	}
+}
+
+func TestProdDeployUsesEnvironment_QANamedWorkflowStaysQA(t *testing.T) {
+	const pickedAtRunTime = "environment: ${{ needs.target.outputs.env }}"
+	for name, files := range map[string]map[string]string{
+		"QA file name": {".github/workflows/deploy-staging.yml": reusableDeployByBranch(sharedDeployWorkflow, pickedAtRunTime)},
+		"QA name":      {".github/workflows/app.yml": "name: Deploy QA\n" + reusableDeployByBranch(sharedDeployWorkflow, pickedAtRunTime)},
+	} {
+		got := environmentCheck(t, files)
+
+		if got.Status != model.StatusSkip {
+			t.Errorf("%s: got %+v, want skip", name, got)
+		}
+	}
+}
+
+func TestProdDeployUsesEnvironment_QANamedWorkflowListedAsProdIsAProdDeploy(t *testing.T) {
+	fsys := repo(map[string]string{".github/workflows/deploy-staging.yml": reusableDeployByBranch(sharedDeployWorkflow, "environment: ${{ needs.target.outputs.env }}")})
+
+	got := githubactions.ProdDeployUsesEnvironment(fsys, model.Options{"prodDeployWorkflows": []any{".github/workflows/deploy-staging.yml"}})
+
+	assertWarn(t, got, 0.5)
+}

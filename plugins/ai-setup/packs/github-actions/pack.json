@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "github-actions",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Checks for GitHub Actions workflows: CI gating, secret scanning, deploy protection and post-deploy verification.",
   "detect": {
     "any": [
