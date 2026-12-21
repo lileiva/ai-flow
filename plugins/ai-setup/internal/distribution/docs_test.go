@@ -524,7 +524,7 @@ func TestReadmeDocumentsEnvironmentInputs(t *testing.T) {
 		"replaces the default rather than adding to it",
 		"the exact spelling wins, then the others in sorted order",
 		"`prod-environment-reviewers` also asks GitHub about the environment that a call to an external reusable workflow passes by name",
-		"whose file name or `name` says QA, such as `deploy-staging.yml`, stays QA; list it in `prodDeployWorkflows` to make it production",
+		"whose file name, `name` or a job `environment:` says QA, such as `deploy-staging.yml` or a job with `environment: staging`, stays QA; list it in `prodDeployWorkflows` to make it production",
 	)
 	var example struct {
 		Options map[string]map[string]any `json:"options"`

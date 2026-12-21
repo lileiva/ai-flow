@@ -578,8 +578,9 @@ func TestProdDeployUsesEnvironment_ErrorOnInvalidEnvironmentInputs(t *testing.T)
 func TestProdDeployUsesEnvironment_QANamedWorkflowStaysQA(t *testing.T) {
 	const pickedAtRunTime = "environment: ${{ needs.target.outputs.env }}"
 	for name, files := range map[string]map[string]string{
-		"QA file name": {".github/workflows/deploy-staging.yml": reusableDeployByBranch(sharedDeployWorkflow, pickedAtRunTime)},
-		"QA name":      {".github/workflows/app.yml": "name: Deploy QA\n" + reusableDeployByBranch(sharedDeployWorkflow, pickedAtRunTime)},
+		"QA file name":       {".github/workflows/deploy-staging.yml": reusableDeployByBranch(sharedDeployWorkflow, pickedAtRunTime)},
+		"QA name":            {".github/workflows/app.yml": "name: Deploy QA\n" + reusableDeployByBranch(sharedDeployWorkflow, pickedAtRunTime)},
+		"QA job environment": {".github/workflows/app.yml": strings.Replace(reusableDeployByBranch(sharedDeployWorkflow, pickedAtRunTime), "  target:\n", "  target:\n    environment: staging\n", 1)},
 	} {
 		got := environmentCheck(t, files)
 
