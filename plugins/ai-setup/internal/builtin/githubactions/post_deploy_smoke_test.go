@@ -310,3 +310,43 @@ func TestPostDeploySmoke_SmokeJobIsNotADeployJob(t *testing.T) {
 		})
 	}
 }
+
+// smokeAfterReusableDeploy is reusableDeployByBranch calling a reusable
+// workflow whose name says nothing of a deploy, followed by a smoke job.
+func smokeAfterReusableDeploy(input string) string {
+	return reusableDeployByBranch("example-org/shared-workflows/.github/workflows/ship.yml@v2", input) + `  smoke:
+    needs: deploy-app
+    runs-on: ubuntu-latest
+    steps:
+      - run: npm run smoke
+`
+}
+
+func TestPostDeploySmoke_SeesReusableProdDeploy(t *testing.T) {
+	const shipWorkflow = "example-org/shared-workflows/.github/workflows/ship.yml@v2"
+	for _, tc := range []struct {
+		name    string
+		src     string
+		options model.Options
+		want    model.Status
+	}{
+		{"environment input, no smoke", reusableDeployByBranch(shipWorkflow, "environment: ${{ needs.target.outputs.env }}"), model.Options{}, model.StatusFail},
+		{"environment input, smoke job", smokeAfterReusableDeploy("environment: ${{ needs.target.outputs.env }}"), model.Options{}, model.StatusPass},
+		{"configured cluster input, no smoke", reusableDeployByBranch(shipWorkflow, clusterInput), model.Options{"environmentInputs": []any{"cluster"}}, model.StatusFail},
+		{"cluster input by default", reusableDeployByBranch(shipWorkflow, clusterInput), model.Options{}, model.StatusSkip},
+	} {
+		got := githubactions.PostDeploySmoke(repo(map[string]string{".github/workflows/app.yml": tc.src}), tc.options)
+
+		if got.Status != tc.want {
+			t.Errorf("%s: got %+v, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestPostDeploySmoke_ErrorOnInvalidEnvironmentInputs(t *testing.T) {
+	got := githubactions.PostDeploySmoke(repo(map[string]string{".github/workflows/deploy.yml": prodDeployThenSmokeJob}), model.Options{"environmentInputs": "cluster"})
+
+	if got.Status != model.StatusError || !strings.Contains(got.Summary, "environmentInputs") {
+		t.Errorf("got %+v, want an error naming environmentInputs", got)
+	}
+}

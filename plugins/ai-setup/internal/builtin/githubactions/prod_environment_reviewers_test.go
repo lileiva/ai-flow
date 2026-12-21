@@ -402,3 +402,41 @@ func TestReviewers_QADeployEnvironmentNotQueried(t *testing.T) {
 		t.Errorf("queried environments = %q, want only the production deploy's", queried)
 	}
 }
+
+// reusableProdDeployToLive calls a repository workflow, picking the
+// environment at run time through input, whose deploy job declares the
+// environment live.
+func reusableProdDeployToLive(input string) map[string]string {
+	return map[string]string{
+		".github/workflows/app.yml":   reusableDeployByBranch("./.github/workflows/_ship.yml", input),
+		".github/workflows/_ship.yml": reusableDeploy("    environment: live\n"),
+	}
+}
+
+func TestReviewers_SeeReusableProdDeploy(t *testing.T) {
+	for _, tc := range []struct {
+		input   string
+		options model.Options
+	}{
+		{"environment: ${{ needs.target.outputs.env }}", model.Options{}},
+		{clusterInput, model.Options{"environmentInputs": []any{"environment", "cluster"}}},
+	} {
+		got, calls := reviewersCheck(t, reusableProdDeployToLive(tc.input), tc.options, ghStub(authOK, repoView, withReviewers("live")))
+
+		if queried := environmentCalls(calls); !slices.Equal(queried, []string{"live"}) {
+			t.Errorf("input %q: queried environments = %q, want live, which the called workflow declares", tc.input, queried)
+		}
+		assertPass(t, got)
+	}
+}
+
+func TestReviewers_ErrorOnInvalidEnvironmentInputsOption(t *testing.T) {
+	got, calls := reviewersCheck(t, productionDeploy(), model.Options{"environmentInputs": []any{""}}, ghStub(authOK, repoView))
+
+	if got.Status != model.StatusError || !strings.Contains(got.Summary, "environmentInputs") {
+		t.Errorf("status %q, summary %q, want error naming the option", got.Status, got.Summary)
+	}
+	if len(calls) != 0 {
+		t.Errorf("gh calls = %q, want none", calls)
+	}
+}

@@ -23,7 +23,7 @@ var (
 // or a workflow that a completed run of the deploy starts. Deploys it cannot
 // classify are reported as evidence and left out of the score.
 func PostDeploySmoke(fsys fs.FS, options model.Options) model.Result {
-	overrides, err := gha.ParseOverrides(options)
+	detect, err := parseDetection(options)
 	if err != nil {
 		return model.Error(err.Error())
 	}
@@ -34,15 +34,16 @@ func PostDeploySmoke(fsys fs.FS, options model.Options) model.Result {
 	deploys, notSmoked, points := 0, 0, 0
 	var evidence []model.Evidence
 	for _, wf := range workflows {
-		if !gha.IsDeploy(wf) && !overrides.ListsDeploy(wf.Path) {
+		target, ok := detect.target(wf)
+		if !ok {
 			continue
 		}
-		if gha.Classify(wf, overrides) == gha.ClassUnclassified {
+		if target.class == gha.ClassUnclassified {
 			evidence = append(evidence, model.Evidence{Path: wf.Path, Line: wf.OnLine, Message: unclassifiedEvidence})
 			continue
 		}
 		deploys++
-		jobs := deployJobsToVerify(wf)
+		jobs := target.jobs
 		unsmoked := unsmokedJobs(wf, jobs)
 		if len(unsmoked) == 0 || slices.ContainsFunc(workflows, func(other gha.Workflow) bool { return smokesAfter(other, wf) }) {
 			points += 2

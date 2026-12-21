@@ -30,11 +30,7 @@ var fallbackEnvironments = []string{"production", "prod"}
 // repository directory, whether the environments of the production deploys
 // require reviewers. It only reads: every gh api call is a GET.
 func ProdEnvironmentReviewers(fsys fs.FS, options model.Options) model.Result {
-	overrides, err := gha.ParseOverrides(options)
-	if err != nil {
-		return model.Error(err.Error())
-	}
-	named, err := optionEnvironments(options)
+	detect, err := parseDetection(options)
 	if err != nil {
 		return model.Error(err.Error())
 	}
@@ -42,7 +38,7 @@ func ProdEnvironmentReviewers(fsys fs.FS, options model.Options) model.Result {
 	if err != nil {
 		return model.Error(err.Error())
 	}
-	environments := uniqueEnvironments(append(prodEnvironments(workflows, overrides), named...))
+	environments := uniqueEnvironments(append(prodEnvironments(workflows, detect), optionEnvironments(detect.rule)...))
 	if err := exec.Command("gh", "auth", "status").Run(); err != nil {
 		return model.Unavailable("gh is not authenticated; run gh auth login")
 	}
@@ -122,33 +118,30 @@ func repositoryName() (string, *model.Result) {
 // prodEnvironments lists, in workflow order, the environments that
 // production deploy jobs declare, directly or in the repository workflow
 // they call.
-func prodEnvironments(workflows []gha.Workflow, overrides gha.Overrides) []prodEnvironment {
+func prodEnvironments(workflows []gha.Workflow, detect detection) []prodEnvironment {
 	byPath := make(map[string]gha.Workflow, len(workflows))
 	for _, wf := range workflows {
 		byPath[wf.Path] = wf
 	}
 	var environments []prodEnvironment
 	for _, wf := range workflows {
-		if !gha.IsDeploy(wf) && !overrides.ListsDeploy(wf.Path) {
-			continue
+		if target, ok := detect.target(wf); ok && target.class == gha.ClassProd {
+			environments = append(environments, deployEnvironments(wf.Path, target.jobs, byPath, map[string]bool{})...)
 		}
-		if gha.Classify(wf, overrides) != gha.ClassProd {
-			continue
-		}
-		environments = append(environments, deployEnvironments(wf, byPath, map[string]bool{})...)
 	}
 	return environments
 }
 
-// deployEnvironments lists the environments of wf's deploy jobs. An
-// expression names an environment only at run time, so it is left out.
-// calling holds the callees being inspected, to stop on a cycle.
-func deployEnvironments(wf gha.Workflow, byPath map[string]gha.Workflow, calling map[string]bool) []prodEnvironment {
+// deployEnvironments lists the environments of the deploy jobs of the
+// workflow at path. An expression names an environment only at run time, so
+// it is left out. calling holds the callees being inspected, to stop on a
+// cycle.
+func deployEnvironments(path string, jobs []gha.Job, byPath map[string]gha.Workflow, calling map[string]bool) []prodEnvironment {
 	var environments []prodEnvironment
-	for _, job := range deployJobsToVerify(wf) {
+	for _, job := range jobs {
 		if job.Environment != "" {
 			if !strings.Contains(job.Environment, "${{") {
-				environments = append(environments, prodEnvironment{name: job.Environment, at: model.Evidence{Path: wf.Path, Line: job.Line}})
+				environments = append(environments, prodEnvironment{name: job.Environment, at: model.Evidence{Path: path, Line: job.Line}})
 			}
 			continue
 		}
@@ -157,32 +150,20 @@ func deployEnvironments(wf gha.Workflow, byPath map[string]gha.Workflow, calling
 			continue
 		}
 		calling[callee.Path] = true
-		environments = append(environments, deployEnvironments(callee, byPath, calling)...)
+		environments = append(environments, deployEnvironments(callee.Path, deployJobsToVerify(callee), byPath, calling)...)
 		delete(calling, callee.Path)
 	}
 	return environments
 }
 
-// optionEnvironments reads the prodEnvironments option, a list of
-// environment names to check besides those the workflows declare.
-func optionEnvironments(options model.Options) ([]prodEnvironment, error) {
-	value, ok := options["prodEnvironments"]
-	if !ok {
-		return nil, nil
-	}
-	items, ok := value.([]any)
-	if !ok {
-		return nil, fmt.Errorf("option prodEnvironments: want a list of environment names, got %T", value)
-	}
-	environments := make([]prodEnvironment, 0, len(items))
-	for _, item := range items {
-		name, ok := item.(string)
-		if !ok {
-			return nil, fmt.Errorf("option prodEnvironments: want an environment name, got %T", item)
-		}
+// optionEnvironments lists the environment names of the prodEnvironments
+// option, to check besides those the workflows declare.
+func optionEnvironments(rule gha.ReusableCallRule) []prodEnvironment {
+	environments := make([]prodEnvironment, 0, len(rule.ProdEnvironments))
+	for _, name := range rule.ProdEnvironments {
 		environments = append(environments, prodEnvironment{name: name, at: model.Evidence{Path: "."}})
 	}
-	return environments, nil
+	return environments
 }
 
 // uniqueEnvironments keeps the first mention of each environment, or the
