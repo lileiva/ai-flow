@@ -440,3 +440,35 @@ func TestReviewers_ErrorOnInvalidEnvironmentInputsOption(t *testing.T) {
 		t.Errorf("gh calls = %q, want none", calls)
 	}
 }
+
+func TestReviewers_LiteralEnvironmentInputOfExternalCallIsQueried(t *testing.T) {
+	for _, tc := range []struct {
+		input   string
+		options model.Options
+		name    string
+	}{
+		{"environment: production", model.Options{}, "production"},
+		{"cluster: blue", model.Options{"environmentInputs": []any{"environment", "cluster"}, "prodEnvironments": []any{"blue"}}, "blue"},
+	} {
+		workflows := map[string]string{".github/workflows/app.yml": reusableDeployByBranch(sharedDeployWorkflow, tc.input)}
+
+		got, calls := reviewersCheck(t, workflows, tc.options, ghStub(authOK, repoView, withoutReviewers(tc.name)))
+
+		if queried := environmentCalls(calls); !slices.Equal(queried, []string{tc.name}) {
+			t.Errorf("input %q: queried environments = %q, want only %s, which the call passes", tc.input, queried, tc.name)
+		}
+		assertFail(t, got)
+		assertReviewersEvidence(t, got, ".github/workflows/app.yml", 13, fmt.Sprintf("environment %q requires no reviewers", tc.name))
+	}
+}
+
+func TestReviewers_ExpressionEnvironmentInputOfExternalCallNotQueried(t *testing.T) {
+	workflows := map[string]string{".github/workflows/app.yml": reusableDeployByBranch(sharedDeployWorkflow, "environment: ${{ needs.target.outputs.env }}")}
+	stub := ghStub(authOK, repoView, withReviewers("production"), withReviewers("prod"))
+
+	_, calls := reviewersCheck(t, workflows, model.Options{}, stub)
+
+	if queried := environmentCalls(calls); !slices.Equal(queried, []string{"production", "prod"}) {
+		t.Errorf("queried environments = %q, want the defaults instead of the expression", queried)
+	}
+}

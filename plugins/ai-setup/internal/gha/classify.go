@@ -180,6 +180,17 @@ func (r ReusableCallRule) EnvironmentInput(job Job) (string, bool) {
 	return "", false
 }
 
+// LiteralEnvironment returns the environment name that job's environment
+// input, as EnvironmentInput picks it, passes literally, or false when it
+// passes none or an expression, which names one only at run time.
+func (r ReusableCallRule) LiteralEnvironment(job Job) (string, bool) {
+	input, ok := r.EnvironmentInput(job)
+	if !ok || strings.Contains(job.With[input], "${{") {
+		return "", false
+	}
+	return job.With[input], true
+}
+
 // spellings returns the keys of with that equal input in any case: input
 // itself first, then the case variants in sorted order.
 func spellings(with map[string]string, input string) []string {

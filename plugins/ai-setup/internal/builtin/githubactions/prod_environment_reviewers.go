@@ -117,7 +117,7 @@ func repositoryName() (string, *model.Result) {
 
 // prodEnvironments lists, in workflow order, the environments that
 // production deploy jobs declare, directly or in the repository workflow
-// they call.
+// they call, or pass literally to an external reusable workflow.
 func prodEnvironments(workflows []gha.Workflow, detect detection) []prodEnvironment {
 	byPath := make(map[string]gha.Workflow, len(workflows))
 	for _, wf := range workflows {
@@ -126,7 +126,7 @@ func prodEnvironments(workflows []gha.Workflow, detect detection) []prodEnvironm
 	var environments []prodEnvironment
 	for _, wf := range workflows {
 		if target, ok := detect.target(wf); ok && target.class == gha.ClassProd {
-			environments = append(environments, deployEnvironments(wf.Path, target.jobs, byPath, map[string]bool{})...)
+			environments = append(environments, deployEnvironments(wf.Path, target.jobs, byPath, detect.rule, map[string]bool{})...)
 		}
 	}
 	return environments
@@ -136,12 +136,19 @@ func prodEnvironments(workflows []gha.Workflow, detect detection) []prodEnvironm
 // workflow at path. An expression names an environment only at run time, so
 // it is left out. calling holds the callees being inspected, to stop on a
 // cycle.
-func deployEnvironments(path string, jobs []gha.Job, byPath map[string]gha.Workflow, calling map[string]bool) []prodEnvironment {
+func deployEnvironments(path string, jobs []gha.Job, byPath map[string]gha.Workflow, rule gha.ReusableCallRule, calling map[string]bool) []prodEnvironment {
 	var environments []prodEnvironment
 	for _, job := range jobs {
+		at := model.Evidence{Path: path, Line: job.Line}
 		if job.Environment != "" {
 			if !strings.Contains(job.Environment, "${{") {
-				environments = append(environments, prodEnvironment{name: job.Environment, at: model.Evidence{Path: path, Line: job.Line}})
+				environments = append(environments, prodEnvironment{name: job.Environment, at: at})
+			}
+			continue
+		}
+		if job.Uses != "" && localCallee(job) == "" {
+			if name, ok := rule.LiteralEnvironment(job); ok {
+				environments = append(environments, prodEnvironment{name: name, at: at})
 			}
 			continue
 		}
@@ -150,7 +157,7 @@ func deployEnvironments(path string, jobs []gha.Job, byPath map[string]gha.Workf
 			continue
 		}
 		calling[callee.Path] = true
-		environments = append(environments, deployEnvironments(callee.Path, deployJobsToVerify(callee), byPath, calling)...)
+		environments = append(environments, deployEnvironments(callee.Path, deployJobsToVerify(callee), byPath, rule, calling)...)
 		delete(calling, callee.Path)
 	}
 	return environments
