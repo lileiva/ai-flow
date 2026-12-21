@@ -1,7 +1,7 @@
 {
   "name": "ai-setup",
   "description": "Audits a repository's AI-assisted delivery setup (CI gates, coverage, secrets, QA deploys, prod protection, agent context), scores it per layer, ratchets the score, and applies fix recipes",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "author": {
     "name": "Luis A. Leiva"
   },

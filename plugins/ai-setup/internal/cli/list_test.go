@@ -248,7 +248,7 @@ func TestListTextShowsRequirementsAndDisabled(t *testing.T) {
 			t.Errorf("line for %s = %q, want the words %q", id, line, id+" "+want)
 		}
 	}
-	if !strings.Contains(got.stdout, "github-actions 0.1.0 (embedded)\n") {
+	if !strings.Contains(got.stdout, "github-actions 0.1.1 (embedded)\n") {
 		t.Errorf("stdout =\n%s\nwant a github-actions pack header", got.stdout)
 	}
 }

@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.2] - 2026-12-21
+
+### Added
+
+- `github-actions` option `environmentInputs`: the `with:` inputs of a reusable workflow call that pick the environment it deploys to, for a call that passes the target under another name, such as `"environmentInputs": ["environment", "cluster"]`. The default is `["environment", "env", "stage"]`, the inputs 0.1.1 matched, and a configured list replaces it rather than adding to it. Names match in any case; a value that is not a list of non-empty strings stops the check with an error naming the option. When the matched input of an external call is not `environment`, the evidence says so.
+- A reusable workflow call whose literal environment input is named in `prodEnvironments` is a production deploy too.
+- The `github-actions` pack is now version 0.1.1.
+
+### Fixed
+
+- `github-actions/prod-environment-reviewers` and `github-actions/post-deploy-smoke` use the same production deploy detection as `github-actions/prod-deploy-uses-environment`, so they now see a production deploy made through a reusable workflow call on a push to main or master: the reviewers check asks about the environments a called workflow of the repository declares, and the smoke check scores the deploy.
+- A workflow whose file name, name or job environment says QA, such as `deploy-staging.yml`, stays QA even when it runs on a push to main and passes an environment input to a reusable workflow. Only a QA verdict taken from the push branch filter gives way to such a call. `prodDeployWorkflows` still makes the workflow production.
+
 ## [0.1.1] - 2026-12-18
 
 ### Fixed
