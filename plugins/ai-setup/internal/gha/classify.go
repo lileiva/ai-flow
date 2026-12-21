@@ -167,16 +167,33 @@ func ReusableProdDeployCalls(wf Workflow, rule ReusableCallRule) []Job {
 
 // EnvironmentInput returns the name, as job spells it, of the first of r's
 // environment inputs that job passes with a value that may name production.
-// Input names match in any case.
+// Input names match in any case; when job spells one input in several cases,
+// the exact spelling is tried first, then the others in sorted order.
 func (r ReusableCallRule) EnvironmentInput(job Job) (string, bool) {
 	for _, input := range r.EnvironmentInputs {
-		for name, value := range job.With {
-			if strings.EqualFold(name, input) && r.mayNameProduction(value) {
+		for _, name := range spellings(job.With, input) {
+			if r.mayNameProduction(job.With[name]) {
 				return name, true
 			}
 		}
 	}
 	return "", false
+}
+
+// spellings returns the keys of with that equal input in any case: input
+// itself first, then the case variants in sorted order.
+func spellings(with map[string]string, input string) []string {
+	var variants []string
+	for name := range with {
+		if name != input && strings.EqualFold(name, input) {
+			variants = append(variants, name)
+		}
+	}
+	slices.Sort(variants)
+	if _, ok := with[input]; ok {
+		return append([]string{input}, variants...)
+	}
+	return variants
 }
 
 func (r ReusableCallRule) mayNameProduction(value string) bool {

@@ -225,12 +225,18 @@ func TestReusableCallRuleEnvironmentInput(t *testing.T) {
 		{"listed order decides", map[string]string{"cluster": "production", "environment": "${{ inputs.target }}"}, "environment", true},
 		{"qa value does not pick production", map[string]string{"cluster": "qa"}, "", false},
 		{"no listed input", map[string]string{"region": "${{ vars.REGION }}"}, "", false},
+		{"exact case wins over a case variant", map[string]string{"Environment": "${{ inputs.a }}", "environment": "${{ inputs.b }}", "ENVIRONMENT": "${{ inputs.c }}"}, "environment", true},
+		{"first case variant in sorted order", map[string]string{"Cluster": "${{ inputs.a }}", "CLUSTER": "${{ inputs.b }}", "cLuster": "${{ inputs.c }}"}, "CLUSTER", true},
+		{"case variant naming production wins over exact case naming qa", map[string]string{"environment": "qa", "Environment": "production"}, "Environment", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, ok := rule.EnvironmentInput(gha.Job{Uses: "example-org/shared-workflows/.github/workflows/deploy.yaml@main", With: tt.with})
-			if got != tt.want || ok != tt.wantOK {
-				t.Errorf("EnvironmentInput = %q, %v; want %q, %v", got, ok, tt.want, tt.wantOK)
+			// Go randomizes map iteration, so repeat to catch an order-dependent pick.
+			for range 100 {
+				got, ok := rule.EnvironmentInput(gha.Job{Uses: "example-org/shared-workflows/.github/workflows/deploy.yaml@main", With: tt.with})
+				if got != tt.want || ok != tt.wantOK {
+					t.Fatalf("EnvironmentInput = %q, %v; want %q, %v", got, ok, tt.want, tt.wantOK)
+				}
 			}
 		})
 	}
