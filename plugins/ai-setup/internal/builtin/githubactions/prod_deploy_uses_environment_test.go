@@ -542,7 +542,7 @@ func TestProdDeployUsesEnvironment_ConfiguredEnvironmentInputListsTheClusterJob(
 	if ev.Path != ".github/workflows/app.yml" || ev.Line != 13 || !strings.Contains(ev.Message, sharedDeployWorkflow) || !strings.Contains(ev.Message, "not verifiable offline") {
 		t.Errorf("evidence = %+v, want .github/workflows/app.yml:13 naming %s as not verifiable offline", ev, sharedDeployWorkflow)
 	}
-	const note = `passes the environment as input "cluster", not as an environment input`
+	const note = `; it passes the environment as input "cluster" instead of "environment"`
 	if !strings.Contains(ev.Message, note) {
 		t.Errorf("evidence message = %q, want it to note %q", ev.Message, note)
 	}
@@ -551,7 +551,7 @@ func TestProdDeployUsesEnvironment_ConfiguredEnvironmentInputListsTheClusterJob(
 func TestProdDeployUsesEnvironment_EnvironmentInputNeedsNoNote(t *testing.T) {
 	got := environmentCheck(t, map[string]string{".github/workflows/app.yml": reusableDeployByBranch(sharedDeployWorkflow, "environment: ${{ needs.target.outputs.env }}")})
 
-	if len(got.Evidence) != 1 || strings.Contains(got.Evidence[0].Message, "not as an environment input") {
+	if len(got.Evidence) != 1 || strings.Contains(got.Evidence[0].Message, "passes the environment as input") {
 		t.Errorf("evidence = %+v, want one entry without the input note", got.Evidence)
 	}
 }
