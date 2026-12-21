@@ -268,3 +268,105 @@ func TestEscapeHatchCount_SingleEscapeSummary(t *testing.T) {
 		t.Errorf("summary = %q, want %q", got.Summary, "1 escape hatch in source files")
 	}
 }
+
+func TestEscapeHatchCount_StringLiteralsAreNotEscapes(t *testing.T) {
+	got := escapeCheck(map[string]string{"src/required.test.ts": `const required = [
+    "lib/platform/whatsapp",
+    "v8 ignore",
+    'c8 ignore next',
+    "/* istanbul ignore next */",
+    '// eslint-disable-next-line',
+    "say \"// @ts-ignore\" twice",
+    "SLAP",
+];
+const header = ` + "`/* eslint-disable */\n// v8 ignore next\n${required.map((r) => `/* c8 ignore ${r} */`).join(\"\\n\")}`" + `;
+`})
+
+	if got.Status != model.StatusPass {
+		t.Fatalf("got %+v, want pass: directive text inside string and template literals is not an escape", got)
+	}
+}
+
+func TestEscapeHatchCount_CountsEachDirectiveForm(t *testing.T) {
+	for _, tc := range []struct {
+		source string
+		metric string
+	}{
+		{"/* v8 ignore next */\n", "v8Ignore"},
+		{"// v8 ignore next\n", "v8Ignore"},
+		{"/* v8 ignore start */ f(); /* v8 ignore stop */\n", "v8Ignore"},
+		{"/* c8 ignore next */\n", "c8Ignore"},
+		{"// c8 ignore next\n", "c8Ignore"},
+		{"/* istanbul ignore next */\n", "istanbulIgnore"},
+		{"// istanbul ignore else\n", "istanbulIgnore"},
+		{"/** istanbul ignore next */\n", "istanbulIgnore"},
+		{"/* eslint-disable */\n", "eslintDisable"},
+		{"f(); // eslint-disable-line no-console\n", "eslintDisable"},
+		{"// @ts-expect-error untyped\n", "tsExpectError"},
+		{"/// @ts-ignore\n", "tsIgnore"},
+		{"/* @ts-ignore */\n", "tsIgnore"},
+		{"// @ts-nocheck\n", "tsNocheck"},
+	} {
+		got := escapeCheck(map[string]string{"src/a.ts": tc.source})
+
+		if got.Metrics[tc.metric] == model.LowerIsBetter(0) {
+			t.Errorf("%q: metrics = %+v, want %s counted", tc.source, got.Metrics, tc.metric)
+		}
+	}
+}
+
+func TestEscapeHatchCount_CommentMentioningADirectiveIsNotAnEscape(t *testing.T) {
+	got := escapeCheck(map[string]string{"src/a.ts": `// Avoid eslint-disable here; see the lint guide.
+/** Never add @ts-ignore to this module. */
+/* coverage: no v8 ignore needed */
+export const a = 1;
+`})
+
+	if got.Status != model.StatusPass {
+		t.Fatalf("got %+v, want pass: only a comment that starts with a directive silences a tool", got)
+	}
+}
+
+func TestEscapeHatchCount_LexesRegexAndDivision(t *testing.T) {
+	got := escapeCheck(map[string]string{"src/a.ts": `const quote = /["'` + "`" + `]/g;
+const ratio = total / count; // eslint-disable-line no-mixed-operators
+const slash = /[/]/.test(x) ? "a" : 'b';
+const half = (a) / 2 / 1;
+const re = [/\/*v8 ignore/];
+if (ok) return /x/.test(y);
+const nested = ` + "`a ${ {k: \"}\"}.k } b ${`c ${d}`} // v8 ignore`" + `;
+// @ts-expect-error after a nested template
+f(1);
+`})
+
+	assertMetrics(t, got, map[string]int64{
+		"count":          2,
+		"istanbulIgnore": 0,
+		"c8Ignore":       0,
+		"v8Ignore":       0,
+		"eslintDisable":  1,
+		"tsExpectError":  1,
+		"tsIgnore":       0,
+		"tsNocheck":      0,
+	})
+}
+
+func TestEscapeHatchCount_UnterminatedLiteralsEndAtTheirLine(t *testing.T) {
+	got := escapeCheck(map[string]string{"src/a.ts": `const s = "unterminated
+// @ts-ignore
+const r = /unterminated
+// @ts-nocheck
+const t = ` + "`escaped \\` // v8 ignore`" + `;
+x /`})
+
+	assertMetrics(t, got, map[string]int64{
+		"count":          2,
+		"istanbulIgnore": 0,
+		"c8Ignore":       0,
+		"v8Ignore":       0,
+		"eslintDisable":  0,
+		"tsExpectError":  0,
+		"tsIgnore":       1,
+		"tsNocheck":      1,
+	})
+}

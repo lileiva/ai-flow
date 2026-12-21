@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "github-actions/prod-deploy-uses-environment",
   "title": "Production deploys use a GitHub environment",
-  "description": "Passes when every production deploy job declares an environment (string or {name}), so required reviewers and branch rules can protect it. A job that calls a workflow of the repository is judged by that workflow's deploy jobs.",
+  "description": "Passes when every production deploy job declares an environment (string or {name}), so required reviewers and branch rules can protect it. A job that calls a workflow of the repository is judged by that workflow's deploy jobs. A push to main or master that calls a reusable workflow with an environment, env or stage input set by an expression or to a production name is a production deploy too; when that workflow belongs to another repository its environment cannot be verified, which scores 1 of 2 points.",
   "layer": "prod-protection",
   "weight": 1,
   "run": ["ai-setup", "builtin", "github-actions/prod-deploy-uses-environment"],

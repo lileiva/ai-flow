@@ -42,7 +42,9 @@ type Job struct {
 	Environment     string
 	ContinueOnError string
 	Steps           []Step
-	Line            int
+	// With holds the scalar inputs a job passes to the reusable workflow it calls.
+	With map[string]string
+	Line int
 }
 
 // Step is one entry of a job's `steps`.
@@ -112,6 +114,7 @@ func parseJobs(n *yaml.Node) []Job {
 			Environment:     environmentName(lookup(body, "environment")),
 			ContinueOnError: lookup(body, "continue-on-error").Value,
 			Steps:           parseSteps(lookup(body, "steps")),
+			With:            scalarMap(lookup(body, "with")),
 			Line:            id.Line,
 		})
 	}
@@ -129,6 +132,21 @@ func parseSteps(n *yaml.Node) []Step {
 		})
 	}
 	return steps
+}
+
+// scalarMap returns the scalar entries of a mapping, or nil when it has none.
+func scalarMap(n *yaml.Node) map[string]string {
+	var out map[string]string
+	for _, kv := range pairs(n) {
+		if kv[1].Kind != yaml.ScalarNode {
+			continue
+		}
+		if out == nil {
+			out = map[string]string{}
+		}
+		out[kv[0].Value] = kv[1].Value
+	}
+	return out
 }
 
 // environmentName accepts both `environment: name` and `environment: {name: ...}`.
