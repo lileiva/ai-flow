@@ -219,7 +219,7 @@ func TestReportPacksWithSource(t *testing.T) {
 	}
 	for name, want := range map[string]pack{
 		"core":           {"0.1.0", "embedded", true},
-		"github-actions": {"0.1.1", "embedded", false},
+		"github-actions": {"0.1.2", "embedded", false},
 		"example-sh":     {"0.1.0", "packs-dir", true},
 	} {
 		if got[name] != want {

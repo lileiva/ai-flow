@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.3] - 2026-12-21
+
+### Fixed
+
+- The evidence note of `github-actions/prod-deploy-uses-environment` for an external reusable workflow call now reads `it passes the environment as input "cluster" instead of "environment"`. The old wording, "not as an environment input", seemed to contradict an `environmentInputs` list that names `cluster`.
+- `github-actions/prod-environment-reviewers` asks GitHub about the environment that a production deploy through an external reusable workflow passes by name, such as `environment: production` or a `prodEnvironments` name passed as `cluster`. The evidence points at the calling job. An expression names an environment only at run time, so it is still not queried.
+- When a reusable workflow call spells one environment input in several cases, such as `Environment` and `environment`, the input is matched in a fixed order: the exact spelling first, then the other spellings in sorted order. Before, Go's random map order decided which spelling the evidence named.
+- The README says that a QA job `environment:`, such as `staging`, keeps a workflow QA, like a QA file name or `name`.
+- The `github-actions` pack is now version 0.1.2.
+
 ## [0.1.2] - 2026-12-21
 
 ### Added
