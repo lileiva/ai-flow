@@ -143,12 +143,12 @@ func environmentEvidence(job gha.Job, state environmentState, rule gha.ReusableC
 const unverifiableReason = "its environment is not verifiable offline (GitHub does not allow environment on caller jobs); see github-actions/prod-environment-reviewers"
 
 // inputNote names the input that picks the environment of a reusable workflow
-// call when it is not an `environment` input, so the reader knows the call
-// passes none.
+// call when it is not `environment`, so the reader knows which input carries
+// the environment.
 func inputNote(job gha.Job, rule gha.ReusableCallRule) string {
 	input, ok := rule.EnvironmentInput(job)
 	if !ok || strings.EqualFold(input, "environment") {
 		return ""
 	}
-	return fmt.Sprintf("; it passes the environment as input %q, not as an environment input", input)
+	return fmt.Sprintf("; it passes the environment as input %q instead of \"environment\"", input)
 }

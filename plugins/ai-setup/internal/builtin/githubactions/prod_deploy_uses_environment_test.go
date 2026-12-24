@@ -542,7 +542,7 @@ func TestProdDeployUsesEnvironment_ConfiguredEnvironmentInputListsTheClusterJob(
 	if ev.Path != ".github/workflows/app.yml" || ev.Line != 13 || !strings.Contains(ev.Message, sharedDeployWorkflow) || !strings.Contains(ev.Message, "not verifiable offline") {
 		t.Errorf("evidence = %+v, want .github/workflows/app.yml:13 naming %s as not verifiable offline", ev, sharedDeployWorkflow)
 	}
-	const note = `passes the environment as input "cluster", not as an environment input`
+	const note = `; it passes the environment as input "cluster" instead of "environment"`
 	if !strings.Contains(ev.Message, note) {
 		t.Errorf("evidence message = %q, want it to note %q", ev.Message, note)
 	}
@@ -551,7 +551,7 @@ func TestProdDeployUsesEnvironment_ConfiguredEnvironmentInputListsTheClusterJob(
 func TestProdDeployUsesEnvironment_EnvironmentInputNeedsNoNote(t *testing.T) {
 	got := environmentCheck(t, map[string]string{".github/workflows/app.yml": reusableDeployByBranch(sharedDeployWorkflow, "environment: ${{ needs.target.outputs.env }}")})
 
-	if len(got.Evidence) != 1 || strings.Contains(got.Evidence[0].Message, "not as an environment input") {
+	if len(got.Evidence) != 1 || strings.Contains(got.Evidence[0].Message, "passes the environment as input") {
 		t.Errorf("evidence = %+v, want one entry without the input note", got.Evidence)
 	}
 }
@@ -578,8 +578,9 @@ func TestProdDeployUsesEnvironment_ErrorOnInvalidEnvironmentInputs(t *testing.T)
 func TestProdDeployUsesEnvironment_QANamedWorkflowStaysQA(t *testing.T) {
 	const pickedAtRunTime = "environment: ${{ needs.target.outputs.env }}"
 	for name, files := range map[string]map[string]string{
-		"QA file name": {".github/workflows/deploy-staging.yml": reusableDeployByBranch(sharedDeployWorkflow, pickedAtRunTime)},
-		"QA name":      {".github/workflows/app.yml": "name: Deploy QA\n" + reusableDeployByBranch(sharedDeployWorkflow, pickedAtRunTime)},
+		"QA file name":       {".github/workflows/deploy-staging.yml": reusableDeployByBranch(sharedDeployWorkflow, pickedAtRunTime)},
+		"QA name":            {".github/workflows/app.yml": "name: Deploy QA\n" + reusableDeployByBranch(sharedDeployWorkflow, pickedAtRunTime)},
+		"QA job environment": {".github/workflows/app.yml": strings.Replace(reusableDeployByBranch(sharedDeployWorkflow, pickedAtRunTime), "  target:\n", "  target:\n    environment: staging\n", 1)},
 	} {
 		got := environmentCheck(t, files)
 

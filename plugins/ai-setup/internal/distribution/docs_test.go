@@ -512,15 +512,19 @@ func TestReadmeDocumentsDevelopmentAndReleases(t *testing.T) {
 	)
 }
 
-// The README documents the environmentInputs option: its default, that a
-// configured list replaces it, and the .ai-setup.json example sets it for a
-// reusable workflow that takes the environment as a "cluster" input.
+// The README documents the environmentInputs option: its default, how case
+// variants of one input are matched, which name the reviewers check takes from
+// an external call, that a configured list replaces it, and the .ai-setup.json
+// example sets it for a reusable workflow that takes the environment as a
+// "cluster" input.
 func TestReadmeDocumentsEnvironmentInputs(t *testing.T) {
 	readmeSays(t,
 		"`environmentInputs`",
 		"default `[\"environment\", \"env\", \"stage\"]`",
 		"replaces the default rather than adding to it",
-		"whose file name or `name` says QA, such as `deploy-staging.yml`, stays QA; list it in `prodDeployWorkflows` to make it production",
+		"the exact spelling wins, then the others in sorted order",
+		"`prod-environment-reviewers` also asks GitHub about the environment that a call to an external reusable workflow passes by name",
+		"whose file name, `name` or a job `environment:` says QA, such as `deploy-staging.yml` or a job with `environment: staging`, stays QA; list it in `prodDeployWorkflows` to make it production",
 	)
 	var example struct {
 		Options map[string]map[string]any `json:"options"`

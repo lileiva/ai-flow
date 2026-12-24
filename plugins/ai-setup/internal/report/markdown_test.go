@@ -53,7 +53,7 @@ func assertNotContains(t *testing.T, md string, unwanted ...string) {
 func TestMarkdownHeaderNamesGeneratorTimeAndMode(t *testing.T) {
 	md := markdown(finished(report.ModeOffline))
 
-	assertContains(t, md, "# ai-setup report\n", "ai-setup 0.1.2", "1970-01-01T00:00:00Z", "offline mode")
+	assertContains(t, md, "# ai-setup report\n", "ai-setup 0.1.3", "1970-01-01T00:00:00Z", "offline mode")
 }
 
 func TestMarkdownTotalOneDecimal(t *testing.T) {
