@@ -446,10 +446,15 @@ const otherJobsPage = `{"total_count":2,"jobs":[{"id":103,"name":"smoke (ubuntu-
 // never ran a step, that is never got a runner; one cancelled after it
 // started (a timeout, a person) stops it, as does any doubt.
 func TestReleaseDarwinArm64UnstartedCheck(t *testing.T) {
-	publish := readWorkflow(t, releaseWorkflowFile).Jobs["publish"]
+	w := readWorkflow(t, releaseWorkflowFile)
+	publish := w.Jobs["publish"]
 	check := jobStep(t, publish, "darwin-unstarted")
 	if check.If != darwinUnstarted {
 		t.Errorf("check if = %q, want %q", check.If, darwinUnstarted)
+	}
+	// The API lists a job without a name under its id, which the check looks up.
+	if name := w.Jobs[darwinSmokeJob].Name; name != "" || check.Env["SMOKE_JOB"] != darwinSmokeJob {
+		t.Errorf("%s name = %q and check SMOKE_JOB = %q, want no name and SMOKE_JOB %s", darwinSmokeJob, name, check.Env["SMOKE_JOB"], darwinSmokeJob)
 	}
 	c := firstStep(publish.Steps, withID("darwin-unstarted"))
 	if a := firstStep(publish.Steps, usesAction("actions/attest-build-provenance")); a < 0 || c > a {
