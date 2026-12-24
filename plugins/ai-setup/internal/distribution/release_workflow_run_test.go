@@ -153,7 +153,8 @@ func TestReleaseVersionCheck(t *testing.T) {
 // withGh puts a gh stub first on PATH: it logs each call to the returned
 // log, one line per call with the arguments separated by \x1f, and answers
 // `gh release view` as view says: "exists", "missing" or anything else for
-// an API error.
+// an API error. `gh api` prints the file STUB_GH_API names, or fails
+// without it.
 func (r jobRun) withGh(t *testing.T, view string) (jobRun, string) {
 	t.Helper()
 	stubs := filepath.Join(r.temp, "gh-stub")
@@ -161,6 +162,11 @@ func (r jobRun) withGh(t *testing.T, view string) (jobRun, string) {
 	writeExecutable(t, filepath.Join(stubs, "gh"), `#!/bin/sh
 printf '%s\037' "$@" >> '`+log+`'
 echo >> '`+log+`'
+if [ "$1" = api ]; then
+	[ -n "$STUB_GH_API" ] || { echo "HTTP 403: Resource not accessible by integration" >&2; exit 1; }
+	cat "$STUB_GH_API"
+	exit
+fi
 [ "$1 $2" = "release view" ] || exit 0
 case $STUB_GH_VIEW in
 exists) echo "title:	ai-setup" ;;
@@ -405,5 +411,111 @@ func TestReleaseSmokeRunsTheTargetBinary(t *testing.T) {
 				t.Errorf("output = %q, want it to contain %q", r.output(got), tc.says)
 			}
 		})
+	}
+}
+
+// withJobsAPI is withGh whose `gh api` answers with pages, the run's jobs
+// as the Actions API lists them; without pages it fails.
+func (r jobRun) withJobsAPI(t *testing.T, pages ...string) (jobRun, string) {
+	t.Helper()
+	r.contexts = maps.Clone(r.contexts)
+	r.contexts["github.run_id"] = "4242"
+	r.contexts["github.run_attempt"] = "2"
+	r, log := r.withGh(t, "missing")
+	if len(pages) == 0 {
+		return r, log
+	}
+	answer := filepath.Join(t.TempDir(), "jobs-api-answer.json")
+	if err := os.WriteFile(answer, []byte(strings.Join(pages, "")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return r.withEnv("STUB_GH_API=" + answer), log
+}
+
+// jobsPage is one page of a run's jobs: build, which ran, and the
+// darwin_arm64 smoke with steps, a JSON value, as its step list.
+func jobsPage(darwinSteps string) string {
+	return `{"total_count":2,"jobs":[` +
+		`{"id":101,"name":"build","status":"completed","conclusion":"success","steps":[{"name":"Set up job","status":"completed","conclusion":"success","number":1}]},` +
+		`{"id":102,"name":"` + darwinSmokeJob + `","status":"completed","conclusion":"cancelled","steps":` + darwinSteps + `}]}`
+}
+
+const otherJobsPage = `{"total_count":2,"jobs":[{"id":103,"name":"smoke (ubuntu-24.04, linux_amd64)","status":"completed","conclusion":"success","steps":[]}]}`
+
+// A cancelled darwin_arm64 smoke lets the release out only when the job
+// never ran a step, that is never got a runner; one cancelled after it
+// started (a timeout, a person) stops it, as does any doubt.
+func TestReleaseDarwinArm64UnstartedCheck(t *testing.T) {
+	publish := readWorkflow(t, releaseWorkflowFile).Jobs["publish"]
+	check := jobStep(t, publish, "darwin-unstarted")
+	if check.If != darwinUnstarted {
+		t.Errorf("check if = %q, want %q", check.If, darwinUnstarted)
+	}
+	c := firstStep(publish.Steps, withID("darwin-unstarted"))
+	if a := firstStep(publish.Steps, usesAction("actions/attest-build-provenance")); a < 0 || c > a {
+		t.Errorf("check at step %d, attestation at step %d, want the check first", c, a)
+	}
+
+	for _, tc := range []struct {
+		name   string
+		pages  []string
+		passes bool
+		says   string
+	}{
+		{"no step ran", []string{jobsPage("[]")}, true, ""},
+		{"no step ran, on a later page", []string{otherJobsPage, jobsPage("[]")}, true, ""},
+		{"steps ran", []string{jobsPage(`[{"name":"Set up job","status":"completed","conclusion":"success","number":1},{"name":"Run actions/checkout","status":"completed","conclusion":"cancelled","number":2}]`)}, false, "2 steps"},
+		{"no step list", []string{jobsPage("null")}, false, darwinSmokeJob},
+		{"job missing", []string{otherJobsPage}, false, darwinSmokeJob},
+		{"API error", nil, false, "Resource not accessible"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, log := newJobRun(t).withJobsAPI(t, tc.pages...)
+
+			got := r.step(t, check)
+
+			if passes := got.exit == 0; passes != tc.passes {
+				t.Errorf("exit = %d, want passing %v (output %q)", got.exit, tc.passes, r.output(got))
+			}
+			if !strings.Contains(r.output(got), tc.says) {
+				t.Errorf("output = %q, want it to contain %q", r.output(got), tc.says)
+			}
+			want := []string{"api", "--paginate", "repos/example-org/ai-flow/actions/runs/4242/attempts/2/jobs?per_page=100"}
+			if calls := ghCalls(t, log); len(calls) != 1 || !slices.Equal(calls[0], want) {
+				t.Errorf("gh calls = %q, want %q", calls, want)
+			}
+		})
+	}
+}
+
+// A release published without the darwin_arm64 smoke says so in its notes
+// and warns in the run.
+func TestReleaseNotesSayDarwinArm64WasNotSmoked(t *testing.T) {
+	publish := readWorkflow(t, releaseWorkflowFile).Jobs["publish"]
+	note := jobStep(t, publish, "darwin-unstarted-note")
+	if note.If != darwinUnstarted {
+		t.Errorf("note if = %q, want %q", note.If, darwinUnstarted)
+	}
+	i := firstStep(publish.Steps, withID("darwin-unstarted-note"))
+	if n, c := firstStep(publish.Steps, withID("notes")), runIndex(publish, releaseCreate); i < n || i > c {
+		t.Errorf("note at step %d, want it between the notes (%d) and the release (%d)", i, n, c)
+	}
+	r := newJobRun(t)
+	notes := filepath.Join(r.temp, releaseNotes)
+	if err := os.WriteFile(notes, []byte("- First release.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	got := r.step(t, note)
+
+	if got.exit != 0 {
+		t.Fatalf("exit = %d, want 0 (output %q)", got.exit, r.output(got))
+	}
+	const line = "darwin_arm64 smoke test did not run (no runner available); the binary is verified by checksum."
+	if written := readText(t, notes); written != "- First release.\n\n"+line+"\n" {
+		t.Errorf("notes = %q, want the notes followed by %q", written, line)
+	}
+	if !strings.Contains(got.stdout, "::warning::"+line) {
+		t.Errorf("stdout = %q, want a warning saying %q", got.stdout, line)
 	}
 }
