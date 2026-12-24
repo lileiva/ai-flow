@@ -1,6 +1,7 @@
 package distribution_test
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -24,11 +25,14 @@ type workflow struct {
 }
 
 type workflowJob struct {
-	RunsOn      string            `yaml:"runs-on"`
-	Needs       []string          `yaml:"needs"`
-	Permissions map[string]string `yaml:"permissions"`
-	Env         map[string]string `yaml:"env"`
-	Strategy    struct {
+	Name           string            `yaml:"name"`
+	RunsOn         string            `yaml:"runs-on"`
+	Needs          []string          `yaml:"needs"`
+	If             string            `yaml:"if"`
+	TimeoutMinutes int               `yaml:"timeout-minutes"`
+	Permissions    map[string]string `yaml:"permissions"`
+	Env            map[string]string `yaml:"env"`
+	Strategy       struct {
 		Matrix struct {
 			Include []matrixEntry `yaml:"include"`
 			OS      []string      `yaml:"os"`
@@ -77,13 +81,15 @@ const (
 // and again on the downloaded artifacts just before they are published.
 func TestReleaseVerifyBeforePublish(t *testing.T) {
 	w := readWorkflow(t, releaseWorkflowFile)
-	build, smoke, publish := w.Jobs["build"], w.Jobs["smoke"], w.Jobs["publish"]
+	build, publish := w.Jobs["build"], w.Jobs["publish"]
 
-	if !reflect.DeepEqual(smoke.Needs, []string{"build"}) {
-		t.Errorf("smoke needs = %v, want [build]", smoke.Needs)
+	for _, id := range []string{"smoke", darwinSmokeJob} {
+		if needs := w.Jobs[id].Needs; !reflect.DeepEqual(needs, []string{"build"}) {
+			t.Errorf("%s needs = %v, want [build]", id, needs)
+		}
 	}
-	if !reflect.DeepEqual(publish.Needs, []string{"smoke"}) {
-		t.Errorf("publish needs = %v, want [smoke]", publish.Needs)
+	if want := []string{"build", "smoke", darwinSmokeJob}; !reflect.DeepEqual(publish.Needs, want) {
+		t.Errorf("publish needs = %v, want %v", publish.Needs, want)
 	}
 	if b, v := runIndex(build, releaseBuild), runIndex(build, releaseVerify); b < 0 || v < b {
 		t.Errorf("build job: %q at step %d and %q at step %d, want the build followed by verify", releaseBuild, b, releaseVerify, v)
@@ -126,9 +132,10 @@ func TestReleaseAllUsesPinned(t *testing.T) {
 		}
 	}
 	for id, actions := range map[string][]string{
-		"build":   {"actions/checkout", "actions/setup-go", "actions/upload-artifact"},
-		"smoke":   {"actions/download-artifact"},
-		"publish": {"actions/checkout", "actions/download-artifact"},
+		"build":        {"actions/checkout", "actions/setup-go", "actions/upload-artifact"},
+		"smoke":        {"actions/download-artifact"},
+		darwinSmokeJob: {"actions/download-artifact"},
+		"publish":      {"actions/checkout", "actions/download-artifact"},
 	} {
 		for _, name := range actions {
 			if firstStep(w.Jobs[id].Steps, usesAction(name)) < 0 {
@@ -139,7 +146,8 @@ func TestReleaseAllUsesPinned(t *testing.T) {
 }
 
 // Only publish writes, and only what creating a release and attesting its
-// assets needs; build and smoke run with the read-only token.
+// assets needs; it reads the run's jobs to tell an unstarted darwin_arm64
+// smoke from a failed one. build and smoke run with the read-only token.
 func TestReleasePermissionsMinimal(t *testing.T) {
 	w := readWorkflow(t, releaseWorkflowFile)
 
@@ -147,12 +155,13 @@ func TestReleasePermissionsMinimal(t *testing.T) {
 		t.Errorf("workflow permissions = %v, want %v", w.Permissions, want)
 	}
 	want := map[string]map[string]string{
-		"build":   nil,
-		"smoke":   nil,
-		"publish": {"contents": "write", "id-token": "write", "attestations": "write"},
+		"build":        nil,
+		"smoke":        nil,
+		darwinSmokeJob: nil,
+		"publish":      {"contents": "write", "id-token": "write", "attestations": "write", "actions": "read"},
 	}
 	if len(w.Jobs) != len(want) {
-		t.Errorf("jobs = %v, want exactly build, smoke and publish", reflect.ValueOf(w.Jobs).MapKeys())
+		t.Errorf("jobs = %v, want exactly build, smoke, %s and publish", reflect.ValueOf(w.Jobs).MapKeys(), darwinSmokeJob)
 	}
 	for id, permissions := range want {
 		job, ok := w.Jobs[id]
@@ -189,15 +198,28 @@ type matrixEntry struct {
 	Target string `yaml:"target"`
 }
 
+const (
+	// darwinSmokeJob smokes darwin_arm64 outside the matrix: hosted macOS
+	// arm64 runners are scarce, and a release may go out without this job
+	// when it never got one.
+	darwinSmokeJob    = "smoke-darwin-arm64"
+	darwinSmokeTarget = "darwin_arm64"
+	darwinUnstarted   = "${{ needs." + darwinSmokeJob + ".result == 'cancelled' }}"
+)
+
 // Each target's binary runs on a runner of that platform before anything
-// is published.
+// is published: darwin_arm64 in its own job, the rest in the matrix.
 func TestReleaseSmokeMatrix(t *testing.T) {
-	smoke := readWorkflow(t, releaseWorkflowFile).Jobs["smoke"]
+	w := readWorkflow(t, releaseWorkflowFile)
+	smoke, darwin := w.Jobs["smoke"], w.Jobs[darwinSmokeJob]
 
 	if smoke.RunsOn != "${{ matrix.runner }}" {
 		t.Errorf("smoke runs-on = %q, want ${{ matrix.runner }}", smoke.RunsOn)
 	}
-	var targets []string
+	if darwin.RunsOn != "macos-15" {
+		t.Errorf("%s runs-on = %q, want macos-15", darwinSmokeJob, darwin.RunsOn)
+	}
+	targets := []string{darwinSmokeTarget}
 	for _, entry := range smoke.Strategy.Matrix.Include {
 		if entry.Runner == "" {
 			t.Errorf("matrix entry %+v has no runner", entry)
@@ -206,7 +228,54 @@ func TestReleaseSmokeMatrix(t *testing.T) {
 	}
 	slices.Sort(targets)
 	if want := slices.Sorted(slices.Values(releaseTargets)); !slices.Equal(targets, want) {
-		t.Errorf("matrix targets = %q, want each of %q once", targets, releaseTargets)
+		t.Errorf("matrix targets plus %s = %q, want each of %q once", darwinSmokeTarget, targets, releaseTargets)
+	}
+}
+
+// The darwin_arm64 job runs the matrix's steps, with its target fixed.
+func TestReleaseDarwinArm64SmokeMirrorsMatrix(t *testing.T) {
+	w := readWorkflow(t, releaseWorkflowFile)
+	smoke, darwin := w.Jobs["smoke"], w.Jobs[darwinSmokeJob]
+
+	if len(darwin.Steps) != len(smoke.Steps) {
+		t.Fatalf("%s has %d steps, want the matrix's %d", darwinSmokeJob, len(darwin.Steps), len(smoke.Steps))
+	}
+	for i, s := range smoke.Steps {
+		want := s
+		if target, ok := s.Env["TARGET"]; ok {
+			if target != "${{ matrix.target }}" {
+				t.Errorf("smoke step %d TARGET = %q, want ${{ matrix.target }}", i, target)
+			}
+			want.Env = maps.Clone(s.Env)
+			want.Env["TARGET"] = darwinSmokeTarget
+		}
+		if !reflect.DeepEqual(darwin.Steps[i], want) {
+			t.Errorf("%s step %d = %+v, want %+v", darwinSmokeJob, i, darwin.Steps[i], want)
+		}
+	}
+}
+
+// A smoke run that hangs fails instead of holding the release for hours.
+func TestReleaseSmokeJobsTimeOut(t *testing.T) {
+	w := readWorkflow(t, releaseWorkflowFile)
+
+	for _, id := range []string{"smoke", darwinSmokeJob} {
+		if m := w.Jobs[id].TimeoutMinutes; m < 1 || m > 30 {
+			t.Errorf("%s timeout-minutes = %d, want 1 to 30", id, m)
+		}
+	}
+}
+
+// The release needs every smoke run to pass, except that darwin_arm64 may
+// be cancelled: hosted macOS arm64 runners are sometimes never acquired.
+// !cancelled() keeps a run a person cancelled from publishing.
+func TestReleasePublishToleratesOnlyACancelledDarwinArm64Smoke(t *testing.T) {
+	publish := readWorkflow(t, releaseWorkflowFile).Jobs["publish"]
+
+	want := "${{ !cancelled() && needs.build.result == 'success' && needs.smoke.result == 'success' && " +
+		"(needs." + darwinSmokeJob + ".result == 'success' || needs." + darwinSmokeJob + ".result == 'cancelled') }}"
+	if publish.If != want {
+		t.Errorf("publish if = %q, want %q", publish.If, want)
 	}
 }
 
