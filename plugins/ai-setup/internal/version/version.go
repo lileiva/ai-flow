@@ -2,4 +2,4 @@
 // plugin manifest, the plugin changelog and the release checksums.
 package version
 
-const Version = "0.1.3"
+const Version = "0.1.4"
