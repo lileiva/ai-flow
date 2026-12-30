@@ -54,7 +54,7 @@ const wantBaseline = `{
   "schemaVersion": 1,
   "generator": {
     "name": "ai-setup",
-    "version": "0.1.3"
+    "version": "0.1.4"
   },
   "packs": {
     "core": "0.1.0",
@@ -128,7 +128,7 @@ const wantUncovered = `{
   "schemaVersion": 1,
   "generator": {
     "name": "ai-setup",
-    "version": "0.1.3"
+    "version": "0.1.4"
   },
   "packs": {},
   "mode": "offline",

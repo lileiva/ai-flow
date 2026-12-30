@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.4] - 2026-12-24
+
+0.1.3 was never published as a release: its darwin_arm64 smoke run never got a runner, which blocked publishing. 0.1.4 contains all of 0.1.3's changes, listed under 0.1.3 below.
+
+### Fixed
+
+- The release workflow publishes when the darwin_arm64 smoke run is cancelled before it starts, because no hosted macOS arm64 runner was available. It checks with the Actions API that the job ran no step; a darwin_arm64 smoke run that started and failed, timed out or was cancelled still stops the release, as does any other failed smoke run. The release notes then say that the darwin_arm64 binary was not smoke tested and is verified by checksum, and the run shows a warning.
+- The smoke runs time out after 15 minutes.
+
 ## [0.1.3] - 2026-12-21
 
 ### Fixed

@@ -62,6 +62,7 @@ jobs:
 
   smoke:
     needs: [build]
+    timeout-minutes: 15
     strategy:
       matrix:
         include:
@@ -69,8 +70,6 @@ jobs:
             target: linux_amd64
           - runner: ubuntu-24.04-arm
             target: linux_arm64
-          - runner: macos-15
-            target: darwin_arm64
           - runner: macos-15-intel
             target: darwin_amd64
           - runner: windows-2025
@@ -104,17 +103,86 @@ jobs:
           esac
           "$bin" audit internal/cli/testdata/golden/repo --offline > /dev/null
 
+  # Hosted macOS arm64 runners are sometimes never acquired, which cancels
+  # the job before it starts; publish tolerates that case only.
+  smoke-darwin-arm64:
+    needs: [build]
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ai-setup-dist
+          path: plugins/ai-setup/dist
+      - name: Run the binary of this platform
+        id: smoke
+        env:
+          TARGET: darwin_arm64
+        run: |
+          v=${GITHUB_REF_NAME#ai-setup--v}
+          platform=${TARGET%.exe}
+          platform=${platform/_//}
+          bin=dist/ai-setup_${v}_$TARGET
+          chmod +x "$bin"
+          reported=$("$bin" --version)
+          case $reported in
+          "ai-setup $v ("*" $platform)") ;;
+          *)
+            echo "::error::$bin reports \"$reported\", want ai-setup $v for $platform"
+            exit 1
+            ;;
+          esac
+          "$bin" audit internal/cli/testdata/golden/repo --offline > /dev/null
+
   publish:
-    needs: [smoke]
+    needs: [build, smoke, smoke-darwin-arm64]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.smoke.result == 'success' && (needs.smoke-darwin-arm64.result == 'success' || needs.smoke-darwin-arm64.result == 'cancelled') }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
       id-token: write
       attestations: write
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # A job that never got a runner has no steps; one cancelled after it
+      # started (a timeout, a person) has some and still blocks the release.
+      - name: Check the cancelled darwin_arm64 smoke never started
+        id: darwin-unstarted
+        if: ${{ needs.smoke-darwin-arm64.result == 'cancelled' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          SMOKE_JOB: smoke-darwin-arm64
+        run: |
+          jobs=$RUNNER_TEMP/jobs.json
+          gh api --paginate "repos/$GH_REPO/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs?per_page=100" > "$jobs"
+          steps=$(jq -r --arg name "$SMOKE_JOB" '
+            .jobs[] | select(.name == $name)
+            | if (.steps | type) == "array" then .steps | length else "unknown" end
+          ' "$jobs")
+          case $steps in
+          0) ;;
+          "")
+            echo "::error::no job $SMOKE_JOB in run $RUN_ID attempt $RUN_ATTEMPT"
+            exit 1
+            ;;
+          unknown)
+            echo "::error::the Actions API lists no steps for $SMOKE_JOB, so it cannot tell whether the job started"
+            exit 1
+            ;;
+          *)
+            echo "::error::$SMOKE_JOB was cancelled after it started ($steps steps ran); only a job that never got a runner may be skipped"
+            exit 1
+            ;;
+          esac
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ai-setup-dist
@@ -155,6 +223,13 @@ jobs:
             echo "::error::CHANGELOG.md has no notes under ## [$v]"
             exit 1
           fi
+      - name: Say the darwin_arm64 binary was not smoke tested
+        id: darwin-unstarted-note
+        if: ${{ needs.smoke-darwin-arm64.result == 'cancelled' }}
+        run: |
+          line="darwin_arm64 smoke test did not run (no runner available); the binary is verified by checksum."
+          echo "::warning::$line"
+          printf '\n%s\n' "$line" >> "$RUNNER_TEMP/release-notes.md"
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
